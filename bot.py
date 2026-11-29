@@ -1,5 +1,5 @@
 """
-Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v2.6, Часть 1 из 3)
+Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v, Часть 1 из 3)
 Стек: Python 3.10+, aiogram 3.x, aiosqlite, Pillow (автоматическая установка при запуске).
 
 Сборка файла:
@@ -5610,6 +5610,9 @@ async def run_tg_battle_task(origin: Message, uid: int, mode_key: str, deck: Lis
 # 8. КРЕЙТЫ (ОБЫЧНЫЙ + THANKSGIVING) И ЛАБОРАТОРИЯ (LUCK × ДЕРЕВО, SHINY ЧИСТЫЙ)
 # ==============================================================================
 
+from aiogram.filters import StateFilter
+
+
 async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     """Экран вкладки «📦 Крейты» внутри Thanksgiving Event — только выбранный админом крейт."""
     u = await db.get_user(uid)
@@ -6193,7 +6196,7 @@ async def cb_top(cb: CallbackQuery):
 
 
 # ==============================================================================
-# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v2.6 (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ И РЕДКОСТЬ + 37 НАСТРОЕК)
+# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ И РЕДКОСТЬ + 37 НАСТРОЕК)
 # ==============================================================================
 
 async def render_admin_home(target: Message | CallbackQuery, uid: int):
@@ -6256,7 +6259,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     if perms.get("manage_admins"):
         rows.append([InlineKeyboardButton(text="👮 Админы", callback_data="adm:admins"), InlineKeyboardButton(text="🤝 Партнёры", callback_data="adm:sgn")])
         rows.append([InlineKeyboardButton(text=f"🛠 Техработы ({maint})", callback_data="adm:maint"), InlineKeyboardButton(text="💾 Бэкап БД", callback_data="adm:bak")])
-        rows.append([InlineKeyboardButton(text="📋 Логи админов", callback_data="adm:logs")])
+        rows.append([InlineKeyboardButton(text="⏪ Откат БД (.prev_bak)", callback_data="adm:rbak"), InlineKeyboardButton(text="📋 Логи админов", callback_data="adm:logs")])
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -7906,7 +7909,7 @@ async def fsm_aev_save(m: Message, state: FSMContext, bot: Bot):
             pass
 
 
-# --- АДМИН: 37 НАСТРОЕК БАЛАНСА, БОСС, ИГРОКИ (+GEMS), РАССЫЛКА, ПРАВА, БД ---
+# --- АДМИН: 37 НАСТРОЕК БАЛАНСА, БОСС, ИГРОКИ (+GEMS), РАССЫЛКА, ПРАВА ---
 
 async def render_adm_settings(target: Message | CallbackQuery, page: int = 0):
     keys = list(SETTING_META.keys())
@@ -8359,7 +8362,386 @@ async def cb_logs(cb: CallbackQuery):
     await cb.answer()
 
 
-# --- ОНЛАЙН-БЭКАП И ВОССТАНОВЛЕНИЕ БД С АВТОМИГРАЦИЕЙ ---
+# ==============================================================================
+# 10.5 ОНЛАЙН-БЭКАП, УМНОЕ ВОССТАНОВЛЕНИЕ И ОТКАТ БД (ПРИОРИТЕТНЫЙ РОУТЕР)
+# ==============================================================================
+
+db_upload_router = Router()
+PENDING_DB_UPLOADS: Dict[str, Dict[str, Any]] = {}
+
+
+def _is_db_document(m: Message) -> bool:
+    """Пропускает в db_upload_router только .db / .sqlite / .sqlite3 файлы, не мешая обычным документам."""
+    return bool(
+        m.document
+        and (m.document.file_name or "").lower().endswith((".db", ".sqlite", ".sqlite3"))
+    )
+
+
+async def _inspect_sqlite_stats(path: str) -> Dict[str, int]:
+    """Безопасно считывает количество записей в ключевых таблицах SQLite-файла."""
+    res = {"users": 0, "inventory": 0, "child_bots": 0, "cards": 0, "rarities": 0, "crates": 0, "currencies": 0}
+    if not os.path.exists(path):
+        return res
+    async with aiosqlite.connect(path) as conn:
+        tables = {
+            r[0]
+            for r in await (await conn.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()
+        }
+        for tbl in res:
+            if tbl in tables:
+                row = await (await conn.execute(f"SELECT COUNT(*) FROM {tbl}")).fetchone()
+                res[tbl] = int(row[0]) if row else 0
+    return res
+
+
+async def _backup_prev_if_valuable() -> None:
+    """Обновляет .prev_bak ТОЛЬКО если в текущей базе есть игроки или боты (чтобы не затереть бэкап пустой БД)."""
+    prev_path = f"{DB_PATH}.prev_bak"
+    if not os.path.exists(DB_PATH):
+        return
+    cur_st = await _inspect_sqlite_stats(DB_PATH)
+    if (cur_st["users"] > 0 or cur_st["child_bots"] > 0) or not os.path.exists(prev_path):
+        try:
+            await db.backup_to_file(prev_path)
+        except Exception:
+            pass
+
+
+async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
+    """
+    Вливает из загруженного файла ТОЛЬКО игровой контент (редкости, валюты, карты, крейты, новые настройки).
+    Игроки, инвентарь, гемы, дерево навыков, квесты, рынок, админы и дочерние боты НЕ ТРОГАЮТСЯ!
+    """
+    stats = {"rarities": 0, "cards_upd": 0, "cards_add": 0, "crates": 0}
+    async with aiosqlite.connect(src_path) as src, aiosqlite.connect(DB_PATH) as dst:
+        src.row_factory = aiosqlite.Row
+        dst.row_factory = aiosqlite.Row
+        src_tables = {r[0] for r in await (await src.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
+
+        # 1. Редкости
+        if "rarities" in src_tables:
+            for r in await (await src.execute("SELECT * FROM rarities")).fetchall():
+                await dst.execute(
+                    "INSERT OR REPLACE INTO rarities (key, name, emoji, weight, infect_chance, has_serial) VALUES (?, ?, ?, ?, ?, ?)",
+                    (r["key"], r["name"], r["emoji"], r["weight"], r["infect_chance"], r["has_serial"]),
+                )
+                stats["rarities"] += 1
+
+        # 2. Валюты (сопоставление по имени)
+        cur_id_map: Dict[int, int] = {0: 0}
+        if "currencies" in src_tables:
+            for c in await (await src.execute("SELECT * FROM currencies")).fetchall():
+                ex = await (await dst.execute("SELECT id FROM currencies WHERE LOWER(name) = LOWER(?) LIMIT 1", (c["name"],))).fetchone()
+                if ex:
+                    cur_id_map[int(c["id"])] = int(ex["id"])
+                else:
+                    ins = await dst.execute(
+                        "INSERT INTO currencies (name, drop_in_battles, drop_chance, drop_min, drop_max) VALUES (?, ?, ?, ?, ?)",
+                        (c["name"], c["drop_in_battles"], c["drop_chance"], c["drop_min"], c["drop_max"]),
+                    )
+                    cur_id_map[int(c["id"])] = int(ins.lastrowid)
+
+        # 3. Карты (обновляем статы/классы по имени, сохраняем локальные photo_id, добавляем новые)
+        card_id_map: Dict[int, int] = {}
+        if "cards" in src_tables:
+            for c in await (await src.execute("SELECT * FROM cards ORDER BY id ASC")).fetchall():
+                ex = await (await dst.execute("SELECT id, photo_id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (c["name"],))).fetchone()
+                if ex:
+                    cid = int(ex["id"])
+                    photo_keep = ex["photo_id"] if ex["photo_id"] else (c["photo_id"] or "")
+                    await dst.execute(
+                        """
+                        UPDATE cards
+                        SET faction = ?, rarity = ?, class_type = ?, hp = ?, atk = ?,
+                            booster_dmg_mult = ?, booster_hp_mult = ?, hide_from_ai = ?, description = ?, photo_id = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
+                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
+                            c["description"], photo_keep, cid,
+                        ),
+                    )
+                    card_id_map[int(c["id"])] = cid
+                    stats["cards_upd"] += 1
+                else:
+                    ins = await dst.execute(
+                        """
+                        INSERT INTO cards
+                            (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
+                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
+                            c["description"], c["photo_id"] or "",
+                        ),
+                    )
+                    card_id_map[int(c["id"])] = int(ins.lastrowid)
+                    stats["cards_add"] += 1
+
+        # 4. Крейты (перепривязываем ID карт и валют, сохраняем локальные цены и фото существующих крейтов)
+        if "crates" in src_tables:
+            for cr in await (await src.execute("SELECT * FROM crates ORDER BY id ASC")).fetchall():
+                try:
+                    raw_map = json.loads(cr["cards_json"] or "{}")
+                except Exception:
+                    raw_map = {}
+                remapped: Dict[str, float] = {}
+                for k, w in raw_map.items():
+                    if str(k).isdigit() and int(k) in card_id_map:
+                        remapped[str(card_id_map[int(k)])] = float(w)
+                    else:
+                        remapped[str(k)] = float(w)
+                new_cur_id = cur_id_map.get(int(cr["currency_id"] or 0), 0)
+                ex = await (await dst.execute("SELECT id, photo_id FROM crates WHERE LOWER(name) = LOWER(?) LIMIT 1", (cr["name"],))).fetchone()
+                if ex:
+                    await dst.execute(
+                        "UPDATE crates SET cards_json = ?, active = ? WHERE id = ?",
+                        (json.dumps(remapped, ensure_ascii=False), cr["active"], ex["id"]),
+                    )
+                else:
+                    await dst.execute(
+                        "INSERT INTO crates (name, description, currency_id, price, cards_json, photo_id, active) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (cr["name"], cr["description"], new_cur_id, cr["price"], json.dumps(remapped, ensure_ascii=False), cr["photo_id"] or "", cr["active"]),
+                    )
+                stats["crates"] += 1
+
+        # 5. Новые настройки (только отсутствующие ключи)
+        if "settings" in src_tables:
+            for s in await (await src.execute("SELECT key, value FROM settings")).fetchall():
+                await dst.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (s["key"], s["value"]))
+
+        await dst.commit()
+
+    await db.init()
+    return stats
+
+
+async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
+    """
+    Восстанавливает из загруженного файла ВСЕХ игроков, инвентарь, прогресс, рынок, админов
+    и дочерних ботов, сохраняя при этом текущие карты, редкости и крейты!
+    """
+    await child_manager.stop_all(mark_db_inactive=False)
+    await _backup_prev_if_valuable()
+
+    async with aiosqlite.connect(src_path) as src, aiosqlite.connect(DB_PATH) as dst:
+        src.row_factory = aiosqlite.Row
+        dst.row_factory = aiosqlite.Row
+        src_tables = {r[0] for r in await (await src.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
+
+        async def copy_table_common_cols(table: str, remap_fn=None) -> int:
+            if table not in src_tables:
+                return 0
+            src_cols = [r[1] for r in await (await src.execute(f"PRAGMA table_info({table})")).fetchall()]
+            dst_cols = {r[1] for r in await (await dst.execute(f"PRAGMA table_info({table})")).fetchall()}
+            cols = [c for c in src_cols if c in dst_cols]
+            if not cols:
+                return 0
+            rows = await (await src.execute(f"SELECT {', '.join(cols)} FROM {table}")).fetchall()
+            ph = ", ".join("?" for _ in cols)
+            col_sql = ", ".join(cols)
+            cnt = 0
+            for r in rows:
+                d = dict(r)
+                if remap_fn:
+                    d = remap_fn(d)
+                    if d is None:
+                        continue
+                await dst.execute(f"INSERT OR REPLACE INTO {table} ({col_sql}) VALUES ({ph})", [d[c] for c in cols])
+                cnt += 1
+            return cnt
+
+        # 1. Сопоставляем ID карт из бэкапа с текущими картами (чтобы инвентарь не сломался)
+        card_id_map: Dict[int, int] = {}
+        if "cards" in src_tables:
+            for c in await (await src.execute("SELECT * FROM cards ORDER BY id ASC")).fetchall():
+                ex = await (await dst.execute("SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (c["name"],))).fetchone()
+                if ex:
+                    card_id_map[int(c["id"])] = int(ex["id"])
+                else:
+                    ins = await dst.execute(
+                        """
+                        INSERT INTO cards
+                            (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
+                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
+                            c["description"], c["photo_id"] or "",
+                        ),
+                    )
+                    card_id_map[int(c["id"])] = int(ins.lastrowid)
+
+        # 2. Сопоставляем ID валют из бэкапа с текущими валютами
+        cur_id_map: Dict[int, int] = {0: 0}
+        if "currencies" in src_tables:
+            for c in await (await src.execute("SELECT * FROM currencies")).fetchall():
+                ex = await (await dst.execute("SELECT id FROM currencies WHERE LOWER(name) = LOWER(?) LIMIT 1", (c["name"],))).fetchone()
+                if ex:
+                    cur_id_map[int(c["id"])] = int(ex["id"])
+                else:
+                    ins = await dst.execute(
+                        "INSERT INTO currencies (name, drop_in_battles, drop_chance, drop_min, drop_max) VALUES (?, ?, ?, ?, ?)",
+                        (c["name"], c["drop_in_battles"], c["drop_chance"], c["drop_min"], c["drop_max"]),
+                    )
+                    cur_id_map[int(c["id"])] = int(ins.lastrowid)
+
+        # 3. Заменяем пользовательские таблицы данными из файла-бэкапа
+        dst_tables = {
+            r[0]
+            for r in await (await dst.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()
+        }
+        for tbl in ("market", "inventory", "user_discovered", "user_currencies", "user_quests", "users", "child_bots", "admins", "signers"):
+            if tbl in dst_tables:
+                await dst.execute(f"DELETE FROM {tbl}")
+
+        u_cnt = await copy_table_common_cols("users")
+        cb_cnt = await copy_table_common_cols("child_bots")
+        await copy_table_common_cols("admins")
+        await copy_table_common_cols("signers")
+        await copy_table_common_cols("user_quests")
+
+        def _rm_card(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+            cid = int(d["card_id"])
+            if cid in card_id_map:
+                d["card_id"] = card_id_map[cid]
+            return d
+
+        def _rm_cur(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+            cid = int(d["currency_id"])
+            if cid in cur_id_map:
+                d["currency_id"] = cur_id_map[cid]
+            return d
+
+        inv_cnt = await copy_table_common_cols("inventory", _rm_card)
+        await copy_table_common_cols("user_discovered", _rm_card)
+        await copy_table_common_cols("user_currencies", _rm_cur)
+        await copy_table_common_cols("market")
+
+        await dst.commit()
+
+    await db.init()
+    started_cb = await child_manager.start_all_active()
+    return {"users": u_cnt, "inventory": inv_cnt, "child_bots": cb_cnt, "started_cb": started_cb}
+
+
+async def _replace_db_file(src_path: str, keep_src: bool = False) -> None:
+    """
+    Надёжно заменяет текущую БД файлом src_path.
+    Если os.replace не сработал (файл занят на Windows или другой раздел),
+    автоматически применяет атомарный SQLite Backup API.
+    """
+    await child_manager.stop_all(mark_db_inactive=False)
+    await _backup_prev_if_valuable()
+
+    for suffix in ("-wal", "-shm", "-journal"):
+        jpath = DB_PATH + suffix
+        if os.path.exists(jpath):
+            try:
+                os.remove(jpath)
+            except Exception:
+                pass
+
+    if not keep_src:
+        try:
+            os.replace(src_path, DB_PATH)
+            return
+        except OSError as exc:
+            logger.warning("os.replace failed (%s), falling back to SQLite backup API", exc)
+
+    async with aiosqlite.connect(src_path) as src, aiosqlite.connect(DB_PATH) as dst:
+        await src.backup(dst)
+    if not keep_src and os.path.exists(src_path):
+        try:
+            os.remove(src_path)
+        except Exception:
+            pass
+
+
+async def _perform_rollback(target: Message | CallbackQuery) -> None:
+    """Откатывает текущую БД к страховочной копии .prev_bak."""
+    prev_path = f"{DB_PATH}.prev_bak"
+    if not os.path.exists(prev_path):
+        txt = (
+            "❌ Страховочный файл <code>.prev_bak</code> на сервере не найден.\n"
+            "Отправьте боту ваш последний бэкап <code>.db</code> файлом — бот предложит восстановить из него игроков и дочерних ботов!"
+        )
+        await render_view(target, txt)
+        return
+
+    try:
+        async with aiosqlite.connect(prev_path) as chk:
+            res = await (await chk.execute("PRAGMA integrity_check")).fetchone()
+            if not res or res[0] != "ok":
+                await render_view(target, f"❌ Файл <code>.prev_bak</code> повреждён: <code>{esc(res)}</code>")
+                return
+
+        await _replace_db_file(prev_path, keep_src=True)
+        await db.init()
+        started_cb = await child_manager.start_all_active()
+        st = await db.get_stats()
+        await render_view(
+            target,
+            f"⏪✅ <b>БД УСПЕШНО ОТКАЧЕНА ИЗ .prev_bak!</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n"
+            f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
+            f"🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>\n"
+            f"🤖 Дочерних ботов запущено: <b>{started_cb}/{st['child_bots']}</b>",
+            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]]),
+        )
+    except Exception as exc:
+        logger.exception("Rollback failed: %s", exc)
+        await render_view(target, f"❌ Ошибка отката: <code>{esc(str(exc)[:200])}</code>")
+
+
+@db_upload_router.message(StateFilter("*"), Command("rollback_db"))
+async def cmd_rollback_db(m: Message, state: FSMContext):
+    if m.from_user.id != OWNER_ID:
+        return
+    await state.clear()
+    await _perform_rollback(m)
+
+
+@router.callback_query(F.data == "adm:rbak")
+async def cb_adm_rbak(cb: CallbackQuery):
+    if cb.from_user.id != OWNER_ID:
+        await cb.answer("Только для Владельца!", show_alert=True)
+        return
+    prev_path = f"{DB_PATH}.prev_bak"
+    if not os.path.exists(prev_path):
+        await cb.answer("Файл .prev_bak на сервере не найден!", show_alert=True)
+        return
+    pst = await _inspect_sqlite_stats(prev_path)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⏪ Да, откатить БД к .prev_bak", callback_data="adm:rbak_go")],
+        [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
+    ])
+    await render_view(
+        cb,
+        f"⏪ <b>ОТКАТ БД К .prev_bak</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"Внутри <code>.prev_bak</code>:\n"
+        f"• 👥 Игроков: <b>{pst['users']}</b> | 🎒 Инвентарь: <b>{pst['inventory']}</b>\n"
+        f"• 🤖 Дочерних ботов: <b>{pst['child_bots']}</b>\n"
+        f"• 🃏 Карт: <b>{pst['cards']}</b> | 📦 Крейтов: <b>{pst['crates']}</b>\n\n"
+        f"Восстановить эту копию?",
+        kb,
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:rbak_go")
+async def cb_adm_rbak_go(cb: CallbackQuery):
+    if cb.from_user.id != OWNER_ID:
+        await cb.answer("Только для Владельца!", show_alert=True)
+        return
+    await cb.answer("⏳ Откатываю БД...")
+    await _perform_rollback(cb)
+
 
 @router.callback_query(F.data == "adm:bak")
 async def cb_bak(cb: CallbackQuery):
@@ -8371,7 +8753,7 @@ async def cb_bak(cb: CallbackQuery):
         await db.backup_to_file(tmp_bak)
         await cb.message.answer_document(
             FSInputFile(tmp_bak, filename="skibidi_cards_backup.db"),
-            caption="💾 <b>Чистый онлайн-бэкап БД Skibidi Verse.</b>\nОтправьте этот <code>.db</code> файл боту (только Владелец), чтобы восстановить все данные с автомиграцией.",
+            caption="💾 <b>Чистый онлайн-бэкап БД Skibidi Verse.</b>\nОтправьте этот <code>.db</code> файл боту (только Владелец), чтобы восстановить или объединить данные.",
         )
         await cb.answer("Бэкап отправлен!")
     except Exception as exc:
@@ -8384,66 +8766,193 @@ async def cb_bak(cb: CallbackQuery):
                 pass
 
 
-@router.message(F.document)
-async def handle_db_upload(m: Message, bot: Bot):
-    if m.from_user.id != OWNER_ID or not m.document:
-        return
-    fname = (m.document.file_name or "").lower()
-    if not fname.endswith((".db", ".sqlite", ".sqlite3")):
+@db_upload_router.message(StateFilter("*"), _is_db_document)
+async def handle_db_upload(m: Message, bot: Bot, state: FSMContext):
+    """
+    Приоритетно перехватывает .db/.sqlite файл от Владельца из ЛЮБОГО FSM-состояния
+    и показывает статистику обоих файлов + 3 режима применения.
+    """
+    if m.from_user.id != OWNER_ID:
+        if await db.is_admin(m.from_user.id):
+            await m.answer(
+                f"❌ Загружать БД может только Владелец (<code>{OWNER_ID}</code>).\n"
+                f"Ваш ID: <code>{m.from_user.id}</code>."
+            )
         return
 
-    wait_msg = await m.answer("⏳ Проверяю и восстанавливаю базу данных...")
-    tmp_in = f"{DB_PATH}.incoming_{int(time.time())}"
+    await state.clear()
+    wait_msg = await m.answer("⏳ Скачиваю и проверяю загруженную базу данных...")
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
+    tmp_in = f"{DB_PATH}.incoming_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+
     try:
         f = await bot.get_file(m.document.file_id)
         await bot.download_file(f.file_path, tmp_in)
+        if not os.path.exists(tmp_in) or os.path.getsize(tmp_in) < 16:
+            await wait_msg.edit_text("❌ Не удалось скачать файл (пустой или слишком большой).")
+            return
 
         with open(tmp_in, "rb") as fp:
             header = fp.read(16)
         if header != b"SQLite format 3\x00":
-            await wait_msg.edit_text("❌ Файл не является корректной базой SQLite!")
+            os.remove(tmp_in)
+            await wait_msg.edit_text("❌ Файл не является корректной базой SQLite 3!")
             return
+
         async with aiosqlite.connect(tmp_in) as chk:
             res = await (await chk.execute("PRAGMA integrity_check")).fetchone()
             if not res or res[0] != "ok":
+                os.remove(tmp_in)
                 await wait_msg.edit_text(f"❌ База повреждена: <code>{esc(res)}</code>")
                 return
 
-        await child_manager.stop_all(mark_db_inactive=False)
-        if os.path.exists(DB_PATH):
-            try:
-                await db.backup_to_file(f"{DB_PATH}.prev_bak")
-            except Exception:
-                pass
-        for suffix in ("-wal", "-shm", "-journal"):
-            jpath = DB_PATH + suffix
-            if os.path.exists(jpath):
-                try:
-                    os.remove(jpath)
-                except Exception:
-                    pass
-        os.replace(tmp_in, DB_PATH)
+        in_st = await _inspect_sqlite_stats(tmp_in)
+        cur_st = await _inspect_sqlite_stats(DB_PATH)
 
-        # Автомиграция: добавит gems, tree_json, user_quests, update_logs и настройки, сохранив всех игроков!
-        await db.init()
+        # Чистим старые просроченные загрузки (> 30 мин)
+        now = time.time()
+        for old_k, old_v in list(PENDING_DB_UPLOADS.items()):
+            if now - old_v.get("ts", 0) > 1800:
+                PENDING_DB_UPLOADS.pop(old_k, None)
+                old_p = old_v.get("path", "")
+                if old_p and os.path.exists(old_p):
+                    try:
+                        os.remove(old_p)
+                    except Exception:
+                        pass
 
-        started_cb = await child_manager.start_all_active()
-        st = await db.get_stats()
-        await wait_msg.edit_text(
-            f"✅ <b>База данных успешно восстановлена и обновлена!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
-            f"🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>\n"
-            f"🪙 Валют: <b>{st['currencies']}</b> | 📰 Логов: <b>{st['update_logs']}</b>\n"
-            f"🤖 Дочерних ботов запущено: <b>{started_cb}/{st['child_bots']}</b>"
+        tok = uuid.uuid4().hex[:8]
+        PENDING_DB_UPLOADS[tok] = {
+            "path": tmp_in,
+            "fname": m.document.file_name or "database.db",
+            "ts": now,
+            "in_st": in_st,
+        }
+
+        warn = ""
+        if cur_st["users"] > 0 and in_st["users"] == 0:
+            warn = "\n⚠️ <b>ВНИМАНИЕ: в загруженном файле 0 игроков!</b> Чтобы обновить карты/крейты без потери игроков, нажмите «🧩 Влить только контент».\n"
+        elif cur_st["users"] > in_st["users"]:
+            warn = f"\n⚠️ <b>Внимание:</b> в файле меньше игроков (<b>{in_st['users']}</b>), чем сейчас в боте (<b>{cur_st['users']}</b>)!\n"
+
+        full_lbl = (
+            "⚠️ Полная замена БД (СОТРЁТ игроков!)"
+            if (cur_st["users"] > 0 and in_st["users"] == 0)
+            else "✅ Полная замена БД (применить целиком)"
         )
+        rows = [
+            [InlineKeyboardButton(text=full_lbl, callback_data=f"dbup:full:{tok}")],
+            [InlineKeyboardButton(text="🧩 Влить ТОЛЬКО контент (карты/редкости/крейты)", callback_data=f"dbup:content:{tok}")],
+        ]
+        if in_st["users"] > 0 or in_st["child_bots"] > 0:
+            rows.append([InlineKeyboardButton(text="👥 Вернуть ТОЛЬКО игроков и дочерних ботов", callback_data=f"dbup:players:{tok}")])
+        rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data=f"dbup:cancel:{tok}")])
+
+        txt = (
+            f"📥 <b>ЗАГРУЖЕНА БД:</b> <code>{esc(m.document.file_name or 'database.db')}</code>\n"
+            f"━━━━━━━━━━━━━━━━━━\n"
+            f"📦 <b>В новом файле:</b>\n"
+            f"• 👥 Игроков: <b>{in_st['users']}</b> | 🎒 Инвентарь: <b>{in_st['inventory']}</b>\n"
+            f"• 🤖 Дочерних ботов: <b>{in_st['child_bots']}</b>\n"
+            f"• 🃏 Карт: <b>{in_st['cards']}</b> | 🌟 Редкостей: <b>{in_st['rarities']}</b> | 📦 Крейтов: <b>{in_st['crates']}</b>\n\n"
+            f"💾 <b>Сейчас в боте:</b>\n"
+            f"• 👥 Игроков: <b>{cur_st['users']}</b> | 🎒 Инвентарь: <b>{cur_st['inventory']}</b> | 🤖 Ботов: <b>{cur_st['child_bots']}</b>\n"
+            f"• 🃏 Карт: <b>{cur_st['cards']}</b> | 🌟 Редкостей: <b>{cur_st['rarities']}</b> | 📦 Крейтов: <b>{cur_st['crates']}</b>\n"
+            f"{warn}\n"
+            f"👇 <b>Выберите, как применить этот файл:</b>"
+        )
+        await wait_msg.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     except Exception as exc:
-        logger.exception("DB restore failed: %s", exc)
-        await wait_msg.edit_text(f"❌ Ошибка восстановления БД: <code>{esc(str(exc)[:200])}</code>")
-    finally:
+        logger.exception("DB upload check failed: %s", exc)
         if os.path.exists(tmp_in):
             try:
                 os.remove(tmp_in)
+            except Exception:
+                pass
+        await wait_msg.edit_text(f"❌ Ошибка при проверке БД: <code>{esc(str(exc)[:250])}</code>")
+
+
+@db_upload_router.callback_query(StateFilter("*"), F.data.startswith("dbup:"))
+async def cb_dbup(cb: CallbackQuery):
+    """Применяет выбранный Владельцем режим загрузки БД (полная замена / контент / игроки)."""
+    if cb.from_user.id != OWNER_ID:
+        await cb.answer("Только для Владельца!", show_alert=True)
+        return
+
+    parts = cb.data.split(":")
+    if len(parts) < 3:
+        await cb.answer("Некорректные данные кнопки.", show_alert=True)
+        return
+    action, tok = parts[1], parts[2]
+
+    info = PENDING_DB_UPLOADS.pop(tok, None)
+    if not info:
+        await cb.answer("⏳ Сессия загрузки истекла — отправьте .db файл боту ещё раз.", show_alert=True)
+        return
+
+    src_path = info.get("path", "")
+    if action == "cancel":
+        if src_path and os.path.exists(src_path):
+            try:
+                os.remove(src_path)
+            except Exception:
+                pass
+        await cb.answer("Отменено.")
+        await render_view(cb, "❌ Загрузка базы данных отменена.")
+        return
+
+    if not src_path or not os.path.exists(src_path):
+        await cb.answer("❌ Временный файл не найден — отправьте .db файл ещё раз.", show_alert=True)
+        return
+
+    await cb.answer("⏳ Применяю базу данных...")
+    try:
+        if action == "full":
+            await _replace_db_file(src_path, keep_src=False)
+            await db.init()
+            started_cb = await child_manager.start_all_active()
+            st = await db.get_stats()
+            await render_view(
+                cb,
+                f"✅ <b>БАЗА ДАННЫХ ПОЛНОСТЬЮ ЗАМЕНЕНА И ОБНОВЛЕНА!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
+                f"🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>\n"
+                f"🪙 Валют: <b>{st['currencies']}</b> | 🏪 Рынок: <b>{st['market']}</b>\n"
+                f"📰 Логов: <b>{st['update_logs']}</b> | 🤖 Дочерних ботов: <b>{started_cb}/{st['child_bots']}</b>\n\n"
+                f"<i>⏪ Прошлая БД сохранена в <code>.prev_bak</code> (откат: /rollback_db).</i>",
+            )
+        elif action == "content":
+            await _backup_prev_if_valuable()
+            res = await _merge_content_into_current_db(src_path)
+            st = await db.get_stats()
+            await render_view(
+                cb,
+                f"🧩✅ <b>КОНТЕНТ УСПЕШНО ВЛИТ В ТЕКУЩУЮ БД!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"• 🌟 Редкостей обработано: <b>{res['rarities']}</b>\n"
+                f"• 🃏 Карт добавлено: <b>{res['cards_add']}</b> | обновлено: <b>{res['cards_upd']}</b>\n"
+                f"• 📦 Крейтов обработано: <b>{res['crates']}</b>\n\n"
+                f"🛡 <b>Все текущие игроки ({st['users']}) и дочерние боты ({st['child_bots']}) не тронуты!</b>",
+            )
+        elif action == "players":
+            res = await _merge_players_from_db(src_path)
+            st = await db.get_stats()
+            await render_view(
+                cb,
+                f"👥✅ <b>ИГРОКИ И ДОЧЕРНИЕ БОТЫ ВОССТАНОВЛЕНЫ!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"• 👥 Игроков: <b>{res['users']}</b> | 🎒 Инвентарь: <b>{res['inventory']}</b>\n"
+                f"• 🤖 Дочерних ботов запущено: <b>{res['started_cb']}/{res['child_bots']}</b>\n"
+                f"• 🃏 Карт: <b>{st['cards']}</b> | 🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>",
+            )
+    except Exception as exc:
+        logger.exception("DB apply (%s) failed: %s", action, exc)
+        await render_view(cb, f"❌ Ошибка применения БД: <code>{esc(str(exc)[:250])}</code>")
+    finally:
+        if src_path and os.path.exists(src_path):
+            try:
+                os.remove(src_path)
             except Exception:
                 pass
 
@@ -8486,6 +8995,8 @@ async def main() -> None:
     mw = AccessMiddleware()
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
+    # Приоритетный роутер для .db-файлов и /rollback_db идёт ПЕРВЫМ, чтобы FSM не блокировал загрузку БД
+    dp.include_router(db_upload_router)
     dp.include_router(router)
 
     await bot.set_my_commands(BOT_COMMANDS_LIST)
