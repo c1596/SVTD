@@ -1,5 +1,5 @@
 """
-Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v, Часть 1 из 3)
+Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v2.6, Часть 1 из 3)
 Стек: Python 3.10+, aiogram 3.x, aiosqlite, Pillow (автоматическая установка при запуске).
 
 Сборка файла:
@@ -449,14 +449,11 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
         "• Добавлена команда /updatelog с вечной историей всех обновлений!",
     ),
     (
-        "v3.0",
+        "v2.6",
         "🕷💚🦠 Новые классы Movable, Medic, Infect & Мультиклассы",
         "• Добавлены 3 новых боевых класса: 🕷 Movable (уклонение + добивание слабейшего), 💚 Medic (хил команды + снятие поджога) и 🦠 Infect (метка заражения + переманивание убитых в бой).\n"
         "• Включена система мультиклассов: на любую карту можно надевать сразу несколько классов (например, Infect + Medic или Splash + Movable)!\n"
-        "• В Админ-панели изменение классов и редкости переведено на удобные кнопки с галочками ✅ / ⬜."
-        "• Новая редкость Ethereal и Exclusive"
-        "• Новый Legendary Crate за 3000 монет"
-        "• Новый Dark Crate за 500 гемов",
+        "• В Админ-панели изменение классов и редкости переведено на удобные кнопки с галочками ✅ / ⬜.",
     ),
 ]
 
@@ -1865,6 +1862,8 @@ class Database:
             return [dict(r) for r in await (await conn.execute("SELECT * FROM currencies ORDER BY id ASC")).fetchall()]
 
     async def get_currency(self, cid: int) -> Optional[Dict[str, Any]]:
+        if cid == -1:
+            return {"id": -1, "name": "💎 Gems", "drop_in_battles": 0, "drop_chance": 0.0, "drop_min": 0, "drop_max": 0}
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
             r = await (await conn.execute("SELECT * FROM currencies WHERE id = ?", (cid,))).fetchone()
@@ -1907,6 +1906,9 @@ class Database:
         if cid == 0:
             u = await self.get_user(uid)
             return u["coins"] if u else 0
+        if cid == -1:
+            u = await self.get_user(uid)
+            return u["gems"] if u else 0
         async with aiosqlite.connect(self.path) as conn:
             r = await (await conn.execute("SELECT amount FROM user_currencies WHERE user_id = ? AND currency_id = ?", (uid, cid))).fetchone()
             return r[0] if r else 0
@@ -1914,6 +1916,9 @@ class Database:
     async def add_user_currency(self, uid: int, cid: int, delta: int) -> None:
         if cid == 0:
             await self.add_coins(uid, delta)
+            return
+        if cid == -1:
+            await self.add_gems(uid, delta)
             return
         async with aiosqlite.connect(self.path) as conn:
             await conn.execute(
@@ -5734,7 +5739,7 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
         ],
     ]
     for cr in crates:
-        cname = "💰" if cr["currency_id"] == 0 else curs.get(cr["currency_id"], "💰")
+        cname = "💰" if cr["currency_id"] == 0 else ("💎" if cr["currency_id"] == -1 else curs.get(cr["currency_id"], "💰"))
         rows.append([InlineKeyboardButton(text=f"📦 {cr['name']} — {cr['price']} {cname}", callback_data=f"cr:i:{cr['id']}")])
     await render_view(target, text, InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -6196,7 +6201,7 @@ async def cb_top(cb: CallbackQuery):
 
 
 # ==============================================================================
-# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ И РЕДКОСТЬ + 37 НАСТРОЕК)
+# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v2.6 (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ И РЕДКОСТЬ + 37 НАСТРОЕК)
 # ==============================================================================
 
 async def render_admin_home(target: Message | CallbackQuery, uid: int):
@@ -6556,7 +6561,7 @@ async def cb_atg_cr(cb: CallbackQuery):
     ]
     for c in crates:
         mark = "✅ " if c["id"] == cur_tg else ""
-        cn = "💰" if c["currency_id"] == 0 else curs.get(c["currency_id"], "💰")
+        cn = "💰" if c["currency_id"] == 0 else ("💎" if c["currency_id"] == -1 else curs.get(c["currency_id"], "💰"))
         rows.append([InlineKeyboardButton(text=f"{mark}📦 {c['name']} ({c['price']} {cn})", callback_data=f"atg:crset:{c['id']}")])
     rows.append([InlineKeyboardButton(text="🔙 К Thanksgiving", callback_data="adm:tg")])
     await render_view(cb, "📦 <b>ВЫБОР ИВЕНТОВОГО КРЕЙТА</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
@@ -7472,7 +7477,7 @@ async def render_adm_crates(target: Message | CallbackQuery):
     tg_cid = cfg_int("tg_crate_id")
     rows = [[InlineKeyboardButton(text="➕ Создать Крейт", callback_data="acr:new")]]
     for c in crates:
-        cn = "💰" if c["currency_id"] == 0 else curs.get(c["currency_id"], "💰")
+        cn = "💰" if c["currency_id"] == 0 else ("💎" if c["currency_id"] == -1 else curs.get(c["currency_id"], "💰"))
         ev_tag = " 🦃" if c["id"] == tg_cid else ""
         rows.append([InlineKeyboardButton(text=f"{'🟢' if c['active'] else '🔴'} {c['name']}{ev_tag} ({c['price']} {cn})", callback_data=f"acr:ed:{c['id']}")])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
@@ -7599,7 +7604,9 @@ async def fsm_acr_name(m: Message, state: FSMContext):
     await state.update_data(name=(m.text or "").strip())
     await state.set_state(CrateFSM.curr)
     curs = await db.list_currencies()
-    rows = [[InlineKeyboardButton(text="💰 Монеты", callback_data="acrc:0")]] + [[InlineKeyboardButton(text=c["name"], callback_data=f"acrc:{c['id']}")] for c in curs]
+    rows = [
+        [InlineKeyboardButton(text="💰 Монеты", callback_data="acrc:0"), InlineKeyboardButton(text="💎 Gems", callback_data="acrc:-1")]
+    ] + [[InlineKeyboardButton(text=c["name"], callback_data=f"acrc:{c['id']}")] for c in curs]
     await m.answer("🪙 Валюта крейта:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -7762,7 +7769,9 @@ async def fsm_acre_f_save(m: Message, state: FSMContext):
 async def cb_acre_cur(cb: CallbackQuery):
     cid = int(cb.data.split(":")[2])
     curs = await db.list_currencies()
-    rows = [[InlineKeyboardButton(text="💰 Монеты", callback_data=f"acre:setcur:{cid}:0")]] + [[InlineKeyboardButton(text=cur["name"], callback_data=f"acre:setcur:{cid}:{cur['id']}")] for cur in curs]
+    rows = [
+        [InlineKeyboardButton(text="💰 Монеты", callback_data=f"acre:setcur:{cid}:0"), InlineKeyboardButton(text="💎 Gems", callback_data=f"acre:setcur:{cid}:-1")]
+    ] + [[InlineKeyboardButton(text=cur["name"], callback_data=f"acre:setcur:{cid}:{cur['id']}")] for cur in curs]
     rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"acr:ed:{cid}")])
     await render_view(cb, "🪙 Выберите валюту:", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
@@ -8429,7 +8438,7 @@ async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
                 stats["rarities"] += 1
 
         # 2. Валюты (сопоставление по имени)
-        cur_id_map: Dict[int, int] = {0: 0}
+        cur_id_map: Dict[int, int] = {0: 0, -1: -1}
         if "currencies" in src_tables:
             for c in await (await src.execute("SELECT * FROM currencies")).fetchall():
                 ex = await (await dst.execute("SELECT id FROM currencies WHERE LOWER(name) = LOWER(?) LIMIT 1", (c["name"],))).fetchone()
