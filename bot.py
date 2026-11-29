@@ -1,23 +1,17 @@
 """
-Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v2.5, Часть 1 из 3)
+Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v2.6, Часть 1 из 3)
 Стек: Python 3.10+, aiogram 3.x, aiosqlite, Pillow (автоматическая установка при запуске).
 
 Сборка файла:
 Просто скопируй подряд Часть 1 + Часть 2 + Часть 3 в один файл bot.py.
 
-Что нового в этом обновлении:
-1. 🌳 Дерево навыков (Upgrade Tree) с динамической генерацией PNG-картинки через Pillow:
-   - Покупка за новую валюту 💎 Gems (дроп в боях + награды за квесты).
-   - 3 визуальных состояния узлов: 🔒 Закрыто / 🟡 Доступно / ✅ Открыто (картинка обновляется мгновенно!).
-   - 5 веток: 🟣 Слот #1 делает 2/3 действия за ход, 🟢 Luck (ТОЛЬКО для крейтов, НЕ на Shiny),
-     🟠 Infect Luck, 🟡 Coins и 🔴 Speed (ускоряет бои и КД Мирового Босса).
-2. 🤝 Прямые трейды между игроками (новая кнопка в меню): обмен картами, монетами и гемами
-   с двойным подтверждением и автосбросом галочек при изменении оффера.
-3. 📰 Постоянные апдейт-логи (/updatelog): хранятся в БД, листаются по страницам и
-   добавляются прямо из Админ-панели.
-4. 📜 Ежедневные и еженедельные квесты с автотрекингом и наградами в 💎 Gems и 💰 Coins.
-5. 💵 Продажа юнитов (Common 5💰, Uncommon 15💰, Epic 50💰, Legendary 200💰, Mythic 500💰) —
-   как поштучно из карточки юнита, так и массово по редкостям в Инвентаре.
+Что нового в v2.6:
+1. Новые боевые классы (без Spawner):
+   - 🕷 Movable — шанс уклониться от вражеской атаки + прицельно добивает врага с минимальным HP.
+   - 💚 Medic   — лечит сразу до 3 союзников (или 2 в паре с атакующим классом) и снимает 🔥 поджог.
+   - 🦠 Infect  — вешает 🧬 метку заражения (+бонус к шансу захвата) + шанс переманить убитого врага на свою сторону до конца боя.
+2. Мультиклассы: на любую карту можно надевать сразу несколько классов (например, Infect + Medic, Splash + Movable, AOE + Fire).
+3. Удобное изменение классов и редкости через инлайн-кнопки с галочками (✅ / ⬜) при создании и в редакторе карты — больше никакого ручного ввода текста.
 """
 
 import asyncio
@@ -94,7 +88,7 @@ from aiogram.types import (
 )
 
 # ==============================================================================
-# 1. КОНФИГУРАЦИЯ, ДЕРЕВО НАВЫКОВ, КВЕСТЫ, ЦЕНЫ ПРОДАЖИ И БАЛАНС
+# 1. КОНФИГУРАЦИЯ, ДЕРЕВО НАВЫКОВ, КВЕСТЫ, МУЛЬТИКЛАССЫ И БАЛАНС
 # ==============================================================================
 
 DEFAULT_BOT_TOKEN = "9149772940:AAGjZRlItcwcmWKOA9mUd_BDoj_IEkNfyzE"
@@ -145,8 +139,7 @@ def get_unit_sell_price(rarity_key: str) -> int:
     return UNIT_SELL_PRICES.get(str(rarity_key).lower(), 5)
 
 
-# Дерево навыков (22 шестиугольника как на скринах: центр Start + 5 веток)
-# pos = (gx, gy) в координатах сетки вокруг центра Start (0, 0)
+# Дерево навыков (22 шестиугольника: центр Start + 5 веток)
 UPGRADE_TREE_NODES: Dict[str, Dict[str, Any]] = {
     "start": {
         "title": "Start",
@@ -455,6 +448,13 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
         "• Добавлена продажа юнитов: Common 5💰, Uncommon 15💰, Epic 50💰, Legendary 200💰, Mythic 500💰.\n"
         "• Добавлена команда /updatelog с вечной историей всех обновлений!",
     ),
+    (
+        "v2.6",
+        "🕷💚🦠 Новые классы Movable, Medic, Infect & Мультиклассы",
+        "• Добавлены 3 новых боевых класса: 🕷 Movable (уклонение + добивание слабейшего), 💚 Medic (хил команды + снятие поджога) и 🦠 Infect (метка заражения + переманивание убитых в бой).\n"
+        "• Включена система мультиклассов: на любую карту можно надевать сразу несколько классов (например, Infect + Medic или Splash + Movable)!\n"
+        "• В Админ-панели изменение классов и редкости переведено на удобные кнопки с галочками ✅ / ⬜.",
+    ),
 ]
 
 DEFAULT_SETTINGS: Dict[str, str] = {
@@ -475,7 +475,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "p_elite_bonus": "22",
     "battle_delay_sec": "1.5",
     "wb_cooldown_sec": "60",
-    # Казуальный баланс боёв, прокачки и экономики
+    # Казуальный баланс боёв, прокачки, новых классов и экономики
     "ai_easy_mult": "0.70",
     "ai_med_mult": "0.88",
     "ai_hard_mult": "1.08",
@@ -488,6 +488,9 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "single_dmg_mult": "1.15",
     "splash_side_pct": "35",
     "aoe_dmg_pct": "70",
+    "movable_dodge_pct": "25",
+    "infect_reanim_pct": "30",
+    "infect_mark_bonus": "20",
     "battle_coins_mult": "1.0",
     "battle_trophies_mult": "1.0",
     "market_comm_pct": "20",
@@ -541,6 +544,9 @@ SETTING_META: Dict[str, Tuple[str, str, float, float]] = {
     "single_dmg_mult": ("🎯 Бонус урона Single (x)", "float", 0.5, 3.0),
     "splash_side_pct": ("🌊 Боковой урон Splash (%)", "float", 10.0, 100.0),
     "aoe_dmg_pct": ("🌪 Урон AOE (%)", "float", 20.0, 150.0),
+    "movable_dodge_pct": ("🕷 Уклонение Movable (%)", "float", 0.0, 75.0),
+    "infect_reanim_pct": ("🦠 Шанс переманить Infect (%)", "float", 0.0, 100.0),
+    "infect_mark_bonus": ("🦠 Бонус захвата метки Infect (%)", "float", 0.0, 200.0),
     "battle_coins_mult": ("💰 Множитель монет в боях", "float", 0.1, 10.0),
     "battle_trophies_mult": ("🏆 Множитель кубков в боях", "float", 0.1, 10.0),
     "gem_drop_chance_pct": ("💎 Шанс дропа Gems в бою (%)", "float", 0.0, 100.0),
@@ -583,6 +589,7 @@ FACTIONS: Dict[str, str] = {
     "infected": "🦠 Infected",
 }
 
+# Все 9 классов (включая новые Medic, Movable и Infect; без Spawner)
 CARD_CLASSES: Dict[str, Tuple[str, str]] = {
     "Single": ("🎯", "Усиленный удар по 1 цели"),
     "AOE": ("🌪", "Удар по всем живым врагам"),
@@ -590,7 +597,44 @@ CARD_CLASSES: Dict[str, Tuple[str, str]] = {
     "Fire": ("🔥", "Удар + поджог цели"),
     "Booster": ("✨", "Усиливает ATK и HP всей колоде"),
     "Healer": ("💗", "Лечит союзника (-3% эфф./хил)"),
+    "Medic": ("💚", "Лечит команду (до 3 целей) и снимает 🔥 поджог"),
+    "Movable": ("🕷", "Шанс уклониться + добивает слабейшего врага"),
+    "Infect": ("🦠", "Метка заражения + шанс переманить убитого в бой"),
 }
+
+_CARD_CLASSES_LOWER: Dict[str, str] = {k.lower(): k for k in CARD_CLASSES}
+
+
+def parse_card_classes(raw: Any) -> List[str]:
+    """Разбирает строку классов карты (напр. 'Infect, Medic' или 'Single') в список каноничных ключей."""
+    if isinstance(raw, dict):
+        raw = raw.get("class_type", "")
+    if isinstance(raw, (list, tuple, set)):
+        parts = [str(x).strip() for x in raw]
+    else:
+        parts = [p.strip() for p in re.split(r"[,/|;+]+", str(raw or "")) if p.strip()]
+    out: List[str] = []
+    for p in parts:
+        canon = _CARD_CLASSES_LOWER.get(p.lower())
+        if canon and canon not in out:
+            out.append(canon)
+    return out or ["Single"]
+
+
+def has_class(item_or_raw: Any, cls_name: str) -> bool:
+    """Проверяет, есть ли указанный класс среди классов карты."""
+    return cls_name in parse_card_classes(item_or_raw)
+
+
+def format_classes_icons(item_or_raw: Any) -> str:
+    """Возвращает строку иконок всех классов карты (напр. '🦠💚')."""
+    return "".join(CARD_CLASSES.get(c, ("🎯", ""))[0] for c in parse_card_classes(item_or_raw))
+
+
+def format_classes_label(item_or_raw: Any) -> str:
+    """Возвращает строку названий классов через запятую (напр. 'Infect, Medic')."""
+    return ", ".join(parse_card_classes(item_or_raw))
+
 
 PARASITES: Dict[str, Tuple[str, str]] = {
     "common": ("🦠 Обычный паразит", "p_common"),
@@ -965,7 +1009,6 @@ def _draw_branch_emblem(draw: ImageDraw.ImageDraw, cx: float, cy: float, icon: s
         return tuple(max(20, int(c * 0.42)) for c in rgb) if dim else rgb
 
     if icon == "start":
-        # Смайл-кубик как в центре на скрине
         draw.rounded_rectangle([cx - 24, cy - 22, cx + 24, cy + 22], radius=10, fill=tone((255, 195, 55)), outline=tone((150, 85, 10)), width=3)
         draw.ellipse([cx - 14, cy - 10, cx - 3, cy + 3], fill=(255, 255, 255))
         draw.ellipse([cx + 3, cy - 10, cx + 14, cy + 3], fill=(255, 255, 255))
@@ -973,25 +1016,20 @@ def _draw_branch_emblem(draw: ImageDraw.ImageDraw, cx: float, cy: float, icon: s
         draw.ellipse([cx + 5, cy - 6, cx + 10, cy + 1], fill=(20, 20, 35))
         draw.arc([cx - 8, cy + 4, cx + 8, cy + 14], start=15, end=165, fill=(40, 25, 10), width=3)
     elif icon == "luck":
-        # Подкова удачи
         draw.arc([cx - 20, cy - 18, cx + 20, cy + 22], start=330, end=210, fill=tone((235, 175, 25)), width=9)
         draw.arc([cx - 20, cy - 18, cx + 20, cy + 22], start=330, end=210, fill=tone((255, 225, 95)), width=4)
     elif icon == "coins":
-        # Золотая монета
         draw.ellipse([cx - 22, cy - 22, cx + 22, cy + 22], fill=tone((255, 205, 35)), outline=tone((150, 105, 10)), width=3)
         draw.ellipse([cx - 15, cy - 15, cx + 15, cy + 15], outline=tone((200, 145, 20)), width=2)
         _draw_text_outlined(draw, (cx, cy + 1), "$", _get_font(22), tone((255, 245, 170)), stroke=1)
     elif icon == "infect":
-        # Красный паразит / вирус
         draw.ellipse([cx - 19, cy - 15, cx + 19, cy + 19], fill=tone((48, 48, 56)), outline=tone((20, 20, 25)), width=3)
         for ox, oy in ((-8, -4), (8, -4), (0, 6), (-12, 8), (12, 8)):
             draw.ellipse([cx + ox - 4, cy + oy - 4, cx + ox + 4, cy + oy + 4], fill=tone((235, 35, 35)))
     elif icon == "speed":
-        # Молния скорости
         bolt = [(cx + 4, cy - 24), (cx - 14, cy + 2), (cx - 1, cy + 2), (cx - 6, cy + 24), (cx + 15, cy - 3), (cx + 1, cy - 3)]
         draw.polygon(bolt, fill=tone((65, 205, 255)), outline=tone((15, 60, 120)))
     elif icon == "actions":
-        # Двойные/тройные мечи / молнии для Слота #1
         draw.polygon([(cx - 18, cy + 16), (cx + 12, cy - 18), (cx + 18, cy - 12), (cx - 12, cy + 20)], fill=tone((220, 235, 255)), outline=tone((40, 20, 80)))
         draw.polygon([(cx + 18, cy + 16), (cx - 12, cy - 18), (cx - 18, cy - 12), (cx + 12, cy + 20)], fill=tone((145, 220, 255)), outline=tone((40, 20, 80)))
 
@@ -1023,7 +1061,6 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
     img = Image.new("RGB", (w, h), (235, 160, 26))
     draw = ImageDraw.Draw(img)
 
-    # Тёплый фон в стиле скринов с лёгким геометрическим паттерном
     for y in range(0, h, 4):
         ratio = y / h
         r = int(242 - 22 * ratio)
@@ -1073,7 +1110,7 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
     f_bal = _get_font(22)
     f_sub = _get_font(16)
 
-    # 2. Заголовок и балансы Coins / Gems (верхний ряд)
+    # 2. Заголовок и балансы Coins / Gems
     _draw_text_outlined(draw, (32, 34), "UPGRADE TREE", f_hdr, (255, 255, 255), anchor="lm", stroke=3)
     _draw_text_outlined(
         draw,
@@ -1085,13 +1122,11 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
         stroke=2,
     )
 
-    # Плашка Coins
     draw.rounded_rectangle([w - 300, 18, w - 22, 62], radius=16, fill=(185, 128, 18), outline=(55, 35, 10), width=3)
     draw.ellipse([w - 290, 26, w - 262, 54], fill=(255, 208, 35), outline=(120, 80, 10), width=2)
     _draw_text_outlined(draw, (w - 276, 40), "$", _get_font(17), (255, 250, 200), stroke=1)
     _draw_text_outlined(draw, (w - 145, 40), f"{u.get('coins', 0):,} Coins", f_bal, (255, 255, 255), stroke=2)
 
-    # Плашка Gems
     draw.rounded_rectangle([w - 300, 72, w - 22, 116], radius=16, fill=(24, 118, 168), outline=(14, 48, 76), width=3)
     _draw_gem_icon(draw, w - 276, 94, 13)
     _draw_text_outlined(draw, (w - 145, 94), f"{u.get('gems', 0):,} Gems", f_bal, (255, 255, 255), stroke=2)
@@ -1110,7 +1145,6 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
             out_col = (24, 24, 28)
             dim = False
         elif is_avail:
-            # Подсветка доступных для покупки узлов
             draw.polygon(_hex_points(cx, cy, hex_r + 6), fill=(255, 250, 190))
             fill_col = base_col
             inner_col = rim_col
@@ -1122,23 +1156,18 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
             out_col = (20, 20, 24)
             dim = True
 
-        # Внешняя рамка + сам шестиугольник
         draw.polygon(_hex_points(cx, cy, hex_r + 2), fill=out_col)
         draw.polygon(_hex_points(cx, cy, hex_r - 2), fill=fill_col)
         draw.polygon(_hex_points(cx, cy, hex_r - 9), fill=inner_col)
 
-        # Иконка ветки
         _draw_branch_emblem(draw, cx, cy + 2, nd["icon"], dim=dim)
 
-        # Замок для закрытых
         if not is_unlocked and not is_avail:
             _draw_padlock(draw, cx, cy + 4)
 
-        # Название сверху узла
         title_col = (255, 255, 255) if (is_unlocked or is_avail) else (200, 200, 205)
         _draw_text_outlined(draw, (cx, cy - 30), nd["title"], f_title, title_col, stroke=2)
 
-        # Нижняя подпись (цена или OWNED)
         if is_unlocked:
             _draw_text_outlined(draw, (cx, cy + 32), "OWNED", f_cost, (170, 255, 165), stroke=2)
         else:
@@ -1146,7 +1175,6 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
             cost_col = (95, 245, 255) if is_avail else (115, 195, 225)
             _draw_text_outlined(draw, (cx, cy + 32), cost_txt, f_cost, cost_col, stroke=2)
 
-    # Нижняя легенда
     draw.rounded_rectangle([24, h - 54, w - 24, h - 14], radius=12, fill=(38, 26, 12), outline=(145, 95, 22), width=2)
     _draw_text_outlined(
         draw,
@@ -2169,7 +2197,6 @@ class Database:
             if ub["coins"] < coins_b or ub["gems"] < gems_b:
                 return False, "У второго игрока недостаточно монет или гемов."
 
-            # Проверяем, что все карты всё ещё принадлежат своим владельцам, не в колоде и не на рынке
             for owner_id, c_list in ((uid_a, cards_a), (uid_b, cards_b)):
                 for iid in c_list:
                     r = await (await conn.execute(
@@ -2179,7 +2206,6 @@ class Database:
                     if not r or r["user_id"] != owner_id or r["equip_slot"] > 0 or r["mid"]:
                         return False, "Одна из карт в трейде уже недоступна (надета, на рынке или продана)."
 
-            # Переводим монеты и гемы
             if coins_a > 0:
                 await conn.execute("UPDATE users SET coins = coins - ? WHERE user_id = ?", (coins_a, uid_a))
                 await conn.execute("UPDATE users SET coins = coins + ? WHERE user_id = ?", (coins_a, uid_b))
@@ -2193,7 +2219,6 @@ class Database:
                 await conn.execute("UPDATE users SET gems = gems - ? WHERE user_id = ?", (gems_b, uid_b))
                 await conn.execute("UPDATE users SET gems = gems + ? WHERE user_id = ?", (gems_b, uid_a))
 
-            # Переводим карты и открываем их в Индексе получателя
             for iid in cards_a:
                 cid = (await (await conn.execute("SELECT card_id FROM inventory WHERE id = ?", (iid,))).fetchone())[0]
                 await conn.execute("UPDATE inventory SET user_id = ?, equip_slot = 0 WHERE id = ?", (uid_b, iid))
@@ -2536,7 +2561,7 @@ class ChildBotManager:
 
 child_manager = ChildBotManager()
 # ==============================================================================
-# 4. СТАТЫ КАРТ, ПОДБОР ВРАГОВ, 4×4 БОЙ (2x/3x СЛОТ #1) И UI-ХЕЛПЕРЫ
+# 4. СТАТЫ КАРТ, МУЛЬТИКЛАССЫ, 4×4 БОЙ (Movable / Medic / Infect / 2x-3x Слот #1) И UI
 # ==============================================================================
 
 def esc(v: Any) -> str:
@@ -2630,8 +2655,14 @@ def calc_card_stats(item: Dict[str, Any]) -> Dict[str, Any]:
 def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_inf: int = 0) -> str:
     r = get_rarity(item["rarity"])
     f_name = FACTIONS.get(item["faction"], item["faction"])
-    cls = item["class_type"]
-    c_ico, c_desc = CARD_CLASSES.get(cls, ("🎯", ""))
+    classes = parse_card_classes(item["class_type"])
+    c_ico = format_classes_icons(classes)
+    c_lbl = format_classes_label(classes)
+    c_descs = "\n".join(
+        f"   • {CARD_CLASSES[c][0]} <b>{c}</b> — <i>{CARD_CLASSES[c][1]}</i>"
+        for c in classes
+        if c in CARD_CLASSES
+    )
     st = calc_card_stats(item)
     lvl = int(item.get("level", 1))
     xp = float(item.get("xp", 0.0))
@@ -2654,7 +2685,8 @@ def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_i
     lines = [
         f"{r['emoji']} {c_ico} <b>{esc(item['name'])}</b>{fmt_serial(item)} {card_badges(item)}",
         f"Фракция: {f_name} | {fmt_rarity_badge(item['rarity'])}",
-        f"Class: <b>{cls}</b> — <i>{c_desc}</i>",
+        f"Классы: <b>{esc(c_lbl)}</b>",
+        c_descs,
         f"Статус: {status} | 💵 Продажа: <b>{sell_pr} 💰</b>",
         "━━━━━━━━━━━━━━━━━━",
         f"📈 <b>УРОВЕНЬ (1 урон = {fmt_pct(xp_rate)} XP):</b>",
@@ -2662,12 +2694,16 @@ def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_i
         "",
         "⚔️ <b>ХАРАКТЕРИСТИКИ:</b>",
     ]
-    if cls == "Booster":
+    if classes == ["Booster"]:
         lines.append(f"• ❤️ HP: <b>{st['hp']}</b> | ✨ Buff: ATK <b>x{st['b_dmg']}</b>, HP <b>x{st['b_hp']}</b>")
-    elif cls == "Healer":
+    elif all(c in ("Healer", "Medic") for c in classes):
         lines.append(f"• 💗 Heal: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b>")
     else:
         lines.append(f"• ⚔️ ATK: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b> | ⚡ Power: <b>{st['power']}</b>")
+        if "Booster" in classes:
+            lines.append(f"• ✨ Buff: ATK <b>x{st['b_dmg']}</b>, HP <b>x{st['b_hp']}</b>")
+        if "Medic" in classes or "Healer" in classes:
+            lines.append(f"• 💚 Подхил союзников: от <b>{st['atk']}</b>")
 
     sh_t = f"✨ Shiny (+{fmt_pct(cfg_float('shiny_bonus_pct'))}%)" if item.get("is_shiny") else "Normal"
     inf_t = f"🦠 Infected (x{cfg_float('infected_mult')})" if item.get("is_infected") else "None"
@@ -2771,6 +2807,8 @@ def _make_enemy_unit(chosen: Dict[str, Any], stat_scale: float, enemy_shiny_ch: 
         "heal_eff": 1.0,
         "inv_id": 0,
         "equip_slot": 0,
+        "infect_mark": False,
+        "is_converted": False,
     }
 
 
@@ -2874,17 +2912,19 @@ def build_player_unit(item: Dict[str, Any], hp_mult: float = 1.0) -> Dict[str, A
         "sign_type": item["sign_type"],
         "burn": 0,
         "heal_eff": 1.0,
+        "infect_mark": False,
+        "is_converted": False,
     }
 
 
 def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str]) -> None:
     for u in team:
-        if u["class_type"] == "Booster":
+        if has_class(u, "Booster"):
             dm, hm = u["b_dmg"], u["b_hp"]
             for ally in team:
                 ally["hp"] = int(ally["hp"] * hm)
                 ally["max_hp"] = ally["hp"]
-                if ally["class_type"] != "Booster":
+                if parse_card_classes(ally["class_type"]) != ["Booster"]:
                     ally["atk"] = int(ally["atk"] * dm)
             logs.append(f"✨ {esc(label)}: <b>{esc(u['name'])}</b> баффает отряд (⚔️x{dm} ❤️x{hm})")
 
@@ -2893,13 +2933,15 @@ def fmt_combat_unit(idx: int, u: Dict[str, Any], slot1_actions: int = 1) -> str:
     if u["hp"] <= 0:
         return f"{idx}. 💀 <s>{esc(u['name'])}</s>"
     r_ico = get_rarity(u["rarity"])["emoji"]
-    c_ico = CARD_CLASSES.get(u["class_type"], ("🎯", ""))[0]
-    b = ("✨" if u.get("is_shiny") else "") + ("🦠" if u.get("is_infected") else "")
-    st = " 🔥" if u.get("burn", 0) > 0 else ""
+    classes = parse_card_classes(u["class_type"])
+    c_ico = format_classes_icons(classes)
+    b = ("🔄" if u.get("is_converted") else "") + ("✨" if u.get("is_shiny") else "") + ("🦠" if u.get("is_infected") else "")
+    st = (" 🔥" if u.get("burn", 0) > 0 else "") + (" 🧬" if u.get("infect_mark") else "")
     act_tag = f" ⚡x{slot1_actions}" if (u.get("equip_slot") == 1 and slot1_actions > 1) else ""
-    if u["class_type"] == "Healer":
+    if all(c in ("Healer", "Medic") for c in classes):
         hv = max(1, int(u["atk"] * u["heal_eff"]))
-        return f"{idx}. {r_ico}{c_ico} <b>{esc(u['name'])}</b>{b}{act_tag} (💗{hv} | ❤️{u['hp']}/{u['max_hp']}){st}"
+        h_ico = "💚" if "Medic" in classes else "💗"
+        return f"{idx}. {r_ico}{c_ico} <b>{esc(u['name'])}</b>{b}{act_tag} ({h_ico}{hv} | ❤️{u['hp']}/{u['max_hp']}){st}"
     return f"{idx}. {r_ico}{c_ico} <b>{esc(u['name'])}</b>{b}{act_tag} (⚔️{u['atk']} | ❤️{u['hp']}/{u['max_hp']}){st}"
 
 
@@ -2956,6 +2998,44 @@ def perform_combat_turn(
     allow_infect: bool = True,
     slot1_actions: int = 1,
 ) -> None:
+    dodge_ch = cfg_float("movable_dodge_pct")
+    reanim_ch = cfg_float("infect_reanim_pct")
+    mark_bonus = cfg_float("infect_mark_bonus")
+
+    def try_reanimate(dead_enemy: Dict[str, Any], killer: Optional[Dict[str, Any]]) -> None:
+        if dead_enemy.get("is_converted"):
+            return
+        has_inf = bool(dead_enemy.get("infect_mark") or (killer and has_class(killer, "Infect")))
+        if not has_inf:
+            return
+        conv_alive = sum(1 for a in atk_team if a.get("is_converted") and a["hp"] > 0)
+        if conv_alive >= 2:
+            return
+        if (random.random() * 100.0) < reanim_ch:
+            c_hp = max(25, int(dead_enemy["max_hp"] * 0.40))
+            c_atk = max(8, int(dead_enemy["atk"] * 0.65))
+            atk_team.append({
+                "inv_id": 0,
+                "card_id": dead_enemy["card_id"],
+                "equip_slot": 0,
+                "name": dead_enemy["name"],
+                "rarity": dead_enemy["rarity"],
+                "class_type": dead_enemy["class_type"],
+                "hp": c_hp,
+                "max_hp": c_hp,
+                "atk": c_atk,
+                "b_dmg": dead_enemy.get("b_dmg", 1.15),
+                "b_hp": dead_enemy.get("b_hp", 1.15),
+                "is_shiny": 0,
+                "is_infected": 1,
+                "sign_type": "none",
+                "burn": 0,
+                "heal_eff": 1.0,
+                "infect_mark": False,
+                "is_converted": True,
+            })
+            logs.append(f"🦠🔄 <b>{esc(dead_enemy['name'])}</b> переманен в бой (❤️{c_hp})!")
+
     for u in atk_team:
         if u["hp"] > 0 and u["burn"] > 0:
             bd = u["burn"]
@@ -2963,8 +3043,9 @@ def perform_combat_turn(
             u["burn"] = 0
             if u["hp"] <= 0:
                 logs.append(f"🔥 <b>{esc(u['name'])}</b> сгорел (-{bd}) ☠️")
-                if not is_player and allow_infect:
-                    _try_infect_enemy(u, infected_drops, infect_bonus_pct, infect_mult, logs)
+                if not is_player and allow_infect and not u.get("is_converted"):
+                    extra_b = mark_bonus if u.get("infect_mark") else 0.0
+                    _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
 
     atk_alive = [u for u in atk_team if u["hp"] > 0]
     def_alive = [u for u in def_team if u["hp"] > 0]
@@ -2972,7 +3053,6 @@ def perform_combat_turn(
         return
 
     actor = random.choice(atk_alive)
-    # Если это первый юнит по постановке (Слот #1) и открыта верхняя ветка Дерева — он делает 2 или 3 действия за ход!
     actions_cnt = slot1_actions if (is_player and actor.get("equip_slot") == 1 and slot1_actions > 1) else 1
 
     for act_i in range(actions_cnt):
@@ -2981,7 +3061,7 @@ def perform_combat_turn(
         if not def_alive or actor["hp"] <= 0:
             break
 
-        cls = actor["class_type"]
+        classes = parse_card_classes(actor["class_type"])
         is_crit = crit_chance > 0 and random.random() < crit_chance
         base_dmg = max(1, int(actor["atk"] * (1.5 if is_crit else 1.0)))
         crit_tag = " 💥CRIT!" if is_crit else ""
@@ -2991,57 +3071,133 @@ def perform_combat_turn(
             if is_player and actor.get("inv_id"):
                 dmg_tracker[actor["inv_id"]] = dmg_tracker.get(actor["inv_id"], 0.0) + dealt
 
-        def hit_target(target: Dict[str, Any], amount: int) -> bool:
+        def pick_primary_target(pool: List[Dict[str, Any]]) -> Dict[str, Any]:
+            if "Movable" in classes:
+                return min(pool, key=lambda x: x["hp"])
+            return random.choice(pool)
+
+        def hit_target(target: Dict[str, Any], amount: int, apply_burn: bool = False) -> Tuple[bool, bool]:
+            """Возвращает (убит_ли, уклонился_ли)."""
+            if has_class(target, "Movable") and (random.random() * 100.0) < dodge_ch:
+                return False, True
             real = min(target["hp"], max(1, amount))
             target["hp"] = max(0, target["hp"] - real)
             record_dmg(real)
+            if apply_burn and target["hp"] > 0:
+                target["burn"] += max(5, int(amount * 0.45))
+            if "Infect" in classes:
+                target["infect_mark"] = True
             if target["hp"] <= 0:
-                if is_player and allow_infect:
-                    _try_infect_enemy(target, infected_drops, infect_bonus_pct, infect_mult, logs)
-                return True
-            return False
+                if is_player and not target.get("is_converted"):
+                    if allow_infect:
+                        extra_b = mark_bonus if target.get("infect_mark") else 0.0
+                        _try_infect_enemy(target, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
+                    try_reanimate(target, actor)
+                elif not is_player and not target.get("is_converted"):
+                    try_reanimate(target, actor)
+                return True, False
+            return False, False
 
-        if cls == "Booster":
+        has_aoe = "AOE" in classes
+        has_splash = "Splash" in classes
+        has_fire = "Fire" in classes
+        has_single = "Single" in classes
+        has_infect = "Infect" in classes
+        has_movable = "Movable" in classes
+        has_medic = "Medic" in classes
+        has_healer = "Healer" in classes
+        has_attack_cls = any((has_aoe, has_splash, has_fire, has_single, has_infect, has_movable))
+
+        # 1. Чистый Booster без атакующих/хил классов
+        if classes == ["Booster"]:
             t = random.choice(def_alive)
             d = max(10, int(t["max_hp"] * 0.10))
-            ko = " ☠️" if hit_target(t, d) else ""
-            logs.append(f"✨ <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){ko}")
-        elif cls == "Healer":
+            killed, dodged = hit_target(t, d)
+            if dodged:
+                logs.append(f"🕷 <b>{esc(t['name'])}</b> уклонился от {esc(actor['name'])}!")
+            else:
+                logs.append(f"✨ <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){' ☠️' if killed else ''}")
+            continue
+
+        # 2. Атакующая фаза (работает с мультиклассами: например, AOE+Fire, Splash+Movable, Infect+Medic)
+        if has_attack_cls:
+            inf_ico = " 🧬" if has_infect else ""
+            fire_ico = " +🔥" if has_fire else ""
+            if has_aoe:
+                aoe_d = max(1, int(base_dmg * (cfg_float("aoe_dmg_pct") / 100.0)))
+                kills, dodges = 0, 0
+                for t in def_alive:
+                    k, dg = hit_target(t, aoe_d, apply_burn=has_fire)
+                    kills += 1 if k else 0
+                    dodges += 1 if dg else 0
+                extra = (f" (☠️x{kills})" if kills else "") + (f" (🕷укл.x{dodges})" if dodges else "")
+                logs.append(f"🌪 <b>{esc(actor['name'])}</b>{multi_tag} ➔ -{aoe_d} по всем!{fire_ico}{inf_ico}{crit_tag}{extra}")
+            elif has_splash:
+                main_t = pick_primary_target(def_alive)
+                sp_d = max(1, int(base_dmg * (cfg_float("splash_side_pct") / 100.0)))
+                k0, dg0 = hit_target(main_t, base_dmg, apply_burn=has_fire)
+                kills = 1 if k0 else 0
+                dodges = 1 if dg0 else 0
+                for t in def_alive:
+                    if t is not main_t:
+                        k, dg = hit_target(t, sp_d)
+                        kills += 1 if k else 0
+                        dodges += 1 if dg else 0
+                extra = (f" (☠️x{kills})" if kills else "") + (f" (🕷укл.x{dodges})" if dodges else "")
+                logs.append(f"🌊 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(main_t['name'])} (-{base_dmg}/-{sp_d}){fire_ico}{inf_ico}{crit_tag}{extra}")
+            else:
+                t = pick_primary_target(def_alive)
+                dmg_v = max(1, int(base_dmg * (cfg_float("single_dmg_mult") if has_single else 1.0)))
+                killed, dodged = hit_target(t, dmg_v, apply_burn=has_fire)
+                if dodged:
+                    logs.append(f"🕷 <b>{esc(t['name'])}</b> уклонился от {esc(actor['name'])}!")
+                else:
+                    lead_ico = "🔥" if has_fire else ("🦠" if has_infect else ("🕷" if has_movable else "🎯"))
+                    logs.append(f"{lead_ico} <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{dmg_v}){fire_ico}{inf_ico}{crit_tag}{' ☠️' if killed else ''}")
+
+        # 3. Фаза лечения (Medic / Healer — работает и соло, и в связке с атакой, напр. Infect + Medic!)
+        if has_medic:
+            allies = sorted([a for a in atk_alive if a["hp"] > 0], key=lambda x: x["hp"] / max(1, x["max_hp"]))
+            others = [a for a in allies if a is not actor]
+            pool = others if others else allies
+            max_targets = 2 if has_attack_cls else 3
+            heal_ratio = 0.35 if has_attack_cls else 0.55
+            heal_val = max(5, int(base_dmg * heal_ratio * actor["heal_eff"]))
+            healed_n, cleansed = 0, 0
+            for ally in pool[:max_targets]:
+                if ally["hp"] < ally["max_hp"] or ally.get("burn", 0) > 0:
+                    ally["hp"] = min(ally["max_hp"], ally["hp"] + heal_val)
+                    if ally.get("burn", 0) > 0:
+                        ally["burn"] = 0
+                        cleansed += 1
+                    record_dmg(heal_val)
+                    healed_n += 1
+            if healed_n > 0:
+                actor["heal_eff"] = max(0.35, round(actor["heal_eff"] - 0.03, 2))
+                cl_tag = f" (-🔥x{cleansed})" if cleansed else ""
+                logs.append(f"💚 <b>{esc(actor['name'])}</b> лечит {healed_n} союзн. (+{heal_val}){cl_tag}")
+            elif not has_attack_cls:
+                t = random.choice(def_alive)
+                d = max(5, int(base_dmg * 0.45))
+                killed, dodged = hit_target(t, d)
+                if not dodged:
+                    logs.append(f"💚 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){' ☠️' if killed else ''}")
+        elif has_healer:
             others = [a for a in atk_alive if a is not actor]
             if others:
                 t = min(others, key=lambda x: x["hp"] / max(1, x["max_hp"]))
-                heal = max(5, int(base_dmg * actor["heal_eff"]))
+                heal_ratio = 0.45 if has_attack_cls else 1.0
+                heal = max(5, int(base_dmg * heal_ratio * actor["heal_eff"]))
                 t["hp"] = min(t["max_hp"], t["hp"] + heal)
                 actor["heal_eff"] = max(0.30, round(actor["heal_eff"] - 0.03, 2))
                 record_dmg(heal)
                 logs.append(f"💗 <b>{esc(actor['name'])}</b>{multi_tag} лечит {esc(t['name'])} (+{heal}){crit_tag}")
-            else:
+            elif not has_attack_cls:
                 t = random.choice(def_alive)
                 d = max(5, int(base_dmg * 0.35))
-                ko = " ☠️" if hit_target(t, d) else ""
-                logs.append(f"💗 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){ko}")
-        elif cls == "AOE":
-            aoe_d = max(1, int(base_dmg * (cfg_float("aoe_dmg_pct") / 100.0)))
-            kills = sum(1 for t in def_alive if hit_target(t, aoe_d))
-            logs.append(f"🌪 <b>{esc(actor['name'])}</b>{multi_tag} ➔ -{aoe_d} по всем!{crit_tag}" + (f" (☠️x{kills})" if kills else ""))
-        elif cls == "Splash":
-            main_t = random.choice(def_alive)
-            sp_d = max(1, int(base_dmg * (cfg_float("splash_side_pct") / 100.0)))
-            kills = 1 if hit_target(main_t, base_dmg) else 0
-            for t in def_alive:
-                if t is not main_t and hit_target(t, sp_d):
-                    kills += 1
-            logs.append(f"🌊 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(main_t['name'])} (-{base_dmg}/-{sp_d}){crit_tag}" + (f" (☠️x{kills})" if kills else ""))
-        elif cls == "Fire":
-            t = random.choice(def_alive)
-            t["burn"] += max(5, int(base_dmg * 0.45))
-            ko = " ☠️" if hit_target(t, base_dmg) else ""
-            logs.append(f"🔥 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{base_dmg} +🔥){crit_tag}{ko}")
-        else:
-            t = random.choice(def_alive)
-            sing_d = max(1, int(base_dmg * cfg_float("single_dmg_mult")))
-            ko = " ☠️" if hit_target(t, sing_d) else ""
-            logs.append(f"🎯 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{sing_d}){crit_tag}{ko}")
+                killed, dodged = hit_target(t, d)
+                if not dodged:
+                    logs.append(f"💗 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){' ☠️' if killed else ''}")
 
 
 async def render_view(
@@ -3101,14 +3257,7 @@ async def render_view(
 
 
 def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
-    """
-    Основное меню с новыми кнопками «🌳 Дерево», «🤝 Трейды» и «📜 Квесты»:
-    колода      играть        инвентарь
-    профиль     крейты        индекс
-    🌳 Дерево   🤝 Трейды     📜 Квесты
-    лидерборд   админ панель  мультиплеер
-    [🦃 Ивент]
-    """
+    """Основное меню с кнопками Дерево, Трейды и Квесты."""
     row4 = [KeyboardButton(text="🏆 Лидерборд")]
     if is_admin:
         row4.append(KeyboardButton(text="⚙️ Админ-панель"))
@@ -3400,7 +3549,6 @@ def _build_tree_caption_and_kb(u: Dict[str, Any]) -> Tuple[str, InlineKeyboardMa
         lines.append("\n🏆 <b>ВСЕ НАВЫКИ ДЕРЕВА ПОЛНОСТЬЮ ОТКРЫТЫ!</b>")
 
     rows: List[List[InlineKeyboardButton]] = []
-    # Сначала выводим кнопку Start, если ещё не открыт, иначе сортируем по цене
     avail_sorted = sorted(avail, key=lambda k: (0 if k == "start" else 1, UPGRADE_TREE_NODES[k]["cost"]))
     for nk in avail_sorted:
         nd = UPGRADE_TREE_NODES[nk]
@@ -3751,14 +3899,10 @@ async def cb_tr_cancel(cb: CallbackQuery, bot: Bot):
     await cb.answer("Трейд отменён.")
 
 
-@router.callback_query(F.data.startswith("tr:cards:"))
-async def cb_tr_cards(cb: CallbackQuery):
-    _, _, tid, p_s = cb.data.split(":")
-    page = int(p_s)
+async def _render_trade_card_picker(cb: CallbackQuery, tid: str, page: int):
     tr_d = ACTIVE_TRADES.get(tid)
     uid = cb.from_user.id
     if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        await cb.answer("Трейд недоступен.", show_alert=True)
         return
     my_list = tr_d["c1"] if uid == tr_d["u1"] else tr_d["c2"]
     inv = [c for c in await db.get_inventory(uid) if c["equip_slot"] == 0 and not c.get("market_id")]
@@ -3780,6 +3924,12 @@ async def cb_tr_cards(cb: CallbackQuery):
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"tr:cards:{tid}:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 К окну трейда", callback_data=f"tr:back:{tid}")]])
     await render_view(cb, f"🃏 <b>Выберите карты для трейда #{tid}</b> (выбрано: {len(my_list)}/8):", InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("tr:cards:"))
+async def cb_tr_cards(cb: CallbackQuery):
+    _, _, tid, p_s = cb.data.split(":")
+    await _render_trade_card_picker(cb, tid, int(p_s))
     await cb.answer()
 
 
@@ -3802,7 +3952,6 @@ async def cb_tr_card_toggle(cb: CallbackQuery, bot: Bot):
         my_list.append(iid)
     tr_d["ok1"] = False
     tr_d["ok2"] = False
-    # Обновляем экран второго игрока
     other_msg = tr_d.get("msg2" if uid == tr_d["u1"] else "msg1")
     other_uid = tr_d["u2"] if uid == tr_d["u1"] else tr_d["u1"]
     if other_msg:
@@ -3811,26 +3960,7 @@ async def cb_tr_card_toggle(cb: CallbackQuery, bot: Bot):
             await bot.edit_message_text(ot_txt, chat_id=other_msg[0], message_id=other_msg[1], reply_markup=ot_kb)
         except Exception:
             pass
-    await cb_tr_cards(CallbackQuery.model_construct(**{**cb.model_dump(), "data": f"tr:cards:{tid}:{page}"})) if False else None
-    # Перерисовываем текущий выбор карт
-    inv = [c for c in await db.get_inventory(uid) if c["equip_slot"] == 0 and not c.get("market_id")]
-    inv.sort(key=lambda x: (get_rarity(x["rarity"])["weight"], x["is_shiny"], x["is_infected"], x["level"]), reverse=True)
-    per = 8
-    tp = max(1, (len(inv) + per - 1) // per)
-    page = max(0, min(page, tp - 1))
-    rows: List[List[InlineKeyboardButton]] = []
-    for c in inv[page * per : (page + 1) * per]:
-        sel = "✅ " if c["inv_id"] in my_list else "⬜ "
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{sel}{r_ico}{card_badges(c)} {c['name']} Lvl.{c['level']}", callback_data=f"tr:ct:{tid}:{c['inv_id']}:{page}")])
-    nav = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"tr:cards:{tid}:{page - 1}"))
-    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
-    if page < tp - 1:
-        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"tr:cards:{tid}:{page + 1}"))
-    rows.extend([nav, [InlineKeyboardButton(text="🔙 К окну трейда", callback_data=f"tr:back:{tid}")]])
-    await render_view(cb, f"🃏 <b>Выберите карты для трейда #{tid}</b> (выбрано: {len(my_list)}/8):", InlineKeyboardMarkup(inline_keyboard=rows))
+    await _render_trade_card_picker(cb, tid, page)
     await cb.answer()
 
 
@@ -4265,11 +4395,12 @@ async def render_deck(target: Message | CallbackQuery, uid: int):
         if c:
             st = calc_card_stats(c)
             r_ico = get_rarity(c["rarity"])["emoji"]
-            c_ico = CARD_CLASSES.get(c["class_type"], ("🎯", ""))[0]
+            classes = parse_card_classes(c["class_type"])
+            c_ico = format_classes_icons(classes)
             stat = (
                 f"✨x{st['b_dmg']}/x{st['b_hp']}"
-                if c["class_type"] == "Booster"
-                else (f"💗{st['atk']} ❤️{st['hp']}" if c["class_type"] == "Healer" else f"⚔️{st['atk']} ❤️{st['hp']}")
+                if classes == ["Booster"]
+                else (f"💗{st['atk']} ❤️{st['hp']}" if all(x in ("Healer", "Medic") for x in classes) else f"⚔️{st['atk']} ❤️{st['hp']}")
             )
             act_mark = f" ⚡x{tb['slot1_actions']}" if (s == 1 and tb["slot1_actions"] > 1) else ""
             lines.append(f"{nums[s - 1]} {r_ico}{c_ico} <b>{esc(c['name'])}</b>{fmt_serial(c)}{card_badges(c)}{act_mark} Lvl.{c['level']} [{stat}]")
@@ -4375,7 +4506,7 @@ async def render_inventory(target: Message | CallbackQuery, uid: int, flt: str =
     else:
         for idx, (c, qty) in enumerate(chunk, page * per + 1):
             r_ico = get_rarity(c["rarity"])["emoji"]
-            c_ico = CARD_CLASSES.get(c["class_type"], ("🎯", ""))[0]
+            c_ico = format_classes_icons(c["class_type"])
             tag = f"✅#{c['equip_slot']} " if c["equip_slot"] > 0 else ("🏷 " if c.get("market_id") else "")
             b = card_badges(c)
             sn = fmt_serial(c)
@@ -4543,7 +4674,9 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
     for idx, c in enumerate(chunk, page * per + 1):
         ex_t, ex_s, ex_i = await db.get_card_exist_stats(c["id"])
         r = get_rarity(c["rarity"])
-        c_ico = CARD_CLASSES.get(c["class_type"], ("🎯", ""))[0]
+        classes = parse_card_classes(c["class_type"])
+        c_ico = format_classes_icons(classes)
+        c_lbl = format_classes_label(classes)
         eff_inf = calc_infect_chance(float(r["infect_chance"]), r_inf, eff_inf_mult)
 
         mut_parts = []
@@ -4561,14 +4694,14 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
         src_str = " | ".join(src_parts) if src_parts else "Exclusive"
 
         if c["id"] in discovered:
-            if c["class_type"] == "Booster":
+            if classes == ["Booster"]:
                 stat_l = f"✨ Buff: ATK x{c['booster_dmg_mult']} / HP x{c['booster_hp_mult']}"
-            elif c["class_type"] == "Healer":
+            elif all(x in ("Healer", "Medic") for x in classes):
                 stat_l = f"💗 Heal: {c['atk']} | ❤️ HP: {c['hp']}"
             else:
                 stat_l = f"⚔️ ATK: {c['atk']} | ❤️ HP: {c['hp']}"
             lines.append(
-                f"{idx}. {r['emoji']}{c_ico} <b>{esc(c['name'])}</b> [{c['class_type']}]\n"
+                f"{idx}. {r['emoji']}{c_ico} <b>{esc(c['name'])}</b> [{esc(c_lbl)}]\n"
                 f"   └ {fmt_rarity_badge(c['rarity'])} | {src_str}\n"
                 f"   └ {stat_l}\n"
                 f"   └ 🌍 Exist: <b>{ex_t}</b>{mut_str}"
@@ -4652,12 +4785,11 @@ async def cb_eq_auto(cb: CallbackQuery):
         return
     await db.clear_equip(uid)
     by_pwr = sorted(inv, key=lambda x: calc_card_stats(x)["power"], reverse=True)
-    # В Слот #1 ставим сильнейшего ДД (не Booster), чтобы работал бонус 2x/3x действий Слота #1!
     chosen: List[Dict[str, Any]] = []
-    best_dd = next((c for c in by_pwr if c["class_type"] != "Booster"), None)
+    best_dd = next((c for c in by_pwr if parse_card_classes(c["class_type"]) != ["Booster"]), None)
     if best_dd:
         chosen.append(best_dd)
-    boosters = sorted([c for c in inv if c["class_type"] == "Booster"], key=lambda x: calc_card_stats(x)["b_dmg"], reverse=True)
+    boosters = sorted([c for c in inv if has_class(c, "Booster")], key=lambda x: calc_card_stats(x)["b_dmg"], reverse=True)
     if boosters and boosters[0]["inv_id"] not in {x["inv_id"] for x in chosen}:
         chosen.append(boosters[0])
     for c in by_pwr:
@@ -5211,7 +5343,6 @@ async def run_4v4_battle_task(origin: Message, uid: int, diff_key: str, deck: Li
             await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
 
-            # Дроп гемов за победу
             gems_won = 0
             if (random.random() * 100.0) < cfg_float("gem_drop_chance_pct"):
                 g_min = max(1, cfg_int("gem_drop_min"))
@@ -5769,7 +5900,6 @@ async def cb_cr_open(cb: CallbackQuery):
     l_mult, _, _, _ = get_active_events()
     eff_luck = round(l_mult * tb["luck"], 4)
 
-    # Честный расчёт шансов с учётом глобального Luck × Дерева навыков (НЕ влияет на Shiny!)
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
     if not probs:
         await cb.answer("Крейт пуст!", show_alert=True)
@@ -5899,7 +6029,6 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         await cb.answer("Сначала соберите колоду!", show_alert=True)
         return
 
-    # Учитываем мульти-действия Слота #1 и на Мировом Боссе!
     total_atk = sum(
         calc_card_stats(c)["atk"] * (tb["slot1_actions"] if c["equip_slot"] == 1 else 1)
         for c in deck
@@ -5985,10 +6114,11 @@ async def cb_mkt_v(cb: CallbackQuery):
         await render_market(cb, cb.from_user.id, p)
         return
     st = calc_card_stats(lot)
+    cls_lbl = format_classes_label(lot["class_type"])
     txt = (
         f"🏷 <b>ЛОТ #{lid}</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"🃏 <b>{esc(lot['name'])}</b>{fmt_serial(lot)} {card_badges(lot)} (Lvl.{lot['level']})\n"
-        f"Class: <b>{lot['class_type']}</b> | ⚔️ ATK: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b>\n"
+        f"Классы: <b>{esc(cls_lbl)}</b> | ⚔️ ATK: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b>\n"
         f"Sign: {get_sign_text(lot)}\n"
         f"👤 Продавец: <b>{esc(lot['seller_name'] or 'Игрок')}</b>\n💰 Цена: <b>{lot['price']} монет</b>"
     )
@@ -6060,7 +6190,7 @@ async def cb_top(cb: CallbackQuery):
 
 
 # ==============================================================================
-# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ + UPDATE LOGS + THANKSGIVING + GEMS + 34 НАСТРОЙКИ
+# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v2.6 (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ И РЕДКОСТЬ + 37 НАСТРОЕК)
 # ==============================================================================
 
 async def render_admin_home(target: Message | CallbackQuery, uid: int):
@@ -6182,7 +6312,7 @@ async def cb_aul_new(cb: CallbackQuery, state: FSMContext):
     await cb.message.answer(
         "📰 <b>Добавление нового Update Log</b>\n"
         "Отправьте в одном сообщении:\n"
-        "<code>v2.6 | Заголовок обновления</code>\n"
+        "<code>v2.7 | Заголовок обновления</code>\n"
         "<code>• Пункт 1...</code>\n"
         "<code>• Пункт 2...</code>"
     )
@@ -6832,7 +6962,7 @@ async def cb_acb_del(cb: CallbackQuery):
     await render_adm_child_bots(cb, int(p_s))
 
 
-# --- АДМИН: КАРТЫ И СТАРТОВЫЙ ЮНИТ ---
+# --- АДМИН: КАРТЫ (КНОПОЧНЫЙ МУЛЬТИВЫБОР КЛАССОВ И РЕДКОСТИ + СТАРТОВЫЙ ЮНИТ) ---
 
 async def render_adm_cards(target: Message | CallbackQuery, page: int = 0):
     cards = await db.list_cards()
@@ -6850,7 +6980,8 @@ async def render_adm_cards(target: Message | CallbackQuery, page: int = 0):
     ]
     for c in cards[page * per : (page + 1) * per]:
         r_ico = get_rarity(c["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{r_ico} #{c['id']} {c['name']} ({c['class_type']} | ❤️{c['hp']} ⚔️{c['atk']})", callback_data=f"ac:ed:{c['id']}:{page}")])
+        cls_ico = format_classes_icons(c["class_type"])
+        rows.append([InlineKeyboardButton(text=f"{r_ico}{cls_ico} #{c['id']} {c['name']} (❤️{c['hp']} ⚔️{c['atk']})", callback_data=f"ac:ed:{c['id']}:{page}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"adm:cards:{page - 1}"))
@@ -6945,23 +7076,64 @@ async def fsm_ac_fac(cb: CallbackQuery, state: FSMContext):
     await state.set_state(CardFSM.rarity)
     rars = sorted_rarities(reverse=False)
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{r['emoji']} {r['name']} ({fmt_pct(r['infect_chance'])}%)", callback_data=f"acrar:{r['key']}")] for r in rars])
-    await render_view(cb, "🌟 Rarity:", kb)
+    await render_view(cb, "🌟 Выберите Rarity:", kb)
     await cb.answer()
+
+
+async def _render_create_cls_picker(target: Message | CallbackQuery, selected: List[str]):
+    """Инлайн-конструктор выбора одного или нескольких классов при создании карты."""
+    sel_txt = ", ".join(f"{CARD_CLASSES[c][0]} {c}" for c in selected if c in CARD_CLASSES) if selected else "<i>ничего не выбрано</i>"
+    rows: List[List[InlineKeyboardButton]] = []
+    for k, (ico, desc) in CARD_CLASSES.items():
+        mark = "✅ " if k in selected else "⬜ "
+        rows.append([InlineKeyboardButton(text=f"{mark}{ico} {k} — {desc[:28]}", callback_data=f"acc:t:{k}")])
+    if selected:
+        rows.append([InlineKeyboardButton(text=f"➡️ Готово ({len(selected)} кл.)", callback_data="acc:done")])
+    await render_view(
+        target,
+        f"⚔️ <b>Выберите классы карты</b> (можно надеть сразу несколько!):\nВыбрано: <b>{sel_txt}</b>",
+        InlineKeyboardMarkup(inline_keyboard=rows),
+    )
 
 
 @router.callback_query(CardFSM.rarity, F.data.startswith("acrar:"))
 async def fsm_ac_rar(cb: CallbackQuery, state: FSMContext):
-    await state.update_data(rarity=cb.data.split(":")[1])
+    await state.update_data(rarity=cb.data.split(":")[1], cls_list=[])
     await state.set_state(CardFSM.cls)
-    await render_view(cb, "⚔️ Class:", InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{ico} {k} — {desc}", callback_data=f"acc:{k}")] for k, (ico, desc) in CARD_CLASSES.items()]))
+    await _render_create_cls_picker(cb, [])
     await cb.answer()
 
 
-@router.callback_query(CardFSM.cls, F.data.startswith("acc:"))
-async def fsm_ac_cls(cb: CallbackQuery, state: FSMContext):
-    await state.update_data(class_type=cb.data.split(":")[1])
+@router.callback_query(CardFSM.cls, F.data.startswith("acc:t:"))
+async def fsm_ac_cls_toggle(cb: CallbackQuery, state: FSMContext):
+    cls = cb.data.split(":")[2]
+    if cls not in CARD_CLASSES:
+        await cb.answer("Неизвестный класс.")
+        return
+    d = await state.get_data()
+    sel = list(d.get("cls_list") or [])
+    if cls in sel:
+        sel.remove(cls)
+    else:
+        sel.append(cls)
+    await state.update_data(cls_list=sel)
+    await _render_create_cls_picker(cb, sel)
+    await cb.answer()
+
+
+@router.callback_query(CardFSM.cls, F.data == "acc:done")
+async def fsm_ac_cls_done(cb: CallbackQuery, state: FSMContext):
+    d = await state.get_data()
+    sel = list(d.get("cls_list") or [])
+    if not sel:
+        await cb.answer("Выберите хотя бы 1 класс!", show_alert=True)
+        return
+    await state.update_data(class_type=", ".join(sel))
     await state.set_state(CardFSM.stats)
-    await cb.message.answer("❤️⚔️ Введите <b>HP</b> и <b>ATK</b> через пробел (напр. <code>250 75</code>):")
+    await cb.message.answer(
+        f"✅ Выбраны классы: <b>{esc(', '.join(sel))}</b>\n"
+        f"❤️⚔️ Введите <b>HP</b> и <b>ATK</b> через пробел (напр. <code>250 75</code>):"
+    )
     await cb.answer()
 
 
@@ -6975,7 +7147,7 @@ async def fsm_ac_stats(m: Message, state: FSMContext):
         return
     await state.update_data(hp=hp, atk=atk)
     d = await state.get_data()
-    if d["class_type"] == "Booster":
+    if has_class(d.get("class_type", ""), "Booster"):
         await state.set_state(CardFSM.boost)
         await m.answer("✨ Введите множители <b>ATK</b> и <b>HP</b> баффа (напр. <code>1.25 1.15</code>):")
     else:
@@ -7010,7 +7182,7 @@ async def fsm_ac_photo(m: Message, state: FSMContext):
     await state.update_data(photo_id=pid)
     d = await state.get_data()
     cid = await db.create_card(d)
-    await db.log_admin(m.from_user.id, f"Создал карту #{cid} {d['name']}")
+    await db.log_admin(m.from_user.id, f"Создал карту #{cid} {d['name']} [{d['class_type']}]")
     await state.clear()
     await m.answer(f"✅ Карта <b>{esc(d['name'])}</b> (#{cid}) создана!")
     await render_adm_card_editor(m, cid, 0)
@@ -7027,12 +7199,98 @@ async def render_adm_card_editor(target: Message | CallbackQuery, cid: int, page
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Имя", callback_data=f"ac:f:{cid}:name:{page}"), InlineKeyboardButton(text="🖼 Фото", callback_data=f"ac:f:{cid}:photo_id:{page}")],
         [InlineKeyboardButton(text="❤️ HP", callback_data=f"ac:f:{cid}:hp:{page}"), InlineKeyboardButton(text="⚔️ ATK", callback_data=f"ac:f:{cid}:atk:{page}")],
-        [InlineKeyboardButton(text="🌟 Rarity", callback_data=f"ac:f:{cid}:rarity:{page}"), InlineKeyboardButton(text="🎯 Class", callback_data=f"ac:f:{cid}:class_type:{page}")],
+        [InlineKeyboardButton(text="🌟 Rarity (кнопки)", callback_data=f"ac:rarm:{cid}:{page}"), InlineKeyboardButton(text="🎯 Классы (кнопки)", callback_data=f"ac:clsm:{cid}:{page}")],
         [InlineKeyboardButton(text="📝 Описание", callback_data=f"ac:f:{cid}:description:{page}"), InlineKeyboardButton(text="✨ Buff (ATK HP)", callback_data=f"ac:f:{cid}:boost:{page}")],
         [InlineKeyboardButton(text=f"🤖 ИИ: {ai_st}", callback_data=f"ac:ai:{cid}:{page}"), InlineKeyboardButton(text="🗑 Удалить", callback_data=f"ac:del:{cid}:{page}")],
         [InlineKeyboardButton(text="🔙 К картам", callback_data=f"adm:cards:{page}")],
     ])
     await render_view(target, txt, kb, photo=c.get("photo_id") or None)
+
+
+async def render_adm_card_cls_picker(target: Message | CallbackQuery, cid: int, page: int):
+    """Инлайн-редактор классов карты с галочками (можно надеть сразу несколько классов)."""
+    c = await db.get_card(cid)
+    if not c:
+        await render_adm_cards(target, page)
+        return
+    sel = parse_card_classes(c["class_type"])
+    txt = (
+        f"🎯 <b>КЛАССЫ КАРТЫ #{cid}: {esc(c['name'])}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"Нажимайте на классы ниже, чтобы <b>надеть или снять</b> их (можно сразу несколько!):\n"
+        f"Сейчас надето: <b>{esc(format_classes_label(sel))}</b>"
+    )
+    rows: List[List[InlineKeyboardButton]] = []
+    for k, (ico, desc) in CARD_CLASSES.items():
+        mark = "✅ " if k in sel else "⬜ "
+        rows.append([InlineKeyboardButton(text=f"{mark}{ico} {k} — {desc[:28]}", callback_data=f"ac:clst:{cid}:{k}:{page}")])
+    rows.append([InlineKeyboardButton(text="✅ Готово — назад к карте", callback_data=f"ac:ed:{cid}:{page}")])
+    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+async def render_adm_card_rar_picker(target: Message | CallbackQuery, cid: int, page: int):
+    """Инлайн-редактор редкости карты кнопками."""
+    c = await db.get_card(cid)
+    if not c:
+        await render_adm_cards(target, page)
+        return
+    rars = sorted_rarities(reverse=False)
+    rows = [
+        [InlineKeyboardButton(text=f"{'✅ ' if r['key'] == c['rarity'] else ''}{r['emoji']} {r['name']} ({fmt_pct(r['infect_chance'])}%)", callback_data=f"ac:rset:{cid}:{r['key']}:{page}")]
+        for r in rars
+    ]
+    rows.append([InlineKeyboardButton(text="🔙 Назад к карте", callback_data=f"ac:ed:{cid}:{page}")])
+    await render_view(target, f"🌟 <b>Выберите Rarity для #{cid} {esc(c['name'])}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("ac:clsm:"))
+async def cb_ac_clsm(cb: CallbackQuery):
+    _, _, cid_s, p_s = cb.data.split(":")
+    await render_adm_card_cls_picker(cb, int(cid_s), int(p_s))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("ac:clst:"))
+async def cb_ac_clst(cb: CallbackQuery):
+    _, _, cid_s, cls_name, p_s = cb.data.split(":")
+    cid, page = int(cid_s), int(p_s)
+    c = await db.get_card(cid)
+    if not c or cls_name not in CARD_CLASSES:
+        await cb.answer("Ошибка.", show_alert=True)
+        return
+    cur = parse_card_classes(c["class_type"])
+    if cls_name in cur:
+        if len(cur) <= 1:
+            await cb.answer("У карты должен остаться хотя бы 1 класс!", show_alert=True)
+            return
+        cur.remove(cls_name)
+    else:
+        cur.append(cls_name)
+    new_str = ", ".join(cur)
+    await db.update_card(cid, class_type=new_str)
+    await db.log_admin(cb.from_user.id, f"Карта #{cid} классы -> {new_str}")
+    await render_adm_card_cls_picker(cb, cid, page)
+    await cb.answer(f"Классы: {new_str}")
+
+
+@router.callback_query(F.data.startswith("ac:rarm:"))
+async def cb_ac_rarm(cb: CallbackQuery):
+    _, _, cid_s, p_s = cb.data.split(":")
+    await render_adm_card_rar_picker(cb, int(cid_s), int(p_s))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("ac:rset:"))
+async def cb_ac_rset(cb: CallbackQuery):
+    _, _, cid_s, r_key, p_s = cb.data.split(":")
+    cid, page = int(cid_s), int(p_s)
+    if r_key not in RARITIES_CACHE:
+        await cb.answer("Редкость не найдена.", show_alert=True)
+        return
+    await db.update_card(cid, rarity=r_key)
+    await db.log_admin(cb.from_user.id, f"Карта #{cid} редкость -> {r_key}")
+    await render_adm_card_editor(cb, cid, page)
+    await cb.answer(f"✅ Редкость изменена на {get_rarity(r_key)['name']}!")
 
 
 @router.callback_query(F.data.startswith("ac:ed:"))
@@ -7056,7 +7314,8 @@ async def cb_ac_f(cb: CallbackQuery, state: FSMContext):
     _, _, c, fld, p = cb.data.split(":")
     await state.set_state(CardFSM.edit_val)
     await state.update_data(cid=int(c), fld=fld, page=int(p))
-    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>:")
+    hint = " (два числа через пробел, напр. <code>1.25 1.15</code>)" if fld == "boost" else ""
+    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>{hint}:")
     await cb.answer()
 
 
@@ -7079,10 +7338,8 @@ async def fsm_ac_ed_val(m: Message, state: FSMContext):
                 raise ValueError
             await db.update_card(cid, rarity=val)
         elif fld == "class_type":
-            val = (m.text or "").strip()
-            if val not in CARD_CLASSES:
-                raise ValueError
-            await db.update_card(cid, class_type=val)
+            parsed = parse_card_classes(m.text or "")
+            await db.update_card(cid, class_type=", ".join(parsed))
         else:
             raw = (m.text or "").strip()
             await db.update_card(cid, **{fld: "" if (fld == "description" and raw == "-") else raw})
@@ -7646,7 +7903,7 @@ async def fsm_aev_save(m: Message, state: FSMContext, bot: Bot):
             pass
 
 
-# --- АДМИН: 34 НАСТРОЙКИ БАЛАНСА, БОСС, ИГРОКИ (+GEMS), РАССЫЛКА, ПРАВА, БД ---
+# --- АДМИН: 37 НАСТРОЕК БАЛАНСА, БОСС, ИГРОКИ (+GEMS), РАССЫЛКА, ПРАВА, БД ---
 
 async def render_adm_settings(target: Message | CallbackQuery, page: int = 0):
     keys = list(SETTING_META.keys())
