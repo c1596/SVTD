@@ -1,18 +1,29 @@
 """
-Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v3.1, Часть 1 из 4)
+Skibidi Verse: Cards & Infection — Telegram Card RPG Bot (Update v3.2, Часть 1 из 4)
 Стек: Python 3.10+, aiogram 3.x, aiosqlite, Pillow (автоматическая установка при запуске).
 
 Сборка файла:
 Скопируй подряд Часть 1 + Часть 2 + Часть 3 + Часть 4 в один файл bot.py.
 
-Что нового в v3.1:
-1. Штабы 📷 Cameraman HQ и 🔊 Speakerman HQ (5 сложностей: Easy, Medium, Hard, Insane, Crazy):
-   - Привычные быстрые 4×4 катки против обычных (не заражённых) агентов из отдельной таблицы `hq_enemies` (не засоряют Индекс).
-   - За победу — 1 бросок на 🦠 Инфект с настраиваемым шансом и выдачей конкретного заражённого агента сложности.
-2. Инфект-награды в 🦃 Thanksgiving Event (Easy / Medium / Hard) с теми же врагами + выбор юнита и шанса инфекта в Админке.
-3. 💵 Автопродажа юнитов в крейтах (галочки на каждого юнита крейта; ✨ Shiny версии всегда автоматически сохраняются!).
-4. 🛡 Анти-мультибой защита при пропадании/восстановлении интернета (блокировки на игрока + отсев устаревших кликов).
-5. 📰 Автодозаполнение пропущенных версий /updatelog (v3.0 и v3.1 добавляются сами на существующей БД).
+Что нового в v3.2:
+1. 💎 Ребаланс экономики гемов: автоматическая одноразовая деноминация балансов ÷10 (мин. 10 💎)
+   и снижение дропа гемов в боях (25% шанс, 3–8 💎; в HQ 2–22 💎).
+2. 🎫 Геймпассы-ваучеры за 💎 Gems (можно активировать навсегда ИЛИ трейдить / продавать на Трейд Плазе):
+   - ⚡ Open25 (7 000 💎) — открытие сразу 25 крейтов за клик (с автопродажей и защитой ✨ Shiny).
+   - 🍀 Double Lucky (8 600 💎) — постоянный x2 к удаче ТОЛЬКО в крейтах (не влияет на ✨ Shiny).
+   - 💰 Double Coins (10 000 💎) — постоянный x2 монет во всех катках.
+3. 🏛 Трейд Плаза (Trade Plaza):
+   - Стенды (Booths) с продажей юнитов и ваучеров Геймпассов за 💰 Монеты или 💎 Гемы + фильтры.
+   - Доска офферов (LF / FT) с кнопкой «🤝 Предложить трейд» в 1 клик.
+   - Обновлённые прямые P2P-трейды с поддержкой 🎫 Геймпассов.
+4. 👹 Глобальный реворк Мирового Босса:
+   - Уязвимость к классу (+35% урона), Фаза Щита на 50% HP (AOE/Splash x2 по щиту),
+     Контратака-оглушение (блокируется Medic/Movable), Серверное комбо до x1.5,
+     Вехи 75%/50%/25%, Режим Ярости (<25% HP), бусты за гемы (x2 удар / сброс КД),
+     автонаграды Топ-3 + доля за участие + 💀 Last Hit + шанс дропа босса,
+     таймер побега, Топ-10, Зал Славы и анонс из Админки.
+5. 🎟 Полностью настраиваемые Промокоды с лимитом активаций и сроком действия (/promo).
+6. 🛡 Ограничение колоды: можно надеть не более 2 Бустеров одновременно.
 """
 
 import asyncio
@@ -89,7 +100,7 @@ from aiogram.types import (
 )
 
 # ==============================================================================
-# 1. КОНФИГУРАЦИЯ, ДЕРЕВО НАВЫКОВ, КВЕСТЫ, HQ, МУЛЬТИКЛАССЫ И БАЛАНС (v3.1)
+# 1. КОНФИГУРАЦИЯ, ГЕЙМПАССЫ, ДЕРЕВО НАВЫКОВ, КВЕСТЫ, HQ И БАЛАНС (v3.2)
 # ==============================================================================
 
 DEFAULT_BOT_TOKEN = "9149772940:AAGjZRlItcwcmWKOA9mUd_BDoj_IEkNfyzE"
@@ -118,11 +129,32 @@ else:
     DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skibidi_cards.db")
 
 MAX_DECK_SIZE = 4
+MAX_BOOSTERS_IN_DECK = 2
 MAX_CARD_LEVEL = 50
 DAILY_COOLDOWN = 86400
 MAX_CHILD_BOTS_PER_USER = 2
 INITIAL_COINS = 100
 STALE_MSG_SECONDS = 25
+
+# 3 торгуемых Геймпасса-ваучера за 💎 Gems
+# pass_key: (Название, Описание, ключ настройки цены)
+GAMEPASSES: Dict[str, Tuple[str, str, str]] = {
+    "open25": (
+        "⚡ Open25",
+        "Открывает кнопку x25 во всех крейтах (с автопродажей и защитой ✨ Shiny)",
+        "gp_open25_price",
+    ),
+    "double_lucky": (
+        "🍀 Double Lucky",
+        "Постоянный x2 к удаче ТОЛЬКО в крейтах (не влияет на ✨ Shiny и бои)",
+        "gp_double_lucky_price",
+    ),
+    "double_coins": (
+        "💰 Double Coins",
+        "Постоянный x2 монет во всех катках (Арена, HQ, Босс, Ежедневка)",
+        "gp_double_coins_price",
+    ),
+}
 
 # Цены быстрой продажи и автопродажи юнитов по редкостям
 UNIT_SELL_PRICES: Dict[str, int] = {
@@ -410,24 +442,23 @@ UPGRADE_TREE_NODES: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Ежедневные и еженедельные квесты: (quest_key, stat_event, title, target, reward_gems, reward_coins)
+# Ежедневные и еженедельные квесты (сбалансированы под новую экономику гемов v3.2)
 DAILY_QUESTS: List[Tuple[str, str, str, int, int, int]] = [
-    ("d_wins_3", "wins", "⚔️ Одержать 3 победы в боях", 3, 40, 150),
-    ("d_wins_8", "wins", "🏆 Одержать 8 побед в боях", 8, 90, 350),
-    ("d_dmg_5k", "damage", "💥 Нанести 5 000 урона", 5000, 50, 200),
-    ("d_crate_2", "crates", "📦 Открыть 2 крейта", 2, 45, 150),
-    ("d_sell_3", "sells", "💵 Продать 3 юнитов", 3, 35, 100),
+    ("d_wins_3", "wins", "⚔️ Одержать 3 победы в боях", 3, 18, 150),
+    ("d_wins_8", "wins", "🏆 Одержать 8 побед в боях", 8, 40, 350),
+    ("d_dmg_5k", "damage", "💥 Нанести 5 000 урона", 5000, 22, 200),
+    ("d_crate_2", "crates", "📦 Открыть 2 крейта", 2, 20, 150),
+    ("d_sell_3", "sells", "💵 Продать 3 юнитов", 3, 15, 100),
 ]
 
 WEEKLY_QUESTS: List[Tuple[str, str, str, int, int, int]] = [
-    ("w_wins_25", "wins", "⚔️ Одержать 25 побед за неделю", 25, 250, 1000),
-    ("w_dmg_50k", "damage", "💥 Нанести 50 000 урона за неделю", 50000, 300, 1200),
-    ("w_crate_15", "crates", "📦 Открыть 15 крейтов за неделю", 15, 220, 800),
-    ("w_inf_2", "infects", "🦠 Заразить 2 врагов за неделю", 2, 350, 1500),
-    ("w_sell_15", "sells", "💵 Продать 15 юнитов за неделю", 15, 180, 600),
+    ("w_wins_25", "wins", "⚔️ Одержать 25 побед за неделю", 25, 110, 1000),
+    ("w_dmg_50k", "damage", "💥 Нанести 50 000 урона за неделю", 50000, 140, 1200),
+    ("w_crate_15", "crates", "📦 Открыть 15 крейтов за неделю", 15, 95, 800),
+    ("w_inf_2", "infects", "🦠 Заразить 2 врагов за неделю", 2, 160, 1500),
+    ("w_sell_15", "sells", "💵 Продать 15 юнитов за неделю", 15, 80, 600),
 ]
 
-# Все версии истории обновлений (при запуске недостающие автоматически дозаписываются в /updatelog)
 INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
     (
         "v2.0",
@@ -449,23 +480,29 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
     (
         "v3.0",
         "🕷💚🦠 Новые классы, Мультиклассы, Ethereal & Legendary Crate",
-        "• Добавлены 3 новых боевых класса: 🕷 Movable (уклонение + добивание слабейшего), 💚 Medic (хил команды + снятие поджога) и 🦠 Infect (метка заражения + переманивание убитых в бой).\n"
-        "• Включена система мультиклассов: на любую карту можно надевать сразу несколько классов!\n"
-        "• Добавлены редкости 🌀 Ethereal и 🩷 Exclusive, 7 новых юнитов (Flamethrower, Scientist, Vacuum, Mafia, Claw Wheeler, Mechanized Spider, Flying Buzzsaw) и Legendary Crate.\n"
-        "• Добавлена поддержка крейтов за 💎 Gems и кнопочный редактор классов/редкостей.",
+        "• Добавлены 3 новых боевых класса: 🕷 Movable, 💚 Medic и 🦠 Infect.\n"
+        "• Включена система мультиклассов и кнопочный редактор классов/редкостей.\n"
+        "• Добавлены редкости 🌀 Ethereal и 🩷 Exclusive, 7 новых юнитов и Legendary Crate.",
     ),
     (
         "v3.1",
         "🏢 Cameraman HQ & Speakerman HQ, Инфект Агентов и 💵 Автопродажа",
-        "• В «⚔️ Играть» добавлены 2 новых штаба: 📷 Cameraman HQ и 🔊 Speakerman HQ (5 сложностей: Easy / Medium / Hard / Insane / Crazy)!\n"
-        "• В боях HQ вы сражаетесь против обычных (не заражённых) агентов, а при победе есть шанс 🦠 заразить и получить 1 из 10 новых Infected Agents (вплоть до Infected Titan Cameraman и Infected Titan Speakerman).\n"
-        "• В 🦃 Thanksgiving Event добавлены выбираемые заражённые награды за Easy / Medium / Hard с настраиваемым шансом инфекта.\n"
-        "• Внутри каждого крейта появилась «💵 Автопродажа» — отмеченные юниты сразу продаются за монеты, а любые ✨ Shiny версии всегда автоматически сохраняются!\n"
-        "• Добавлена защита от мульти-боёв при кратковременном пропадании интернета.",
+        "• Добавлены 2 штаба: 📷 Cameraman HQ и 🔊 Speakerman HQ (5 сложностей: Easy → Crazy) и 10 Infected Agents.\n"
+        "• В 🦃 Thanksgiving Event добавлены заражённые награды за Easy / Medium / Hard.\n"
+        "• В крейтах появилась 💵 Автопродажа юнитов с защитой ✨ Shiny и защита от мульти-боёв.",
+    ),
+    (
+        "v3.2",
+        "👹 Реворк Мирового Босса, 🏛 Трейд Плаза, 🎫 Геймпассы, 🎟 Промокоды и Баланс",
+        "• 💎 Деноминация гемов ÷10 ради здоровой экономики + новый сбалансированный дроп гемов в боях (25%, 3–8 💎).\n"
+        "• 🎫 Добавлены 3 торгуемых Геймпасса-ваучера за 💎 Gems: ⚡ Open25 (7 000 💎), 🍀 Double Lucky для крейтов (8 600 💎) и 💰 Double Coins (10 000 💎)!\n"
+        "• 🏛 Открыта «Трейд Плаза»: Стенды за 💰/💎 (юниты и геймпассы), Доска офферов (LF/FT) и обновлённые P2P-трейды с геймпассами.\n"
+        "• 👹 Полный реворк Мирового Босса: уязвимость к классу (+35%), Щит на 50% HP, Контратака (блок Medic/Movable), Серверное комбо до x1.5, Вехи 75/50/25%, Ярость <25%, бусты за гемы, Last Hit, таймер побега и Зал Славы!\n"
+        "• 🎟 Добавлены промокоды (/promo) с лимитом активаций и сроком действия.\n"
+        "• 🛡 В колоду теперь можно надеть не более 2 Бустеров одновременно.",
     ),
 ]
 
-# Штабы (HQ) и их 5 сложностей
 HQ_ZONES: Dict[str, Tuple[str, str]] = {
     "cam": ("📷 Cameraman HQ", "📷 Cameraman"),
     "spk": ("🔊 Speakerman HQ", "🔊 Speakerman"),
@@ -479,52 +516,59 @@ HQ_DIFFS: Dict[str, Tuple[str, int]] = {
     "crazy": ("🤯 Crazy", 5),
 }
 
-# 10 обычных (не заражённых) врагов для отдельной таблицы hq_enemies (НЕ попадают в Индекс!)
 DEFAULT_HQ_ENEMIES: List[Dict[str, Any]] = [
-    # Cameraman HQ
-    {"zone": "cam", "name": "Cameraman",           "rarity": "uncommon",  "class_type": "Single",       "hp": 170, "atk": 50},
-    {"zone": "cam", "name": "Large Cameraman",     "rarity": "epic",      "class_type": "Splash",       "hp": 255, "atk": 68},
+    {"zone": "cam", "name": "Cameraman",           "rarity": "common",    "class_type": "Single",       "hp": 135, "atk": 44},
+    {"zone": "cam", "name": "Large Cameraman",     "rarity": "uncommon",  "class_type": "Splash",       "hp": 190, "atk": 56},
     {"zone": "cam", "name": "Scientist Cameraman", "rarity": "epic",      "class_type": "Medic",        "hp": 265, "atk": 72},
     {"zone": "cam", "name": "Camera Spider",       "rarity": "legendary", "class_type": "Movable, AOE", "hp": 360, "atk": 96},
     {"zone": "cam", "name": "Titan Cameraman",     "rarity": "mythic",    "class_type": "Splash, Fire", "hp": 540, "atk": 135},
-    # Speakerman HQ
-    {"zone": "spk", "name": "Speakerman",           "rarity": "uncommon",  "class_type": "Single",       "hp": 165, "atk": 54},
-    {"zone": "spk", "name": "Large Speakerman",     "rarity": "epic",      "class_type": "Splash",       "hp": 250, "atk": 72},
+    {"zone": "spk", "name": "Speakerman",           "rarity": "common",    "class_type": "Single",       "hp": 130, "atk": 48},
+    {"zone": "spk", "name": "Large Speakerman",     "rarity": "uncommon",  "class_type": "Splash",       "hp": 185, "atk": 60},
     {"zone": "spk", "name": "Scientist Speakerman", "rarity": "epic",      "class_type": "Medic",        "hp": 260, "atk": 74},
     {"zone": "spk", "name": "Speaker Spider",       "rarity": "legendary", "class_type": "Movable, AOE", "hp": 355, "atk": 100},
     {"zone": "spk", "name": "Titan Speakerman",     "rarity": "mythic",    "class_type": "AOE, Movable", "hp": 525, "atk": 142},
 ]
 
-# 10 заражённых агентов-наград (автодобавляются в cards с hide_from_ai=1, если их ещё нет)
 DEFAULT_INFECTED_AGENTS: List[Dict[str, Any]] = [
-    # Cameraman HQ rewards
-    {"name": "Infected Cameraman",           "faction": "infected", "rarity": "uncommon",  "class_type": "Single",        "hp": 190, "atk": 60,  "description": "📷🦠 Заражённый Камерамен из Cameraman HQ (Easy)."},
-    {"name": "Infected Large Cameraman",     "faction": "infected", "rarity": "epic",      "class_type": "Splash",        "hp": 285, "atk": 74,  "description": "📷🦠 Заражённый Крупный Камерамен из Cameraman HQ (Medium)."},
+    {"name": "Infected Cameraman",           "faction": "infected", "rarity": "common",    "class_type": "Single",        "hp": 145, "atk": 48,  "description": "📷🦠 Заражённый Камерамен из Cameraman HQ (Easy)."},
+    {"name": "Infected Large Cameraman",     "faction": "infected", "rarity": "uncommon",  "class_type": "Splash",        "hp": 200, "atk": 60,  "description": "📷🦠 Заражённый Крупный Камерамен из Cameraman HQ (Medium)."},
     {"name": "Infected Scientist Cameraman", "faction": "infected", "rarity": "epic",      "class_type": "Medic, Infect", "hp": 295, "atk": 78,  "description": "📷🦠 Заражённый Учёный Камерамен из Cameraman HQ (Hard): лечит и заражает."},
     {"name": "Infected Camera Spider",       "faction": "infected", "rarity": "legendary", "class_type": "Movable, AOE",  "hp": 390, "atk": 106, "description": "📷🦠 Заражённый Камера-Паук из Cameraman HQ (Insane): уклоняется и бьёт AOE."},
     {"name": "Infected Titan Cameraman",     "faction": "infected", "rarity": "mythic",    "class_type": "Splash, Fire",  "hp": 540, "atk": 138, "description": "📷🦠 Заражённый Титан Камерамен из Cameraman HQ (Crazy): сжигает врагов сплешем!"},
-    # Speakerman HQ rewards
-    {"name": "Infected Speakerman",           "faction": "infected", "rarity": "uncommon",  "class_type": "Single",        "hp": 185, "atk": 64,  "description": "🔊🦠 Заражённый Спикермен из Speakerman HQ (Easy)."},
-    {"name": "Infected Large Speakerman",     "faction": "infected", "rarity": "epic",      "class_type": "Splash",        "hp": 280, "atk": 78,  "description": "🔊🦠 Заражённый Крупный Спикермен из Speakerman HQ (Medium)."},
+    {"name": "Infected Speakerman",           "faction": "infected", "rarity": "common",    "class_type": "Single",        "hp": 140, "atk": 52,  "description": "🔊🦠 Заражённый Спикермен из Speakerman HQ (Easy)."},
+    {"name": "Infected Large Speakerman",     "faction": "infected", "rarity": "uncommon",  "class_type": "Splash",        "hp": 195, "atk": 64,  "description": "🔊🦠 Заражённый Крупный Спикермен из Speakerman HQ (Medium)."},
     {"name": "Infected Scientist Speakerman", "faction": "infected", "rarity": "epic",      "class_type": "Medic, Infect", "hp": 290, "atk": 80,  "description": "🔊🦠 Заражённый Учёный Спикермен из Speakerman HQ (Hard): лечит и заражает."},
     {"name": "Infected Speaker Spider",       "faction": "infected", "rarity": "legendary", "class_type": "Movable, AOE",  "hp": 385, "atk": 110, "description": "🔊🦠 Заражённый Спикер-Паук из Speakerman HQ (Insane): уклоняется и бьёт AOE."},
     {"name": "Infected Titan Speakerman",     "faction": "infected", "rarity": "mythic",    "class_type": "AOE, Movable",  "hp": 525, "atk": 144, "description": "🔊🦠 Заражённый Титан Спикермен из Speakerman HQ (Crazy): мобильный AOE-ураган!"},
+    {"name": "Infected Chef Cameraman",         "faction": "infected", "rarity": "epic",      "class_type": "Splash, Fire",    "hp": 295, "atk": 78,  "description": "🦃🦠 Заражённый Повар Камерамен из Thanksgiving Event (Easy): жжёт и бьёт сплешем!"},
+    {"name": "Infected Waiter Speakerman",      "faction": "infected", "rarity": "legendary", "class_type": "Movable, Single", "hp": 380, "atk": 118, "description": "🦃🦠 Заражённый Официант Спикермен из Thanksgiving Event (Medium): уклоняется и добивает слабейших!"},
+    {"name": "Infected Turkey Titan Cameraman", "faction": "infected", "rarity": "mythic",    "class_type": "AOE, Fire",       "hp": 560, "atk": 148, "description": "🦃🦠 Заражённый Индейка-Титан Камерамен из Thanksgiving Event (Hard): массовый огненный AOE!"},
 ]
 
-# Стартовые шаблоны 10 этапов HQ: (zone, diff, enemy_names, team_size, stat_mult, reward_name, infect_chance, c_min, c_max, g_min, g_max, tr_w, tr_l)
+# Новые сбалансированные награды гемов в HQ (от 2–5 на Easy до 12–22 на Crazy)
+HQ_V32_GEMS_BY_DIFF: Dict[str, Tuple[int, int]] = {
+    "easy": (2, 5),
+    "med": (4, 8),
+    "hard": (6, 11),
+    "insane": (9, 15),
+    "crazy": (12, 22),
+}
+
 DEFAULT_HQ_STAGE_SPECS: List[Tuple[str, str, List[str], int, float, str, float, int, int, int, int, int, int]] = [
-    ("cam", "easy",   ["Cameraman"],                                     2, 0.72, "Infected Cameraman",           8.0,  50,  95,  6, 12,  5, 2),
-    ("cam", "med",    ["Cameraman", "Large Cameraman"],                  3, 0.90, "Infected Large Cameraman",     4.5, 110, 180, 10, 18,  8, 3),
-    ("cam", "hard",   ["Large Cameraman", "Scientist Cameraman"],        3, 1.08, "Infected Scientist Cameraman", 2.5, 190, 290, 14, 24, 12, 4),
-    ("cam", "insane", ["Scientist Cameraman", "Camera Spider"],          4, 1.32, "Infected Camera Spider",       1.2, 310, 460, 20, 34, 16, 5),
-    ("cam", "crazy",  ["Camera Spider", "Titan Cameraman"],              4, 1.65, "Infected Titan Cameraman",     0.5, 500, 760, 30, 50, 22, 6),
+    ("cam", "easy",   ["Cameraman"],                                     2, 0.72, "Infected Cameraman",           8.0,  50,  95,  2,  5,  5, 2),
+    ("cam", "med",    ["Cameraman", "Large Cameraman"],                  3, 0.90, "Infected Large Cameraman",     4.5, 110, 180,  4,  8,  8, 3),
+    ("cam", "hard",   ["Large Cameraman", "Scientist Cameraman"],        3, 1.08, "Infected Scientist Cameraman", 2.5, 190, 290,  6, 11, 12, 4),
+    ("cam", "insane", ["Scientist Cameraman", "Camera Spider"],          4, 1.32, "Infected Camera Spider",       1.2, 310, 460,  9, 15, 16, 5),
+    ("cam", "crazy",  ["Camera Spider", "Titan Cameraman"],              4, 1.65, "Infected Titan Cameraman",     0.5, 500, 760, 12, 22, 22, 6),
 
-    ("spk", "easy",   ["Speakerman"],                                    2, 0.72, "Infected Speakerman",           8.0,  50,  95,  6, 12,  5, 2),
-    ("spk", "med",    ["Speakerman", "Large Speakerman"],                3, 0.90, "Infected Large Speakerman",     4.5, 110, 180, 10, 18,  8, 3),
-    ("spk", "hard",   ["Large Speakerman", "Scientist Speakerman"],      3, 1.08, "Infected Scientist Speakerman", 2.5, 190, 290, 14, 24, 12, 4),
-    ("spk", "insane", ["Scientist Speakerman", "Speaker Spider"],        4, 1.32, "Infected Speaker Spider",       1.2, 310, 460, 20, 34, 16, 5),
-    ("spk", "crazy",  ["Speaker Spider", "Titan Speakerman"],            4, 1.65, "Infected Titan Speakerman",     0.5, 500, 760, 30, 50, 22, 6),
+    ("spk", "easy",   ["Speakerman"],                                    2, 0.72, "Infected Speakerman",           8.0,  50,  95,  2,  5,  5, 2),
+    ("spk", "med",    ["Speakerman", "Large Speakerman"],                3, 0.90, "Infected Large Speakerman",     4.5, 110, 180,  4,  8,  8, 3),
+    ("spk", "hard",   ["Large Speakerman", "Scientist Speakerman"],      3, 1.08, "Infected Scientist Speakerman", 2.5, 190, 290,  6, 11, 12, 4),
+    ("spk", "insane", ["Scientist Speakerman", "Speaker Spider"],        4, 1.32, "Infected Speaker Spider",       1.2, 310, 460,  9, 15, 16, 5),
+    ("spk", "crazy",  ["Speaker Spider", "Titan Speakerman"],            4, 1.65, "Infected Titan Speakerman",     0.5, 500, 760, 12, 22, 22, 6),
 ]
+
+WB_WEAKNESS_CLASSES: Tuple[str, ...] = ("Single", "AOE", "Splash", "Fire", "Movable", "Infect")
 
 DEFAULT_SETTINGS: Dict[str, str] = {
     "maintenance": "0",
@@ -543,6 +587,12 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "p_elite_bonus": "22",
     "battle_delay_sec": "1.5",
     "wb_cooldown_sec": "60",
+    "wb_power_hit_gems": "15",
+    "wb_reset_cd_gems": "10",
+    # Цены Геймпассов в 💎 Gems (настраиваются в Админке)
+    "gp_open25_price": "7000",
+    "gp_double_lucky_price": "8600",
+    "gp_double_coins_price": "10000",
     "ai_easy_mult": "0.70",
     "ai_med_mult": "0.88",
     "ai_hard_mult": "1.08",
@@ -560,18 +610,19 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "infect_mark_bonus": "20",
     "battle_coins_mult": "1.0",
     "battle_trophies_mult": "1.0",
-    "market_comm_pct": "20",
+    "market_comm_pct": "10",
     "daily_base_coins": "150",
     "pity_step": "2",
     "pity_max": "50",
-    "gem_drop_chance_pct": "45",
-    "gem_drop_min": "8",
-    "gem_drop_max": "18",
+    # Нерф дропа гемов v3.2
+    "gem_drop_chance_pct": "25.0",
+    "gem_drop_min": "3",
+    "gem_drop_max": "8",
     "luck_event_mult": "1.0",
     "luck_event_end": "0",
     "coin_event_mult": "1.0",
     "coin_event_end": "0",
-    # Thanksgiving Event (включая выбираемые заражённые награды и шансы за Easy / Med / Hard)
+    # Thanksgiving Event
     "tg_enabled": "1",
     "tg_name": "🦃 Thanksgiving Event",
     "tg_currency_id": "0",
@@ -585,12 +636,12 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "tg_team_easy": "2",
     "tg_team_med": "3",
     "tg_team_hard": "4",
-    "tg_rew_easy_min": "15",
-    "tg_rew_easy_max": "25",
-    "tg_rew_med_min": "30",
-    "tg_rew_med_max": "45",
-    "tg_rew_hard_min": "50",
-    "tg_rew_hard_max": "75",
+    "tg_rew_easy_min": "25",
+    "tg_rew_easy_max": "40",
+    "tg_rew_med_min": "50",
+    "tg_rew_med_max": "75",
+    "tg_rew_hard_min": "100",
+    "tg_rew_hard_max": "200",
     "tg_allow_infect": "1",
     "tg_inf_card_easy": "0",
     "tg_inf_card_med": "0",
@@ -603,6 +654,14 @@ DEFAULT_SETTINGS: Dict[str, str] = {
 GAME_SETTINGS: Dict[str, str] = dict(DEFAULT_SETTINGS)
 
 SETTING_META: Dict[str, Tuple[str, str, float, float]] = {
+    "gp_open25_price": ("⚡ Цена Open25 (💎)", "int", 10, 500000),
+    "gp_double_lucky_price": ("🍀 Цена Double Lucky (💎)", "int", 10, 500000),
+    "gp_double_coins_price": ("💰 Цена Double Coins (💎)", "int", 10, 500000),
+    "wb_power_hit_gems": ("👹 Цена x2 удара по Боссу (💎)", "int", 1, 5000),
+    "wb_reset_cd_gems": ("👹 Цена сброса КД Босса (💎)", "int", 1, 5000),
+    "gem_drop_chance_pct": ("💎 Шанс дропа Gems в бою (%)", "float", 0.0, 100.0),
+    "gem_drop_min": ("💎 Мин. Gems за бой", "int", 1, 5000),
+    "gem_drop_max": ("💎 Макс. Gems за бой", "int", 1, 10000),
     "ai_easy_mult": ("🟢 Статы ИИ: Easy (x)", "float", 0.3, 5.0),
     "ai_med_mult": ("🟡 Статы ИИ: Medium (x)", "float", 0.3, 5.0),
     "ai_hard_mult": ("🔴 Статы ИИ: Hard (x)", "float", 0.3, 5.0),
@@ -620,9 +679,6 @@ SETTING_META: Dict[str, Tuple[str, str, float, float]] = {
     "infect_mark_bonus": ("🦠 Бонус захвата метки Infect (%)", "float", 0.0, 200.0),
     "battle_coins_mult": ("💰 Множитель монет в боях", "float", 0.1, 10.0),
     "battle_trophies_mult": ("🏆 Множитель кубков в боях", "float", 0.1, 10.0),
-    "gem_drop_chance_pct": ("💎 Шанс дропа Gems в бою (%)", "float", 0.0, 100.0),
-    "gem_drop_min": ("💎 Мин. Gems за бой", "int", 1, 5000),
-    "gem_drop_max": ("💎 Макс. Gems за бой", "int", 1, 10000),
     "infected_mult": ("🦠 Множитель Infected", "float", 1.0, 5.0),
     "shiny_chance_pct": ("✨ Шанс Shiny (%)", "float", 0.0001, 100.0),
     "shiny_bonus_pct": ("✨ Бонус Shiny (%)", "float", 0.01, 500.0),
@@ -637,7 +693,7 @@ SETTING_META: Dict[str, Tuple[str, str, float, float]] = {
     "pity_step": ("🎯 Шаг пити за бой (%)", "int", 0, 25),
     "pity_max": ("🎯 Максимум пити (%)", "int", 0, 200),
     "daily_base_coins": ("🎁 База ежедневки (💰)", "int", 10, 50000),
-    "market_comm_pct": ("🏪 Комиссия P2P-рынка (%)", "int", 0, 50),
+    "market_comm_pct": ("🏛 Комиссия Трейд Плазы (%)", "int", 0, 50),
     "battle_delay_sec": ("⏱ Пауза хода в бою (сек)", "float", 0.5, 4.0),
     "wb_cooldown_sec": ("🌍 КД Мирового Босса (сек)", "int", 5, 600),
 }
@@ -667,7 +723,7 @@ CARD_CLASSES: Dict[str, Tuple[str, str]] = {
     "AOE": ("🌪", "Удар по всем живым врагам"),
     "Splash": ("🌊", "100% по цели + боковой урон остальным"),
     "Fire": ("🔥", "Удар + поджог цели"),
-    "Booster": ("✨", "Усиливает ATK и HP всей колоде"),
+    "Booster": ("✨", "Усиливает ATK и HP всей колоде (макс. 2 в колоде)"),
     "Healer": ("💗", "Лечит союзника (-3% эфф./хил)"),
     "Medic": ("💚", "Лечит команду (до 3 целей) и снимает 🔥 поджог"),
     "Movable": ("🕷", "Шанс уклониться + добивает слабейшего врага"),
@@ -771,10 +827,10 @@ ADMIN_PERMS: Dict[str, str] = {
     "manage_rarities": "🌟 Редкости (создание/редактор/удаление)",
     "manage_crates": "📦 Крейты (создание/редактор/шансы)",
     "manage_currencies": "🪙 Валюты и дроп из боёв",
-    "manage_events": "🎉 Ивенты, Штабы HQ и Логи",
-    "manage_settings": "🎛 Настройки баланса",
-    "manage_bosses": "🌍 Мировой Босс",
-    "manage_economy": "💰 Выдача ресурсов и карт",
+    "manage_events": "🎉 Ивенты, Штабы HQ, Промокоды и Логи",
+    "manage_settings": "🎛 Настройки баланса и цен Геймпассов",
+    "manage_bosses": "👹 Мировой Босс (спавн, награды, анонс)",
+    "manage_economy": "💰 Выдача ресурсов, карт и Геймпассов",
     "manage_users": "👥 Игроки и баны",
     "broadcast": "📢 Рассылка",
     "sign_admin": "👑 Админ-сигна (+10% ATK/HP)",
@@ -825,6 +881,12 @@ def cfg_id_list(k: str) -> List[int]:
     except Exception:
         pass
     return []
+
+
+def get_gamepass_price(pass_key: str) -> int:
+    if pass_key not in GAMEPASSES:
+        return 999999
+    return max(1, cfg_int(GAMEPASSES[pass_key][2]))
 
 
 def parse_float(raw: Optional[str]) -> float:
@@ -926,7 +988,6 @@ def get_available_tree_nodes(unlocked: Set[str]) -> List[str]:
 
 
 def get_user_crate_autosell(u: Optional[Dict[str, Any]], crate_id: int) -> Set[int]:
-    """Возвращает множество ID карт, отмеченных игроком для автопродажи в указанном крейте."""
     if not u:
         return set()
     try:
@@ -998,6 +1059,19 @@ def calc_crate_probs(
 def fmt_pct(v: float) -> str:
     s = f"{float(v):.6f}".rstrip("0").rstrip(".")
     return s or "0"
+
+
+def fmt_time_left(sec: int) -> str:
+    if sec <= 0:
+        return "0м"
+    h = sec // 3600
+    m = (sec % 3600) // 60
+    s = sec % 60
+    if h > 0:
+        return f"{h}ч {m}м"
+    if m > 0:
+        return f"{m}м {s}с"
+    return f"{s}с"
 
 
 def xp_needed(level: int) -> float:
@@ -1265,7 +1339,7 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
 
 
 # ==============================================================================
-# 2. БАЗА ДАННЫХ (AIOSQLITE) — HQ ENEMIES, HQ STAGES, АВТОПРОДАЖА, ЛОГИ v3.0/v3.1
+# 2. БАЗА ДАННЫХ v3.2 (ДЕНОМИНАЦИЯ ÷10, ГЕЙМПАССЫ, ТРЕЙД ПЛАЗА, БОСС, ПРОМОКОДЫ)
 # ==============================================================================
 
 class Database:
@@ -1308,6 +1382,58 @@ class Database:
                     in_event_mode INTEGER DEFAULT 0
                 );
 
+                CREATE TABLE IF NOT EXISTS gamepass_vouchers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    pass_key TEXT NOT NULL,
+                    created_at INTEGER DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS user_active_passes (
+                    user_id INTEGER NOT NULL,
+                    pass_key TEXT NOT NULL,
+                    activated_at INTEGER DEFAULT 0,
+                    PRIMARY KEY (user_id, pass_key)
+                );
+
+                CREATE TABLE IF NOT EXISTS plaza_booths (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    seller_id INTEGER NOT NULL,
+                    item_type TEXT NOT NULL DEFAULT 'card',
+                    inv_id INTEGER DEFAULT 0,
+                    voucher_id INTEGER DEFAULT 0,
+                    currency TEXT NOT NULL DEFAULT 'coins',
+                    price INTEGER NOT NULL,
+                    created_at INTEGER DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS trade_board (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    offer_text TEXT NOT NULL,
+                    want_text TEXT NOT NULL,
+                    created_at INTEGER DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS promocodes (
+                    code TEXT PRIMARY KEY,
+                    reward_type TEXT NOT NULL,
+                    reward_val TEXT NOT NULL,
+                    reward_qty INTEGER DEFAULT 1,
+                    max_uses INTEGER DEFAULT 0,
+                    used_count INTEGER DEFAULT 0,
+                    expires_at INTEGER DEFAULT 0,
+                    active INTEGER DEFAULT 1,
+                    created_at INTEGER DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS promo_uses (
+                    code TEXT NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    used_at INTEGER DEFAULT 0,
+                    PRIMARY KEY (code, user_id)
+                );
+
                 CREATE TABLE IF NOT EXISTS hq_enemies (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     zone TEXT NOT NULL,
@@ -1330,8 +1456,8 @@ class Database:
                     infect_chance REAL DEFAULT 5.0,
                     coins_min INTEGER DEFAULT 50,
                     coins_max INTEGER DEFAULT 100,
-                    gems_min INTEGER DEFAULT 8,
-                    gems_max INTEGER DEFAULT 16,
+                    gems_min INTEGER DEFAULT 2,
+                    gems_max INTEGER DEFAULT 5,
                     trophies_win INTEGER DEFAULT 8,
                     trophies_lose INTEGER DEFAULT 3,
                     PRIMARY KEY (zone, diff)
@@ -1469,7 +1595,32 @@ class Database:
                     max_hp INTEGER NOT NULL,
                     current_hp INTEGER NOT NULL,
                     active INTEGER DEFAULT 1,
-                    created_at INTEGER DEFAULT 0
+                    created_at INTEGER DEFAULT 0,
+                    weakness_class TEXT DEFAULT '',
+                    shield_max INTEGER DEFAULT 0,
+                    shield_hp INTEGER DEFAULT 0,
+                    shield_triggered INTEGER DEFAULT 0,
+                    combo_count INTEGER DEFAULT 0,
+                    last_server_hit INTEGER DEFAULT 0,
+                    milestones_json TEXT DEFAULT '[]',
+                    expires_at INTEGER DEFAULT 0,
+                    reward_top1_coins INTEGER DEFAULT 1500,
+                    reward_top2_coins INTEGER DEFAULT 1000,
+                    reward_top3_coins INTEGER DEFAULT 650,
+                    reward_top1_gems INTEGER DEFAULT 80,
+                    reward_top2_gems INTEGER DEFAULT 50,
+                    reward_top3_gems INTEGER DEFAULT 30,
+                    last_hit_coins INTEGER DEFAULT 500,
+                    last_hit_gems INTEGER DEFAULT 25,
+                    drop_chance REAL DEFAULT 5.0,
+                    status TEXT DEFAULT 'active',
+                    top1_uid INTEGER DEFAULT 0,
+                    top1_name TEXT DEFAULT '',
+                    top1_dmg REAL DEFAULT 0,
+                    last_hit_uid INTEGER DEFAULT 0,
+                    last_hit_name TEXT DEFAULT '',
+                    ended_at INTEGER DEFAULT 0,
+                    recent_hits_json TEXT DEFAULT '[]'
                 );
 
                 CREATE TABLE IF NOT EXISTS world_boss_hits (
@@ -1477,6 +1628,7 @@ class Database:
                     user_id INTEGER NOT NULL,
                     damage REAL DEFAULT 0,
                     last_hit INTEGER DEFAULT 0,
+                    stun_until INTEGER DEFAULT 0,
                     PRIMARY KEY (boss_id, user_id)
                 );
 
@@ -1498,6 +1650,35 @@ class Database:
             for k, v in DEFAULT_SETTINGS.items():
                 await conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
+            # Одноразовая миграция v3.2: деноминация гемов ÷10 + нерф дропа гемов + перенос старых лотов market в plaza_booths
+            v32_flag = await (await conn.execute("SELECT value FROM settings WHERE key = 'v32_gems_denominated'")).fetchone()
+            if not v32_flag or str(v32_flag["value"]) != "1":
+                await conn.execute(
+                    "UPDATE users SET gems = CASE WHEN gems > 0 THEN MAX(10, gems / 10) ELSE 0 END"
+                )
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('gem_drop_chance_pct', '25.0')")
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('gem_drop_min', '3')")
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('gem_drop_max', '8')")
+                for dk, (gmn, gmx) in HQ_V32_GEMS_BY_DIFF.items():
+                    await conn.execute("UPDATE hq_stages SET gems_min = ?, gems_max = ? WHERE diff = ?", (gmn, gmx, dk))
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('v32_gems_denominated', '1')")
+                logger.info("💎 Проведена одноразовая деноминация гемов ÷10 и ребаланс дропа гемов v3.2!")
+
+            # Переносим старые лоты из таблицы market в plaza_booths (если есть), чтобы не потерять ни одного лота
+            old_mkt = await (await conn.execute("SELECT * FROM market")).fetchall()
+            if old_mkt:
+                for lot in old_mkt:
+                    ex_b = await (await conn.execute(
+                        "SELECT 1 FROM plaza_booths WHERE item_type = 'card' AND inv_id = ?",
+                        (lot["inv_id"],),
+                    )).fetchone()
+                    if not ex_b:
+                        await conn.execute(
+                            "INSERT INTO plaza_booths (seller_id, item_type, inv_id, voucher_id, currency, price, created_at) VALUES (?, 'card', ?, 0, 'coins', ?, ?)",
+                            (lot["seller_id"], lot["inv_id"], lot["price"], lot["created_at"]),
+                        )
+                await conn.execute("DELETE FROM market")
+
             r_cnt = (await (await conn.execute("SELECT COUNT(*) FROM rarities")).fetchone())[0]
             if r_cnt == 0:
                 for rk, rn, re_, rw, rich, rser in DEFAULT_RARITIES:
@@ -1506,7 +1687,6 @@ class Database:
                         (rk, rn, re_, rw, rich, rser),
                     )
 
-            # Автодозаполнение истории обновлений (/updatelog): проверяем КАЖДУЮ версию отдельно!
             now = int(time.time())
             for idx, (ver, title, body) in enumerate(INITIAL_UPDATE_LOGS):
                 ex_ul = await (await conn.execute("SELECT 1 FROM update_logs WHERE LOWER(version) = LOWER(?) LIMIT 1", (ver,))).fetchone()
@@ -1516,7 +1696,6 @@ class Database:
                         (ver, title, body, now - (len(INITIAL_UPDATE_LOGS) - idx) * 60),
                     )
 
-            # Автосоздание валюты «🍗 Turkey Legs» и привязка к Thanksgiving Event
             cur_row = await (await conn.execute(
                 "SELECT id FROM currencies WHERE LOWER(name) LIKE '%turkey legs%' LIMIT 1"
             )).fetchone()
@@ -1536,7 +1715,6 @@ class Database:
                     (str(tg_cur_id),),
                 )
 
-            # Автосид 10 заражённых агентов (в cards с hide_from_ai=1, без перезаписи уже созданных!)
             infected_ids_by_name: Dict[str, int] = {}
             for spec in DEFAULT_INFECTED_AGENTS:
                 ex_c = await (await conn.execute("SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (spec["name"],))).fetchone()
@@ -1553,7 +1731,6 @@ class Database:
                     )
                     infected_ids_by_name[spec["name"]] = int(ins_c.lastrowid)
 
-            # Автосид 10 обычных (не заражённых) врагов HQ в отдельную таблицу hq_enemies
             hq_en_cnt = (await (await conn.execute("SELECT COUNT(*) FROM hq_enemies")).fetchone())[0]
             if hq_en_cnt == 0:
                 for en in DEFAULT_HQ_ENEMIES:
@@ -1565,7 +1742,6 @@ class Database:
             hq_en_rows = await (await conn.execute("SELECT id, zone, name FROM hq_enemies")).fetchall()
             hq_en_map: Dict[Tuple[str, str], int] = {(r["zone"], r["name"].lower()): int(r["id"]) for r in hq_en_rows}
 
-            # Автосид 10 этапов HQ (2 штаба × 5 сложностей), не перезаписывая уже настроенные админом
             for z, df, en_names, tsz, smult, rew_name, inf_ch, cmin, cmax, gmin, gmax, trw, trl in DEFAULT_HQ_STAGE_SPECS:
                 ex_st = await (await conn.execute("SELECT 1 FROM hq_stages WHERE zone = ? AND diff = ?", (z, df))).fetchone()
                 if not ex_st:
@@ -1581,11 +1757,10 @@ class Database:
                         (z, df, json.dumps(eids), tsz, smult, rew_cid, inf_ch, cmin, cmax, gmin, gmax, trw, trl),
                     )
 
-            # Автопривязка заражённых наград Thanksgiving Event (только если сейчас 0 — админ сможет поменять на любую карту!)
             tg_defaults = [
-                ("tg_inf_card_easy", ["turkey toilet"]),
-                ("tg_inf_card_med", ["large turkey toilet", "jetpack knife turkey toilet"]),
-                ("tg_inf_card_hard", ["upgraded turkey toilet", "turkey toilet 2.0", "jetpack knife turkey toilet"]),
+                ("tg_inf_card_easy", ["infected chef cameraman"]),
+                ("tg_inf_card_med", ["infected waiter speakerman"]),
+                ("tg_inf_card_hard", ["infected turkey titan cameraman"]),
             ]
             for skey, candidates in tg_defaults:
                 srow = await (await conn.execute("SELECT value FROM settings WHERE key = ?", (skey,))).fetchone()
@@ -1633,6 +1808,36 @@ class Database:
                 ("mod_player_hp", "INTEGER DEFAULT 0"),
                 ("mod_player_crit", "INTEGER DEFAULT 0"),
                 ("in_event_mode", "INTEGER DEFAULT 0"),
+            ],
+            "world_boss": [
+                ("weakness_class", "TEXT DEFAULT ''"),
+                ("shield_max", "INTEGER DEFAULT 0"),
+                ("shield_hp", "INTEGER DEFAULT 0"),
+                ("shield_triggered", "INTEGER DEFAULT 0"),
+                ("combo_count", "INTEGER DEFAULT 0"),
+                ("last_server_hit", "INTEGER DEFAULT 0"),
+                ("milestones_json", "TEXT DEFAULT '[]'"),
+                ("expires_at", "INTEGER DEFAULT 0"),
+                ("reward_top1_coins", "INTEGER DEFAULT 1500"),
+                ("reward_top2_coins", "INTEGER DEFAULT 1000"),
+                ("reward_top3_coins", "INTEGER DEFAULT 650"),
+                ("reward_top1_gems", "INTEGER DEFAULT 80"),
+                ("reward_top2_gems", "INTEGER DEFAULT 50"),
+                ("reward_top3_gems", "INTEGER DEFAULT 30"),
+                ("last_hit_coins", "INTEGER DEFAULT 500"),
+                ("last_hit_gems", "INTEGER DEFAULT 25"),
+                ("drop_chance", "REAL DEFAULT 5.0"),
+                ("status", "TEXT DEFAULT 'active'"),
+                ("top1_uid", "INTEGER DEFAULT 0"),
+                ("top1_name", "TEXT DEFAULT ''"),
+                ("top1_dmg", "REAL DEFAULT 0"),
+                ("last_hit_uid", "INTEGER DEFAULT 0"),
+                ("last_hit_name", "TEXT DEFAULT ''"),
+                ("ended_at", "INTEGER DEFAULT 0"),
+                ("recent_hits_json", "TEXT DEFAULT '[]'"),
+            ],
+            "world_boss_hits": [
+                ("stun_until", "INTEGER DEFAULT 0"),
             ],
             "rarities": [
                 ("name", "TEXT DEFAULT 'Common'"),
@@ -1708,6 +1913,399 @@ class Database:
         async with aiosqlite.connect(self.path) as conn:
             await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
             await conn.commit()
+
+    # -------------------- 🎫 Геймпассы (Ваучеры + Активные) --------------------
+
+    async def get_active_passes(self, uid: int) -> Set[str]:
+        async with aiosqlite.connect(self.path) as conn:
+            rows = await (await conn.execute(
+                "SELECT pass_key FROM user_active_passes WHERE user_id = ?", (uid,)
+            )).fetchall()
+            return {r[0] for r in rows}
+
+    async def has_pass(self, uid: int, pass_key: str) -> bool:
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute(
+                "SELECT 1 FROM user_active_passes WHERE user_id = ? AND pass_key = ?", (uid, pass_key)
+            )).fetchone()
+            return r is not None
+
+    async def list_vouchers(self, uid: int, only_free: bool = False) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            where = "v.user_id = ?" + (" AND pb.id IS NULL" if only_free else "")
+            rows = await (await conn.execute(
+                f"""
+                SELECT v.id, v.user_id, v.pass_key, v.created_at,
+                       pb.id AS booth_id
+                FROM gamepass_vouchers v
+                LEFT JOIN plaza_booths pb ON pb.item_type = 'gamepass' AND pb.voucher_id = v.id
+                WHERE {where}
+                ORDER BY v.id DESC
+                """,
+                (uid,),
+            )).fetchall()
+            return [dict(r) for r in rows]
+
+    async def get_voucher(self, vid: int) -> Optional[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            r = await (await conn.execute(
+                """
+                SELECT v.id, v.user_id, v.pass_key, v.created_at,
+                       pb.id AS booth_id
+                FROM gamepass_vouchers v
+                LEFT JOIN plaza_booths pb ON pb.item_type = 'gamepass' AND pb.voucher_id = v.id
+                WHERE v.id = ?
+                """,
+                (vid,),
+            )).fetchone()
+            return dict(r) if r else None
+
+    async def give_voucher(self, uid: int, pass_key: str) -> int:
+        async with aiosqlite.connect(self.path) as conn:
+            cur = await conn.execute(
+                "INSERT INTO gamepass_vouchers (user_id, pass_key, created_at) VALUES (?, ?, ?)",
+                (uid, pass_key, int(time.time())),
+            )
+            await conn.commit()
+            return cur.lastrowid
+
+    async def buy_gamepass_voucher(self, uid: int, pass_key: str) -> Tuple[bool, str, int]:
+        if pass_key not in GAMEPASSES:
+            return False, "Геймпасс не найден.", 0
+        price = get_gamepass_price(pass_key)
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            u = await (await conn.execute("SELECT gems FROM users WHERE user_id = ?", (uid,))).fetchone()
+            if not u or u["gems"] < price:
+                return False, f"Недостаточно гемов! Нужно {price:,} 💎 (у вас {u['gems'] if u else 0:,} 💎).", 0
+            await conn.execute("UPDATE users SET gems = gems - ? WHERE user_id = ?", (price, uid))
+            cur = await conn.execute(
+                "INSERT INTO gamepass_vouchers (user_id, pass_key, created_at) VALUES (?, ?, ?)",
+                (uid, pass_key, int(time.time())),
+            )
+            await conn.commit()
+            return True, f"✅ Куплен ваучер {GAMEPASSES[pass_key][0]}!", cur.lastrowid
+
+    async def activate_voucher(self, uid: int, vid: int) -> Tuple[bool, str]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            v = await (await conn.execute(
+                """
+                SELECT v.id, v.user_id, v.pass_key, pb.id AS booth_id
+                FROM gamepass_vouchers v
+                LEFT JOIN plaza_booths pb ON pb.item_type = 'gamepass' AND pb.voucher_id = v.id
+                WHERE v.id = ?
+                """,
+                (vid,),
+            )).fetchone()
+            if not v or v["user_id"] != uid:
+                return False, "Ваучер не найден."
+            if v["booth_id"]:
+                return False, "Сначала снимите ваучер со стенда на Трейд Плазе!"
+            pk = v["pass_key"]
+            ex = await (await conn.execute(
+                "SELECT 1 FROM user_active_passes WHERE user_id = ? AND pass_key = ?", (uid, pk)
+            )).fetchone()
+            if ex:
+                return False, "Этот геймпасс уже активирован на вашем аккаунте! Вы можете продать или обменять ваучер."
+            await conn.execute(
+                "INSERT INTO user_active_passes (user_id, pass_key, activated_at) VALUES (?, ?, ?)",
+                (uid, pk, int(time.time())),
+            )
+            await conn.execute("DELETE FROM gamepass_vouchers WHERE id = ?", (vid,))
+            await conn.commit()
+            return True, f"🎉 Геймпасс {GAMEPASSES.get(pk, (pk,))[0]} активирован навсегда!"
+
+    # -------------------- 🏛 Трейд Плаза (Стенды за 💰/💎 + Доска LF/FT) --------------------
+
+    async def list_plaza_booths(self, flt: str = "all") -> List[Dict[str, Any]]:
+        order = "pb.price ASC, pb.id DESC" if flt == "cheap" else "pb.id DESC"
+        where_parts = []
+        if flt == "cards":
+            where_parts.append("pb.item_type = 'card'")
+        elif flt == "passes":
+            where_parts.append("pb.item_type = 'gamepass'")
+        elif flt == "coins":
+            where_parts.append("pb.currency = 'coins'")
+        elif flt == "gems":
+            where_parts.append("pb.currency = 'gems'")
+        where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                f"""
+                SELECT pb.id AS booth_id, pb.seller_id, pb.item_type, pb.inv_id, pb.voucher_id,
+                       pb.currency, pb.price, pb.created_at,
+                       u.full_name AS seller_name, u.username AS seller_username,
+                       i.level, i.xp, i.is_shiny, i.is_infected, i.serial_number, i.sign_type, i.signed_by,
+                       c.id AS card_id, c.name AS card_name, c.faction, c.rarity, c.class_type,
+                       c.hp, c.atk, c.booster_dmg_mult, c.booster_hp_mult, c.photo_id,
+                       gv.pass_key
+                FROM plaza_booths pb
+                LEFT JOIN users u ON pb.seller_id = u.user_id
+                LEFT JOIN inventory i ON pb.item_type = 'card' AND pb.inv_id = i.id
+                LEFT JOIN cards c ON i.card_id = c.id
+                LEFT JOIN gamepass_vouchers gv ON pb.item_type = 'gamepass' AND pb.voucher_id = gv.id
+                {where_sql}
+                ORDER BY {order}
+                """
+            )).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                if d["item_type"] == "card" and not d.get("card_name"):
+                    continue
+                if d["item_type"] == "gamepass" and not d.get("pass_key"):
+                    continue
+                out.append(d)
+            return out
+
+    async def get_plaza_booth(self, booth_id: int) -> Optional[Dict[str, Any]]:
+        lots = await self.list_plaza_booths("all")
+        return next((x for x in lots if x["booth_id"] == booth_id), None)
+
+    async def create_plaza_card_booth(self, seller_id: int, inv_id: int, currency: str, price: int) -> None:
+        cur_val = "gems" if currency == "gems" else "coins"
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE id = ?", (inv_id,))
+            await conn.execute(
+                "INSERT INTO plaza_booths (seller_id, item_type, inv_id, voucher_id, currency, price, created_at) VALUES (?, 'card', ?, 0, ?, ?, ?)",
+                (seller_id, inv_id, cur_val, price, int(time.time())),
+            )
+            await conn.commit()
+
+    async def create_plaza_pass_booth(self, seller_id: int, voucher_id: int, currency: str, price: int) -> None:
+        cur_val = "gems" if currency == "gems" else "coins"
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                "INSERT INTO plaza_booths (seller_id, item_type, inv_id, voucher_id, currency, price, created_at) VALUES (?, 'gamepass', 0, ?, ?, ?, ?)",
+                (seller_id, voucher_id, cur_val, price, int(time.time())),
+            )
+            await conn.commit()
+
+    async def buy_plaza_booth(self, booth_id: int, buyer_id: int) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+        comm_pct = max(0, min(50, cfg_int("market_comm_pct")))
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            lot = await (await conn.execute("SELECT * FROM plaza_booths WHERE id = ?", (booth_id,))).fetchone()
+            if not lot:
+                return False, "Стенд уже куплен или снят.", None
+            if lot["seller_id"] == buyer_id:
+                return False, "Нельзя купить свой собственный стенд.", None
+
+            cur_col = "gems" if lot["currency"] == "gems" else "coins"
+            cur_ico = "💎" if cur_col == "gems" else "💰"
+            buyer = await (await conn.execute(f"SELECT {cur_col} FROM users WHERE user_id = ?", (buyer_id,))).fetchone()
+            if not buyer or buyer[cur_col] < lot["price"]:
+                return False, f"Недостаточно средств! Нужно {lot['price']:,} {cur_ico}.", None
+
+            item_title = ""
+            if lot["item_type"] == "card":
+                inv_r = await (await conn.execute(
+                    "SELECT i.user_id, i.card_id, c.name FROM inventory i JOIN cards c ON i.card_id = c.id WHERE i.id = ?",
+                    (lot["inv_id"],),
+                )).fetchone()
+                if not inv_r or inv_r["user_id"] != lot["seller_id"]:
+                    await conn.execute("DELETE FROM plaza_booths WHERE id = ?", (booth_id,))
+                    await conn.commit()
+                    return False, "Карта больше не принадлежит продавцу.", None
+                item_title = inv_r["name"]
+                await conn.execute("UPDATE inventory SET user_id = ?, equip_slot = 0 WHERE id = ?", (buyer_id, lot["inv_id"]))
+                await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (buyer_id, inv_r["card_id"]))
+            else:
+                v_r = await (await conn.execute(
+                    "SELECT user_id, pass_key FROM gamepass_vouchers WHERE id = ?", (lot["voucher_id"],)
+                )).fetchone()
+                if not v_r or v_r["user_id"] != lot["seller_id"]:
+                    await conn.execute("DELETE FROM plaza_booths WHERE id = ?", (booth_id,))
+                    await conn.commit()
+                    return False, "Ваучер больше не принадлежит продавцу.", None
+                item_title = GAMEPASSES.get(v_r["pass_key"], (v_r["pass_key"],))[0]
+                await conn.execute("UPDATE gamepass_vouchers SET user_id = ? WHERE id = ?", (buyer_id, lot["voucher_id"]))
+
+            price = int(lot["price"])
+            payout = int(price * (100 - comm_pct) / 100)
+            comm = price - payout
+            await conn.execute(f"UPDATE users SET {cur_col} = {cur_col} - ? WHERE user_id = ?", (price, buyer_id))
+            await conn.execute(f"UPDATE users SET {cur_col} = {cur_col} + ? WHERE user_id = ?", (payout, lot["seller_id"]))
+            if comm > 0:
+                await conn.execute(f"UPDATE users SET {cur_col} = {cur_col} + ? WHERE user_id = ?", (comm, OWNER_ID))
+            await conn.execute("DELETE FROM plaza_booths WHERE id = ?", (booth_id,))
+            await conn.commit()
+            res = dict(lot)
+            res["item_title"] = item_title
+            res["payout"] = payout
+            res["cur_ico"] = cur_ico
+            res["seller_pct"] = 100 - comm_pct
+            return True, f"✅ Вы купили {item_title} за {price:,} {cur_ico}!", res
+
+    async def cancel_plaza_booth(self, booth_id: int, seller_id: int) -> bool:
+        async with aiosqlite.connect(self.path) as conn:
+            cur = await conn.execute("DELETE FROM plaza_booths WHERE id = ? AND seller_id = ?", (booth_id, seller_id))
+            await conn.commit()
+            return cur.rowcount > 0
+
+    async def list_trade_board(self, limit: int = 30) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                """
+                SELECT tb.*, u.full_name, u.username
+                FROM trade_board tb
+                LEFT JOIN users u ON tb.user_id = u.user_id
+                ORDER BY tb.id DESC LIMIT ?
+                """,
+                (limit,),
+            )).fetchall()
+            return [dict(r) for r in rows]
+
+    async def create_trade_board_post(self, uid: int, offer_text: str, want_text: str) -> int:
+        async with aiosqlite.connect(self.path) as conn:
+            # У одного игрока не более 2 активных объявлений — удаляем самые старые сверх лимита
+            old = await (await conn.execute(
+                "SELECT id FROM trade_board WHERE user_id = ? ORDER BY id DESC", (uid,)
+            )).fetchall()
+            if len(old) >= 2:
+                for r in old[1:]:
+                    await conn.execute("DELETE FROM trade_board WHERE id = ?", (r[0],))
+            cur = await conn.execute(
+                "INSERT INTO trade_board (user_id, offer_text, want_text, created_at) VALUES (?, ?, ?, ?)",
+                (uid, offer_text[:120], want_text[:120], int(time.time())),
+            )
+            await conn.commit()
+            return cur.lastrowid
+
+    async def delete_trade_board_post(self, post_id: int, uid: int, is_admin: bool = False) -> bool:
+        async with aiosqlite.connect(self.path) as conn:
+            if is_admin:
+                cur = await conn.execute("DELETE FROM trade_board WHERE id = ?", (post_id,))
+            else:
+                cur = await conn.execute("DELETE FROM trade_board WHERE id = ? AND user_id = ?", (post_id, uid))
+            await conn.commit()
+            return cur.rowcount > 0
+
+    # -------------------- 🎟 Промокоды (полностью настраиваемые с лимитом) --------------------
+
+    async def list_promocodes(self) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            return [dict(r) for r in await (await conn.execute("SELECT * FROM promocodes ORDER BY created_at DESC")).fetchall()]
+
+    async def get_promocode(self, code: str) -> Optional[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            r = await (await conn.execute("SELECT * FROM promocodes WHERE UPPER(code) = UPPER(?)", (code.strip(),))).fetchone()
+            return dict(r) if r else None
+
+    async def create_promocode(
+        self, code: str, reward_type: str, reward_val: str, reward_qty: int, max_uses: int, expires_at: int
+    ) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                """
+                INSERT OR REPLACE INTO promocodes
+                    (code, reward_type, reward_val, reward_qty, max_uses, used_count, expires_at, active, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?, 1, ?)
+                """,
+                (code.strip().upper(), reward_type, str(reward_val), max(1, int(reward_qty)), max(0, int(max_uses)), int(expires_at), int(time.time())),
+            )
+            await conn.commit()
+
+    async def toggle_promocode(self, code: str) -> Optional[int]:
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute("SELECT active FROM promocodes WHERE UPPER(code) = UPPER(?)", (code,))).fetchone()
+            if not r:
+                return None
+            nxt = 0 if r[0] else 1
+            await conn.execute("UPDATE promocodes SET active = ? WHERE UPPER(code) = UPPER(?)", (nxt, code))
+            await conn.commit()
+            return nxt
+
+    async def delete_promocode(self, code: str) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("DELETE FROM promo_uses WHERE UPPER(code) = UPPER(?)", (code,))
+            await conn.execute("DELETE FROM promocodes WHERE UPPER(code) = UPPER(?)", (code,))
+            await conn.commit()
+
+    async def redeem_promocode(self, uid: int, raw_code: str) -> Tuple[bool, str]:
+        code = raw_code.strip().upper()
+        if not code:
+            return False, "Введите промокод!"
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            pc = await (await conn.execute("SELECT * FROM promocodes WHERE UPPER(code) = ?", (code,))).fetchone()
+            if not pc or not pc["active"]:
+                return False, "❌ Промокод не найден или отключён."
+            if pc["expires_at"] > 0 and now > pc["expires_at"]:
+                return False, "⏳ Срок действия этого промокода истёк."
+            if pc["max_uses"] > 0 and pc["used_count"] >= pc["max_uses"]:
+                return False, "🚫 Лимит активаций этого промокода уже исчерпан."
+            used = await (await conn.execute(
+                "SELECT 1 FROM promo_uses WHERE code = ? AND user_id = ?", (pc["code"], uid)
+            )).fetchone()
+            if used:
+                return False, "⚠️ Вы уже активировали этот промокод!"
+
+            rtype = pc["reward_type"]
+            rval = pc["reward_val"]
+            rqty = max(1, int(pc["reward_qty"] or 1))
+
+            await conn.execute("INSERT INTO promo_uses (code, user_id, used_at) VALUES (?, ?, ?)", (pc["code"], uid, now))
+            await conn.execute("UPDATE promocodes SET used_count = used_count + 1 WHERE code = ?", (pc["code"],))
+
+            if rtype == "coins":
+                amt = int(rval)
+                await conn.execute("UPDATE users SET coins = coins + ? WHERE user_id = ?", (amt, uid))
+                msg = f"🎉 Промокод <b>{pc['code']}</b> активирован!\nПолучено: <b>+{amt:,} 💰 Монет</b>!"
+            elif rtype == "gems":
+                amt = int(rval)
+                await conn.execute("UPDATE users SET gems = gems + ? WHERE user_id = ?", (amt, uid))
+                msg = f"🎉 Промокод <b>{pc['code']}</b> активирован!\nПолучено: <b>+{amt:,} 💎 Gems</b>!"
+            elif rtype == "parasite" and rval in PARASITES:
+                col = PARASITES[rval][1]
+                await conn.execute(f"UPDATE users SET {col} = {col} + ? WHERE user_id = ?", (rqty, uid))
+                msg = f"🎉 Промокод <b>{pc['code']}</b> активирован!\nПолучено: <b>+{rqty}x {PARASITES[rval][0]}</b>!"
+            elif rtype == "gamepass" and rval in GAMEPASSES:
+                for _ in range(rqty):
+                    await conn.execute(
+                        "INSERT INTO gamepass_vouchers (user_id, pass_key, created_at) VALUES (?, ?, ?)",
+                        (uid, rval, now),
+                    )
+                msg = (
+                    f"🎉 Промокод <b>{pc['code']}</b> активирован!\n"
+                    f"Получено: <b>{rqty}x ваучер {GAMEPASSES[rval][0]}</b>!\n"
+                    f"<i>Активируйте или продайте его в «🏛 Плаза → 🎫 Геймпассы».</i>"
+                )
+            elif rtype == "card":
+                cid = int(rval)
+                card = await (await conn.execute("SELECT id, name, rarity FROM cards WHERE id = ?", (cid,))).fetchone()
+                if not card:
+                    await conn.rollback()
+                    return False, "❌ Карта из промокода больше не существует."
+                rar_info = get_rarity(card["rarity"])
+                for _ in range(rqty):
+                    serial = 0
+                    if rar_info.get("has_serial"):
+                        srow = await (await conn.execute(
+                            "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = 0", (cid,)
+                        )).fetchone()
+                        serial = (srow[0] or 0) + 1
+                    await conn.execute(
+                        "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, equip_slot, acquired_at) VALUES (?, ?, 1, 0, 0, 0, ?, 'none', '', 0, ?)",
+                        (uid, cid, serial, now),
+                    )
+                await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, cid))
+                msg = f"🎉 Промокод <b>{pc['code']}</b> активирован!\nПолучено: <b>{rqty}x {esc(card['name'])}</b>!"
+            else:
+                await conn.rollback()
+                return False, "❌ Некорректный тип награды в промокоде."
+
+            await conn.commit()
+            return True, msg
 
     # -------------------- Автопродажа юнитов в крейтах --------------------
 
@@ -1827,7 +2425,7 @@ class Database:
             await conn.execute("DELETE FROM update_logs WHERE id = ?", (log_id,))
             await conn.commit()
 
-    # -------------------- Квесты (Ежедневные и Еженедельные) --------------------
+    # -------------------- Квесты --------------------
 
     async def add_quest_progress(self, uid: int, stat_event: str, delta: int) -> None:
         if delta <= 0:
@@ -1893,7 +2491,7 @@ class Database:
             await conn.commit()
             return True, rew_gems, rew_coins
 
-    # -------------------- Дерево навыков (Покупка узлов) --------------------
+    # -------------------- Дерево навыков --------------------
 
     async def unlock_tree_node(self, uid: int, node_key: str) -> Tuple[bool, str]:
         nd = UPGRADE_TREE_NODES.get(node_key)
@@ -2307,6 +2905,7 @@ class Database:
 
     async def delete_card(self, cid: int) -> None:
         async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("DELETE FROM plaza_booths WHERE item_type = 'card' AND inv_id IN (SELECT id FROM inventory WHERE card_id = ?)", (cid,))
             await conn.execute("DELETE FROM market WHERE inv_id IN (SELECT id FROM inventory WHERE card_id = ?)", (cid,))
             await conn.execute("DELETE FROM inventory WHERE card_id = ?", (cid,))
             await conn.execute("DELETE FROM user_discovered WHERE card_id = ?", (cid,))
@@ -2330,7 +2929,7 @@ class Database:
             )).fetchall()
             return {r[0] for r in rows}
 
-    # -------------------- Инвентарь, Продажа и Прямые Трейды --------------------
+    # -------------------- Инвентарь, Лимит 2 Бустеров, Продажа и Прямые Трейды --------------------
 
     async def give_card(
         self, uid: int, card_id: int, is_shiny: int = 0, is_infected: int = 0, sign_type: str = "none", signed_by: str = ""
@@ -2369,7 +2968,7 @@ class Database:
                        i.serial_number, i.sign_type, i.signed_by, i.equip_slot,
                        c.name, c.faction, c.rarity, c.class_type, c.hp, c.atk,
                        c.booster_dmg_mult, c.booster_hp_mult, c.description, c.photo_id,
-                       (SELECT m.id FROM market m WHERE m.inv_id = i.id) AS market_id
+                       (SELECT pb.id FROM plaza_booths pb WHERE pb.item_type = 'card' AND pb.inv_id = i.id LIMIT 1) AS market_id
                 FROM inventory i
                 JOIN cards c ON i.card_id = c.id
                 WHERE {where}
@@ -2388,12 +2987,45 @@ class Database:
                        i.serial_number, i.sign_type, i.signed_by, i.equip_slot,
                        c.name, c.faction, c.rarity, c.class_type, c.hp, c.atk,
                        c.booster_dmg_mult, c.booster_hp_mult, c.description, c.photo_id,
-                       (SELECT m.id FROM market m WHERE m.inv_id = i.id) AS market_id
+                       (SELECT pb.id FROM plaza_booths pb WHERE pb.item_type = 'card' AND pb.inv_id = i.id LIMIT 1) AS market_id
                 FROM inventory i JOIN cards c ON i.card_id = c.id WHERE i.id = ?
                 """,
                 (inv_id,),
             )).fetchone()
             return dict(r) if r else None
+
+    async def set_equip_slot(self, uid: int, inv_id: int, slot: int) -> Tuple[bool, str]:
+        """Ставит или снимает карту со слота с жёсткой проверкой: не более 2 Бустеров в колоде!"""
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            if slot > 0:
+                target = await (await conn.execute(
+                    "SELECT i.id, i.user_id, c.class_type FROM inventory i JOIN cards c ON i.card_id = c.id WHERE i.id = ?",
+                    (inv_id,),
+                )).fetchone()
+                if not target or target["user_id"] != uid:
+                    return False, "Карта не найдена."
+                if has_class(target["class_type"], "Booster"):
+                    other_eq = await (await conn.execute(
+                        """
+                        SELECT c.class_type FROM inventory i
+                        JOIN cards c ON i.card_id = c.id
+                        WHERE i.user_id = ? AND i.equip_slot > 0 AND i.equip_slot != ? AND i.id != ?
+                        """,
+                        (uid, slot, inv_id),
+                    )).fetchall()
+                    b_cnt = sum(1 for r in other_eq if has_class(r["class_type"], "Booster"))
+                    if b_cnt >= MAX_BOOSTERS_IN_DECK:
+                        return False, f"❌ В колоду можно надеть не более {MAX_BOOSTERS_IN_DECK} бустеров!"
+                await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE user_id = ? AND equip_slot = ?", (uid, slot))
+            await conn.execute("UPDATE inventory SET equip_slot = ? WHERE id = ? AND user_id = ?", (slot, inv_id, uid))
+            await conn.commit()
+            return True, (f"✅ Надето в слот #{slot}!" if slot > 0 else "➖ Снято!")
+
+    async def clear_equip(self, uid: int) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE user_id = ?", (uid,))
+            await conn.commit()
 
     async def sell_inv_item(self, uid: int, inv_id: int) -> Tuple[bool, str, int]:
         async with aiosqlite.connect(self.path) as conn:
@@ -2401,7 +3033,7 @@ class Database:
             row = await (await conn.execute(
                 """
                 SELECT i.id, i.user_id, i.equip_slot, c.name, c.rarity,
-                       (SELECT m.id FROM market m WHERE m.inv_id = i.id) AS market_id
+                       (SELECT pb.id FROM plaza_booths pb WHERE pb.item_type = 'card' AND pb.inv_id = i.id LIMIT 1) AS market_id
                 FROM inventory i JOIN cards c ON i.card_id = c.id WHERE i.id = ?
                 """,
                 (inv_id,),
@@ -2409,7 +3041,7 @@ class Database:
             if not row or row["user_id"] != uid:
                 return False, "Карта не найдена.", 0
             if row["market_id"]:
-                return False, "Сначала снимите карту с P2P-рынка.", 0
+                return False, "Сначала снимите карту со стенда Трейд Плазы.", 0
             if row["equip_slot"] > 0:
                 return False, "Сначала снимите карту из колоды.", 0
 
@@ -2426,11 +3058,11 @@ class Database:
                 """
                 SELECT i.id FROM inventory i
                 JOIN cards c ON i.card_id = c.id
-                LEFT JOIN market m ON m.inv_id = i.id
+                LEFT JOIN plaza_booths pb ON pb.item_type = 'card' AND pb.inv_id = i.id
                 WHERE i.user_id = ?
                   AND LOWER(c.rarity) = LOWER(?)
                   AND i.equip_slot = 0
-                  AND m.id IS NULL
+                  AND pb.id IS NULL
                   AND i.is_shiny = 0
                   AND i.is_infected = 0
                   AND i.sign_type = 'none'
@@ -2451,13 +3083,16 @@ class Database:
         self,
         uid_a: int,
         cards_a: List[int],
+        vouchers_a: List[int],
         coins_a: int,
         gems_a: int,
         uid_b: int,
         cards_b: List[int],
+        vouchers_b: List[int],
         coins_b: int,
         gems_b: int,
     ) -> Tuple[bool, str]:
+        """Атомарный обмен картами, ваучерами Геймпассов, монетами и гемами между двумя игроками."""
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
             ua = await (await conn.execute("SELECT coins, gems FROM users WHERE user_id = ?", (uid_a,))).fetchone()
@@ -2472,11 +3107,20 @@ class Database:
             for owner_id, c_list in ((uid_a, cards_a), (uid_b, cards_b)):
                 for iid in c_list:
                     r = await (await conn.execute(
-                        "SELECT i.user_id, i.equip_slot, i.card_id, (SELECT m.id FROM market m WHERE m.inv_id = i.id) AS mid FROM inventory i WHERE i.id = ?",
+                        "SELECT i.user_id, i.equip_slot, i.card_id, (SELECT pb.id FROM plaza_booths pb WHERE pb.item_type = 'card' AND pb.inv_id = i.id LIMIT 1) AS bid FROM inventory i WHERE i.id = ?",
                         (iid,),
                     )).fetchone()
-                    if not r or r["user_id"] != owner_id or r["equip_slot"] > 0 or r["mid"]:
-                        return False, "Одна из карт в трейде уже недоступна (надета, на рынке или продана)."
+                    if not r or r["user_id"] != owner_id or r["equip_slot"] > 0 or r["bid"]:
+                        return False, "Одна из карт в трейде уже недоступна (надета, на стенде или продана)."
+
+            for owner_id, v_list in ((uid_a, vouchers_a), (uid_b, vouchers_b)):
+                for vid in v_list:
+                    vr = await (await conn.execute(
+                        "SELECT v.user_id, (SELECT pb.id FROM plaza_booths pb WHERE pb.item_type = 'gamepass' AND pb.voucher_id = v.id LIMIT 1) AS bid FROM gamepass_vouchers v WHERE v.id = ?",
+                        (vid,),
+                    )).fetchone()
+                    if not vr or vr["user_id"] != owner_id or vr["bid"]:
+                        return False, "Один из ваучеров Геймпассов уже недоступен (активирован или на стенде)."
 
             if coins_a > 0:
                 await conn.execute("UPDATE users SET coins = coins - ? WHERE user_id = ?", (coins_a, uid_a))
@@ -2500,20 +3144,13 @@ class Database:
                 await conn.execute("UPDATE inventory SET user_id = ?, equip_slot = 0 WHERE id = ?", (uid_a, iid))
                 await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid_a, cid))
 
+            for vid in vouchers_a:
+                await conn.execute("UPDATE gamepass_vouchers SET user_id = ? WHERE id = ?", (uid_b, vid))
+            for vid in vouchers_b:
+                await conn.execute("UPDATE gamepass_vouchers SET user_id = ? WHERE id = ?", (uid_a, vid))
+
             await conn.commit()
             return True, "✅ Обмен успешно завершён!"
-
-    async def set_equip_slot(self, uid: int, inv_id: int, slot: int) -> None:
-        async with aiosqlite.connect(self.path) as conn:
-            if slot > 0:
-                await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE user_id = ? AND equip_slot = ?", (uid, slot))
-            await conn.execute("UPDATE inventory SET equip_slot = ? WHERE id = ? AND user_id = ?", (slot, inv_id, uid))
-            await conn.commit()
-
-    async def clear_equip(self, uid: int) -> None:
-        async with aiosqlite.connect(self.path) as conn:
-            await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE user_id = ?", (uid,))
-            await conn.commit()
 
     async def update_inv_xp(self, inv_id: int, level: int, xp: float) -> None:
         async with aiosqlite.connect(self.path) as conn:
@@ -2571,71 +3208,19 @@ class Database:
             await conn.execute("DELETE FROM crates WHERE id = ?", (cid,))
             await conn.commit()
 
-    # -------------------- P2P Рынок --------------------
+    # -------------------- 👹 Реворкнутый Мировой Босс + Зал Славы --------------------
 
-    async def list_market(self) -> List[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
-            rows = await (await conn.execute(
-                """
-                SELECT m.id AS market_id, m.seller_id, m.inv_id, m.price,
-                       i.level, i.xp, i.is_shiny, i.is_infected, i.serial_number, i.sign_type, i.signed_by,
-                       c.name, c.faction, c.rarity, c.class_type, c.hp, c.atk, c.booster_dmg_mult, c.booster_hp_mult, c.photo_id,
-                       u.full_name AS seller_name
-                FROM market m
-                JOIN inventory i ON m.inv_id = i.id
-                JOIN cards c ON i.card_id = c.id
-                LEFT JOIN users u ON m.seller_id = u.user_id
-                ORDER BY m.id DESC
-                """
-            )).fetchall()
-            return [dict(r) for r in rows]
-
-    async def create_market_lot(self, seller_id: int, inv_id: int, price: int) -> None:
-        async with aiosqlite.connect(self.path) as conn:
-            await conn.execute("UPDATE inventory SET equip_slot = 0 WHERE id = ?", (inv_id,))
-            await conn.execute("INSERT INTO market (seller_id, inv_id, price, created_at) VALUES (?, ?, ?, ?)", (seller_id, inv_id, price, int(time.time())))
-            await conn.commit()
-
-    async def buy_market_lot(self, market_id: int, buyer_id: int) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-        comm_pct = max(0, min(50, cfg_int("market_comm_pct")))
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
-            lot = await (await conn.execute(
-                "SELECT m.*, i.card_id, c.name FROM market m JOIN inventory i ON m.inv_id = i.id JOIN cards c ON i.card_id = c.id WHERE m.id = ?",
-                (market_id,),
-            )).fetchone()
-            if not lot:
-                return False, "Лот уже куплен или снят.", None
-            if lot["seller_id"] == buyer_id:
-                return False, "Нельзя купить свой собственный лот.", None
-            buyer = await (await conn.execute("SELECT coins FROM users WHERE user_id = ?", (buyer_id,))).fetchone()
-            if not buyer or buyer["coins"] < lot["price"]:
-                return False, f"Недостаточно монет! Нужно {lot['price']} 💰.", None
-
-            price = lot["price"]
-            payout = int(price * (100 - comm_pct) / 100)
-            comm = price - payout
-            await conn.execute("UPDATE users SET coins = coins - ? WHERE user_id = ?", (price, buyer_id))
-            await conn.execute("UPDATE users SET coins = coins + ? WHERE user_id = ?", (payout, lot["seller_id"]))
-            if comm > 0:
-                await conn.execute("UPDATE users SET coins = coins + ? WHERE user_id = ?", (comm, OWNER_ID))
-            await conn.execute("UPDATE inventory SET user_id = ?, equip_slot = 0 WHERE id = ?", (buyer_id, lot["inv_id"]))
-            await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (buyer_id, lot["card_id"]))
-            await conn.execute("DELETE FROM market WHERE id = ?", (market_id,))
-            await conn.commit()
-            res = dict(lot)
-            res["payout"] = payout
-            res["seller_pct"] = 100 - comm_pct
-            return True, "Покупка успешна!", res
-
-    async def cancel_market_lot(self, market_id: int, seller_id: int) -> bool:
-        async with aiosqlite.connect(self.path) as conn:
-            cur = await conn.execute("DELETE FROM market WHERE id = ? AND seller_id = ?", (market_id, seller_id))
-            await conn.commit()
-            return cur.rowcount > 0
-
-    # -------------------- Мировой Босс --------------------
+    def _hydrate_wb(self, r: aiosqlite.Row) -> Dict[str, Any]:
+        d = dict(r)
+        try:
+            d["milestones"] = json.loads(d.get("milestones_json") or "[]")
+        except Exception:
+            d["milestones"] = []
+        try:
+            d["recent_hits"] = json.loads(d.get("recent_hits_json") or "[]")
+        except Exception:
+            d["recent_hits"] = []
+        return d
 
     async def get_world_boss(self) -> Optional[Dict[str, Any]]:
         async with aiosqlite.connect(self.path) as conn:
@@ -2643,17 +3228,66 @@ class Database:
             r = await (await conn.execute(
                 "SELECT wb.*, c.name, c.rarity, c.photo_id FROM world_boss wb JOIN cards c ON wb.card_id = c.id WHERE wb.active = 1 ORDER BY wb.id DESC LIMIT 1"
             )).fetchone()
-            return dict(r) if r else None
+            return self._hydrate_wb(r) if r else None
 
-    async def spawn_world_boss(self, card_id: int, max_hp: int) -> None:
+    async def spawn_world_boss(
+        self,
+        card_id: int,
+        max_hp: int,
+        duration_hours: int = 24,
+        drop_chance: float = 5.0,
+        top1_coins: int = 1500,
+        top2_coins: int = 1000,
+        top3_coins: int = 650,
+        top1_gems: int = 80,
+        top2_gems: int = 50,
+        top3_gems: int = 30,
+        last_hit_coins: int = 500,
+        last_hit_gems: int = 25,
+        weakness_class: str = "",
+    ) -> int:
+        now = int(time.time())
+        weak = weakness_class if weakness_class in WB_WEAKNESS_CLASSES else random.choice(WB_WEAKNESS_CLASSES)
+        exp = now + max(1, duration_hours) * 3600
+        sh_max = max(50, int(max_hp * 0.20))
         async with aiosqlite.connect(self.path) as conn:
-            await conn.execute("UPDATE world_boss SET active = 0 WHERE active = 1")
-            await conn.execute("INSERT INTO world_boss (card_id, max_hp, current_hp, active, created_at) VALUES (?, ?, ?, 1, ?)", (card_id, max_hp, max_hp, int(time.time())))
+            await conn.execute("UPDATE world_boss SET active = 0, status = 'stopped', ended_at = ? WHERE active = 1", (now,))
+            cur = await conn.execute(
+                """
+                INSERT INTO world_boss (
+                    card_id, max_hp, current_hp, active, created_at,
+                    weakness_class, shield_max, shield_hp, shield_triggered,
+                    combo_count, last_server_hit, milestones_json, expires_at,
+                    reward_top1_coins, reward_top2_coins, reward_top3_coins,
+                    reward_top1_gems, reward_top2_gems, reward_top3_gems,
+                    last_hit_coins, last_hit_gems, drop_chance, status, recent_hits_json
+                )
+                VALUES (?, ?, ?, 1, ?, ?, ?, 0, 0, 0, 0, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', '[]')
+                """,
+                (
+                    card_id, max_hp, max_hp, now, weak, sh_max, exp,
+                    top1_coins, top2_coins, top3_coins, top1_gems, top2_gems, top3_gems,
+                    last_hit_coins, last_hit_gems, float(drop_chance),
+                ),
+            )
             await conn.commit()
+            return cur.lastrowid
 
     async def stop_world_boss(self) -> None:
         async with aiosqlite.connect(self.path) as conn:
-            await conn.execute("UPDATE world_boss SET active = 0 WHERE active = 1")
+            await conn.execute("UPDATE world_boss SET active = 0, status = 'stopped', ended_at = ? WHERE active = 1", (int(time.time()),))
+            await conn.commit()
+
+    async def update_world_boss(self, bid: int, **kw: Any) -> None:
+        if "milestones" in kw:
+            kw["milestones_json"] = json.dumps(kw.pop("milestones"))
+        if "recent_hits" in kw:
+            kw["recent_hits_json"] = json.dumps(kw.pop("recent_hits"))
+        if not kw:
+            return
+        cols = ", ".join(f"{k} = ?" for k in kw)
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(f"UPDATE world_boss SET {cols} WHERE id = ?", [*kw.values(), bid])
             await conn.commit()
 
     async def get_wb_hit(self, bid: int, uid: int) -> Optional[Dict[str, Any]]:
@@ -2662,24 +3296,95 @@ class Database:
             r = await (await conn.execute("SELECT * FROM world_boss_hits WHERE boss_id = ? AND user_id = ?", (bid, uid))).fetchone()
             return dict(r) if r else None
 
-    async def hit_wb(self, bid: int, uid: int, dmg: float) -> int:
+    async def reset_wb_cd(self, bid: int, uid: int) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                "UPDATE world_boss_hits SET last_hit = 0, stun_until = 0 WHERE boss_id = ? AND user_id = ?",
+                (bid, uid),
+            )
+            await conn.commit()
+
+    async def record_wb_hit_full(
+        self,
+        bid: int,
+        uid: int,
+        dmg_to_score: float,
+        new_hp: int,
+        new_shield_hp: int,
+        shield_triggered: int,
+        combo_count: int,
+        milestones: List[int],
+        recent_hits: List[str],
+        stun_until: int,
+    ) -> None:
         now = int(time.time())
         async with aiosqlite.connect(self.path) as conn:
             await conn.execute(
-                "INSERT INTO world_boss_hits (boss_id, user_id, damage, last_hit) VALUES (?, ?, ?, ?) ON CONFLICT(boss_id, user_id) DO UPDATE SET damage = damage + excluded.damage, last_hit = excluded.last_hit",
-                (bid, uid, dmg, now),
+                """
+                INSERT INTO world_boss_hits (boss_id, user_id, damage, last_hit, stun_until)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(boss_id, user_id) DO UPDATE SET
+                    damage = damage + excluded.damage,
+                    last_hit = excluded.last_hit,
+                    stun_until = excluded.stun_until
+                """,
+                (bid, uid, dmg_to_score, now, stun_until),
             )
-            await conn.execute("UPDATE world_boss SET current_hp = MAX(0, current_hp - ?) WHERE id = ?", (int(dmg), bid))
-            rem = (await (await conn.execute("SELECT current_hp FROM world_boss WHERE id = ?", (bid,))).fetchone())[0]
-            if rem <= 0:
-                await conn.execute("UPDATE world_boss SET active = 0 WHERE id = ?", (bid,))
+            await conn.execute(
+                """
+                UPDATE world_boss
+                SET current_hp = ?, shield_hp = ?, shield_triggered = ?,
+                    combo_count = ?, last_server_hit = ?,
+                    milestones_json = ?, recent_hits_json = ?
+                WHERE id = ?
+                """,
+                (
+                    max(0, int(new_hp)), max(0, int(new_shield_hp)), int(shield_triggered),
+                    int(combo_count), now, json.dumps(milestones), json.dumps(recent_hits[-5:]), bid,
+                ),
+            )
             await conn.commit()
-            return rem
 
-    async def get_wb_top(self, bid: int, limit: int = 10) -> List[Dict[str, Any]]:
+    async def finalize_world_boss(
+        self, bid: int, status: str, top1_uid: int, top1_name: str, top1_dmg: float, last_uid: int = 0, last_name: str = ""
+    ) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                """
+                UPDATE world_boss
+                SET active = 0, status = ?, top1_uid = ?, top1_name = ?, top1_dmg = ?,
+                    last_hit_uid = ?, last_hit_name = ?, ended_at = ?
+                WHERE id = ?
+                """,
+                (status, top1_uid, top1_name, float(top1_dmg), last_uid, last_name, int(time.time()), bid),
+            )
+            await conn.commit()
+
+    async def get_wb_top(self, bid: int, limit: int = 100) -> List[Dict[str, Any]]:
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
-            return [dict(r) for r in await (await conn.execute("SELECT h.user_id, h.damage, u.username, u.full_name FROM world_boss_hits h LEFT JOIN users u ON h.user_id = u.user_id WHERE h.boss_id = ? ORDER BY h.damage DESC LIMIT ?", (bid, limit))).fetchall()]
+            return [
+                dict(r)
+                for r in await (await conn.execute(
+                    "SELECT h.user_id, h.damage, u.username, u.full_name FROM world_boss_hits h LEFT JOIN users u ON h.user_id = u.user_id WHERE h.boss_id = ? ORDER BY h.damage DESC LIMIT ?",
+                    (bid, limit),
+                )).fetchall()
+            ]
+
+    async def get_wb_history(self, limit: int = 5) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                """
+                SELECT wb.*, c.name, c.rarity
+                FROM world_boss wb
+                JOIN cards c ON wb.card_id = c.id
+                WHERE wb.active = 0 AND wb.status IN ('defeated', 'escaped')
+                ORDER BY wb.id DESC LIMIT ?
+                """,
+                (limit,),
+            )).fetchall()
+            return [dict(r) for r in rows]
 
     # -------------------- Топы и Глобальная статистика --------------------
 
@@ -2697,7 +3402,8 @@ class Database:
                 "rarities": (await (await conn.execute("SELECT COUNT(*) FROM rarities")).fetchone())[0],
                 "crates": (await (await conn.execute("SELECT COUNT(*) FROM crates")).fetchone())[0],
                 "currencies": (await (await conn.execute("SELECT COUNT(*) FROM currencies")).fetchone())[0],
-                "market": (await (await conn.execute("SELECT COUNT(*) FROM market")).fetchone())[0],
+                "booths": (await (await conn.execute("SELECT COUNT(*) FROM plaza_booths")).fetchone())[0],
+                "promos": (await (await conn.execute("SELECT COUNT(*) FROM promocodes WHERE active = 1")).fetchone())[0],
                 "child_bots": (await (await conn.execute("SELECT COUNT(*) FROM child_bots")).fetchone())[0],
                 "update_logs": (await (await conn.execute("SELECT COUNT(*) FROM update_logs")).fetchone())[0],
                 "hq_enemies": (await (await conn.execute("SELECT COUNT(*) FROM hq_enemies")).fetchone())[0],
@@ -2714,6 +3420,8 @@ db = Database(DB_PATH)
 BOT_COMMANDS_LIST = [
     BotCommand(command="start", description="Главное меню / Показать кнопки"),
     BotCommand(command="updatelog", description="История всех обновлений бота"),
+    BotCommand(command="promo", description="Активировать промокод"),
+    BotCommand(command="plaza", description="Трейд Плаза (Стенды, LF/FT, Трейды, Геймпассы)"),
     BotCommand(command="quests", description="Ежедневные и еженедельные квесты"),
     BotCommand(command="tree", description="Дерево навыков (Upgrade Tree)"),
     BotCommand(command="trade", description="Прямой обмен с игроком"),
@@ -2834,7 +3542,7 @@ class ChildBotManager:
 
 child_manager = ChildBotManager()
 # ==============================================================================
-# 4. СТАТЫ КАРТ, МУЛЬТИКЛАССЫ, ГЕНЕРАТОРЫ ВРАГОВ (АРЕНА / HQ / ИВЕНТ), БОЙ 4×4 И UI
+# 4. СТАТЫ КАРТ, МУЛЬТИКЛАССЫ, ГЕНЕРАТОРЫ ВРАГОВ, БОЕВОЙ ДВИЖОК (МАКС. 2 БУСТЕРА) И UI
 # ==============================================================================
 
 def esc(v: Any) -> str:
@@ -2854,7 +3562,7 @@ def make_bar(cur: float, mx: float, length: int = 8, fill: str = "🟩", empty: 
 
 
 def roll_shiny() -> int:
-    """Шанс Shiny строго базовый — Luck НЕ влияет на Shiny!"""
+    """Шанс Shiny строго базовый — Luck и Double Lucky НЕ влияют на Shiny!"""
     chance = min(100.0, cfg_float("shiny_chance_pct"))
     return 1 if (random.random() * 100.0) < chance else 0
 
@@ -2893,7 +3601,7 @@ def get_sign_text(item: Dict[str, Any]) -> str:
 
 
 def calc_card_stats(item: Dict[str, Any]) -> Dict[str, Any]:
-    """Считает боевые статы карты с учётом уровня (+ATK% и +HP% за уровень), Shiny, Infected и Сигны."""
+    """Считает боевые статы карты с учётом уровня (+ATK% и +HP%), Shiny, Infected и Сигны."""
     lvl = max(1, min(MAX_CARD_LEVEL, int(item.get("level", 1))))
     atk_step = cfg_float("lvl_atk_pct")
     hp_step = cfg_float("lvl_hp_pct")
@@ -2950,7 +3658,7 @@ def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_i
         else f"⭐ Lvl <b>{lvl}/{MAX_CARD_LEVEL}</b> (<b>{lvl_bonus_txt}</b>)\n   {make_bar(xp, need, 8)} {xp:.1f}/{need:.0f} XP"
     )
     status = (
-        "🏷 На P2P-рынке"
+        "🏛 На стенде Трейд Плазы"
         if item.get("market_id")
         else (f"✅ Слот #{item['equip_slot']}" if item.get("equip_slot", 0) > 0 else "📦 В инвентаре")
     )
@@ -2960,7 +3668,7 @@ def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_i
         f"Фракция: {f_name} | {fmt_rarity_badge(item['rarity'])}",
         f"Классы: <b>{esc(c_lbl)}</b>",
         c_descs,
-        f"Статус: {status} | 💵 Продажа: <b>{sell_pr} 💰</b>",
+        f"Статус: {status} | 💵 Быстрая продажа: <b>{sell_pr} 💰</b>",
         "━━━━━━━━━━━━━━━━━━",
         f"📈 <b>УРОВЕНЬ (1 урон = {fmt_pct(xp_rate)} XP):</b>",
         xp_txt,
@@ -3091,7 +3799,7 @@ def _make_enemy_unit(
 
 
 async def generate_enemy_team(rank_idx: int, diff_key: str) -> List[Dict[str, Any]]:
-    """Генерирует отряд врагов для обычной арены (только cards с hide_from_ai = 0; HQ-агенты сюда НЕ попадают)."""
+    """Генерирует отряд врагов для обычной арены (только cards с hide_from_ai = 0)."""
     _, d_mult_key, _, _, _ = DIFFICULTIES[diff_key]
     d_mult = cfg_float(d_mult_key)
     rank_exp = cfg_float("ai_rank_exp")
@@ -3151,7 +3859,6 @@ async def generate_enemy_team(rank_idx: int, diff_key: str) -> List[Dict[str, An
 
 
 async def generate_tg_enemy_team(mode_key: str) -> List[Dict[str, Any]]:
-    """Генерирует врагов Thanksgiving Event из выбранных в Админке карт (те же враги)."""
     enemy_ids = cfg_id_list(f"tg_enemies_{mode_key}")
     if not enemy_ids:
         return []
@@ -3173,7 +3880,6 @@ async def generate_tg_enemy_team(mode_key: str) -> List[Dict[str, Any]]:
 
 
 async def generate_hq_enemy_team(stage: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Генерирует отряд обычных (не заражённых) агентов из отдельной таблицы hq_enemies для штаба HQ."""
     zone = stage["zone"]
     all_hq = await db.list_hq_enemies(zone=zone)
     if not all_hq:
@@ -3191,7 +3897,6 @@ async def generate_hq_enemy_team(stage: Dict[str, Any]) -> List[Dict[str, Any]]:
         fresh = [e for e in pool if e["id"] not in used]
         chosen = dict(random.choice(fresh if fresh else pool))
         used.add(chosen["id"])
-        # card_id_override=0, чтобы враг HQ не мог быть «перехвачен» как обычная карта — награда HQ выдаётся при победе!
         team.append(_make_enemy_unit(chosen, stat_scale, 0.0, card_id_override=0))
     return team
 
@@ -3222,8 +3927,13 @@ def build_player_unit(item: Dict[str, Any], hp_mult: float = 1.0) -> Dict[str, A
 
 
 def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str]) -> None:
+    """Применяет баффы от Бустеров команды (жёсткий кап: не более MAX_BOOSTERS_IN_DECK = 2 бустеров)."""
+    applied = 0
     for u in team:
         if has_class(u, "Booster"):
+            if applied >= MAX_BOOSTERS_IN_DECK:
+                break
+            applied += 1
             dm, hm = u["b_dmg"], u["b_hp"]
             for ally in team:
                 ally["hp"] = int(ally["hp"] * hm)
@@ -3559,6 +4269,7 @@ async def render_view(
 
 
 def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
+    """Главное меню v3.2: вместо «Трейды» — «🏛 Плаза» (Стенды, LF/FT, Трейды, Геймпассы)."""
     row4 = [KeyboardButton(text="🏆 Лидерборд")]
     if is_admin:
         row4.append(KeyboardButton(text="⚙️ Админ-панель"))
@@ -3567,7 +4278,7 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     rows = [
         [KeyboardButton(text="🛡 Колода"), KeyboardButton(text="⚔️ Играть"), KeyboardButton(text="🎒 Инвентарь")],
         [KeyboardButton(text="👤 Профиль"), KeyboardButton(text="📦 Крейты"), KeyboardButton(text="📖 Индекс")],
-        [KeyboardButton(text="🌳 Дерево"), KeyboardButton(text="🤝 Трейды"), KeyboardButton(text="📜 Квесты")],
+        [KeyboardButton(text="🌳 Дерево"), KeyboardButton(text="🏛 Плаза"), KeyboardButton(text="📜 Квесты")],
         row4,
     ]
     if GAME_SETTINGS.get("tg_enabled", "1") == "1":
@@ -3576,7 +4287,7 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
         keyboard=rows,
         resize_keyboard=True,
         is_persistent=False,
-        input_field_placeholder="Меню Skibidi Verse...",
+        input_field_placeholder="Меню Skibidi Verse v3.2...",
     )
 
 
@@ -3604,10 +4315,7 @@ def is_user_in_event(u: Optional[Dict[str, Any]]) -> bool:
 
 
 class AccessMiddleware(BaseMiddleware):
-    """
-    Проверяет бан, техработы, автовыход из выключенного ивента, а также отсекает
-    устаревшие сообщения (> STALE_MSG_SECONDS), прилетевшие пачкой после пропадания интернета.
-    """
+    """Проверяет бан, техработы, автовыход из ивента и отсекает устаревшие оффлайн-сообщения."""
 
     async def __call__(
         self,
@@ -3632,11 +4340,8 @@ class AccessMiddleware(BaseMiddleware):
                     await event.answer("🛠 Техработы.", show_alert=True)
                 return
 
-            # Защита от устаревших сообщений после потери/восстановления интернета
-            # (не блокирует загрузку .db-документов Владельцем и команду /start)
             if isinstance(event, Message) and event.date and not event.document:
-                msg_ts = event.date.timestamp()
-                age = time.time() - msg_ts
+                age = time.time() - event.date.timestamp()
                 txt_val = (event.text or "").strip()
                 if age > STALE_MSG_SECONDS and not txt_val.startswith(("/start", "/rollback_db")):
                     try:
@@ -3654,16 +4359,22 @@ class AccessMiddleware(BaseMiddleware):
 
 
 # ==============================================================================
-# 5. FSM СОСТОЯНИЯ
+# 5. FSM СОСТОЯНИЯ (ВСЕ РАЗДЕЛЫ v3.2)
 # ==============================================================================
 
 class PlayerFSM(StatesGroup):
     search = State()
-    market_price = State()
     link_bot_token = State()
+    promo_code = State()
     trade_target = State()
     trade_coins = State()
     trade_gems = State()
+
+
+class PlazaFSM(StatesGroup):
+    booth_price = State()
+    board_offer = State()
+    board_want = State()
 
 
 class RarityFSM(StatesGroup):
@@ -3717,19 +4428,29 @@ class HqAdminFSM(StatesGroup):
     st_edit_val = State()
 
 
+class PromoAdminFSM(StatesGroup):
+    code = State()
+    val = State()
+    limits = State()
+
+
+class WbAdminFSM(StatesGroup):
+    spawn_cfg = State()
+    edit_rewards = State()
+
+
 class AdminFSM(StatesGroup):
     add_adm = State()
     add_sgn = State()
     find_u = State()
     u_coins = State()
     bcast = State()
-    wb_hp = State()
     set_val = State()
     ev_cfg = State()
 
 
 # ==============================================================================
-# 6. РОУТЕР: /start, ИВЕНТ, /updatelog, ДЕРЕВО, КВЕСТЫ, ТРЕЙДЫ, ПРОФИЛЬ, КОЛОДА, ИНВЕНТАРЬ, ИНДЕКС
+# 6. ОСНОВНОЙ РОУТЕР: /start, ИВЕНТ, /updatelog, /promo, ДЕРЕВО, КВЕСТЫ, ПРОФИЛЬ, КОЛОДА, ИНВЕНТАРЬ, ИНДЕКС
 # ==============================================================================
 
 router = Router()
@@ -3752,15 +4473,15 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool):
         else ""
     )
     kb_inline = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📰 Апдейт-логи (/updatelog)", callback_data="ulog:0")],
+        [InlineKeyboardButton(text="📰 Апдейт-логи (/updatelog)", callback_data="ulog:0"), InlineKeyboardButton(text="🎟 Промокод", callback_data="promo:ask")],
         [InlineKeyboardButton(text="🔽 Скрыть нижнее меню", callback_data="ui:hide_menu")],
     ])
     await message.answer(
-        f"🚽 <b>Skibidi Verse: Cards & Infection (v3.1)</b>\n"
+        f"🚽 <b>Skibidi Verse: Cards & Infection (v3.2)</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"• Сражайся 4×4 на Арене, штурмуй <b>📷 Cameraman HQ</b> и <b>🔊 Speakerman HQ</b> и заражай 10 агентов!\n"
-        f"• Качай <b>🌳 Дерево навыков</b> за 💎 Gems (до <b>3x действий Слота #1</b>, Удача, Монеты, Скорость!).\n"
-        f"• Используй <b>💵 Автопродажу</b> в крейтах (✨ Shiny всегда сохраняются!), выполняй <b>📜 Квесты</b> и меняйся в <b>🤝 Трейдах</b>!"
+        f"• Сражайся 4×4 на Арене, штурмуй <b>📷 Cam HQ / 🔊 Spk HQ</b> и бей обновлённого <b>👹 Мирового Босса</b>!\n"
+        f"• Заходи в <b>🏛 Трейд Плазу</b>: Стенды за 💰/💎, Доска LF/FT, P2P-трейды и <b>🎫 Геймпассы</b> (Open25, Double Lucky, Double Coins)!\n"
+        f"• Активируй промокоды через /promo (все коды публикуются в @ggtdcardsnews), качай <b>🌳 Дерево</b> и выполняй <b>📜 Квесты</b>!"
         f"{tg_note}{gift}\n\n"
         f"👇 Используй меню снизу (вернуть меню — /start).",
         reply_markup=main_reply_kb(is_admin),
@@ -3799,10 +4520,10 @@ async def menu_enter_event(message: Message, state: FSMContext, is_admin: bool):
         f"<b>{esc(tg_name)}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🍂 Добро пожаловать в ивентовый режим!\n\n"
-        f"• ⚔️ В «<b>Играть</b>» доступны 3 ивентовых мода (<b>Easy / Medium / Hard</b>) с заражённой наградой за победу (модификаторы отключены).\n"
+        f"• ⚔️ В «<b>Играть</b>» доступны 3 ивентовых мода (<b>Easy / Medium / Hard</b>) с заражённой наградой за победу.\n"
         f"• 🍗 За победы вы получаете <b>{esc(cur_name)}</b> — ваш баланс: <b>{bal}</b>.\n"
         f"• 📦 В «<b>Крейты</b>» доступен эксклюзивный крейт: {cr_txt}.\n\n"
-        f"👇 Нижнее меню переключено на ивентовое. Вернуться обратно — «<b>🔙 Выйти из ивента</b>».",
+        f"👇 Вернуться обратно — «<b>🔙 Выйти из ивента</b>».",
         reply_markup=event_reply_kb(is_admin),
     )
 
@@ -3812,6 +4533,46 @@ async def menu_exit_event(message: Message, state: FSMContext, is_admin: bool):
     await state.clear()
     await db.update_user(message.from_user.id, in_event_mode=0)
     await message.answer("🏠 Вы вернулись в обычный режим <b>Skibidi Verse</b>!", reply_markup=main_reply_kb(is_admin))
+
+
+# -------------------- 🎟 ПРОМОКОДЫ (/promo) --------------------
+
+@router.message(Command("promo"))
+async def cmd_promo(m: Message, state: FSMContext):
+    await state.clear()
+    parts = (m.text or "").split(maxsplit=1)
+    if len(parts) > 1 and parts[1].strip():
+        _, msg = await db.redeem_promocode(m.from_user.id, parts[1].strip())
+        await m.answer(msg)
+        return
+    await state.set_state(PlayerFSM.promo_code)
+    await m.answer(
+        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\n"
+        "📢 Все актуальные промокоды публикуются в канале <b>@ggtdcardsnews</b>!\n\n"
+        "Введите <b>промокод</b> (или <code>-</code> для отмены):"
+    )
+
+
+@router.callback_query(F.data == "promo:ask")
+async def cb_promo_ask(cb: CallbackQuery, state: FSMContext):
+    await state.set_state(PlayerFSM.promo_code)
+    await cb.message.answer(
+        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\n"
+        "📢 Все актуальные промокоды публикуются в канале <b>@ggtdcardsnews</b>!\n\n"
+        "Введите <b>промокод</b> (или <code>-</code> для отмены):"
+    )
+    await cb.answer()
+
+
+@router.message(PlayerFSM.promo_code)
+async def fsm_promo_code(m: Message, state: FSMContext):
+    await state.clear()
+    raw = (m.text or "").strip()
+    if not raw or raw == "-":
+        await m.answer("❌ Ввод промокода отменён.")
+        return
+    _, msg = await db.redeem_promocode(m.from_user.id, raw)
+    await m.answer(msg)
 
 
 # -------------------- ПОСТОЯННЫЕ АПДЕЙТ-ЛОГИ (/updatelog) --------------------
@@ -3862,7 +4623,7 @@ def _build_tree_caption_and_kb(u: Dict[str, Any]) -> Tuple[str, InlineKeyboardMa
     gems = int(u.get("gems", 0))
 
     lines = [
-        f"🌳 <b>ДЕРЕВО НАВЫКОВ (UPGRADE TREE)</b>",
+        "🌳 <b>ДЕРЕВО НАВЫКОВ (UPGRADE TREE)</b>",
         f"💎 Гемы: <b>{gems:,}</b> | Открыто: <b>{len(unlocked)}/{len(UPGRADE_TREE_NODES)}</b>",
         "━━━━━━━━━━━━━━━━━━",
         f"🟣 Слот #1 за ход: <b>x{bon['slot1_actions']} действ.</b>",
@@ -3951,7 +4712,7 @@ async def render_quests(target: Message | CallbackQuery, uid: int, period: str =
 
     lines = [
         f"📜 <b>{title}</b> (<code>{pkey}</code>)",
-        f"💎 Гемы: <b>{u['gems']}</b> | 💰 Монеты: <b>{u['coins']}</b>",
+        f"💎 Гемы: <b>{u['gems']:,}</b> | 💰 Монеты: <b>{u['coins']:,}</b>",
         "━━━━━━━━━━━━━━━━━━",
     ]
     rows: List[List[InlineKeyboardButton]] = [[
@@ -3997,436 +4758,6 @@ async def cb_q_claim(cb: CallbackQuery):
         return
     await cb.answer(f"🎁 Получено +{rg} 💎 и +{rc} 💰!", show_alert=True)
     await render_quests(cb, cb.from_user.id, period)
-
-
-# -------------------- 🤝 ПРЯМЫЕ ТРЕЙДЫ МЕЖДУ ИГРОКАМИ --------------------
-
-def _find_user_trade(uid: int) -> Optional[Tuple[str, Dict[str, Any]]]:
-    now = time.time()
-    for tid, tr_data in list(ACTIVE_TRADES.items()):
-        if (now - tr_data["created_at"]) > 900:
-            ACTIVE_TRADES.pop(tid, None)
-            continue
-        if tr_data["u1"] == uid or tr_data["u2"] == uid:
-            return tid, tr_data
-    return None
-
-
-async def _format_trade_panel(tid: str, viewer_uid: int) -> Tuple[str, InlineKeyboardMarkup]:
-    tr_d = ACTIVE_TRADES[tid]
-    is_p1 = viewer_uid == tr_d["u1"]
-    my_cards = tr_d["c1"] if is_p1 else tr_d["c2"]
-    ot_cards = tr_d["c2"] if is_p1 else tr_d["c1"]
-    my_coins = tr_d["coins1"] if is_p1 else tr_d["coins2"]
-    ot_coins = tr_d["coins2"] if is_p1 else tr_d["coins1"]
-    my_gems = tr_d["gems1"] if is_p1 else tr_d["gems2"]
-    ot_gems = tr_d["gems2"] if is_p1 else tr_d["gems1"]
-    my_ok = tr_d["ok1"] if is_p1 else tr_d["ok2"]
-    ot_ok = tr_d["ok2"] if is_p1 else tr_d["ok1"]
-    ot_name = tr_d["n2"] if is_p1 else tr_d["n1"]
-
-    async def fmt_list(iids: List[int]) -> str:
-        if not iids:
-            return "   <i>(нет карт)</i>"
-        out = []
-        for iid in iids:
-            it = await db.get_inv_item(iid)
-            if it:
-                r_ico = get_rarity(it["rarity"])["emoji"]
-                out.append(f"   • {r_ico} <b>{esc(it['name'])}</b>{fmt_serial(it)}{card_badges(it)} [Lvl.{it['level']}]")
-        return "\n".join(out) or "   <i>(нет карт)</i>"
-
-    my_c_txt = await fmt_list(my_cards)
-    ot_c_txt = await fmt_list(ot_cards)
-
-    txt = (
-        f"🤝 <b>ТРЕЙД #{tid}</b> с <b>{esc(ot_name)}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🔵 <b>Вы отдаёте</b> ({'✅ ГОТОВ' if my_ok else '⏳ выбор'}):\n"
-        f"💰 Монеты: <b>{my_coins}</b> | 💎 Гемы: <b>{my_gems}</b>\n"
-        f"{my_c_txt}\n\n"
-        f"🔴 <b>{esc(ot_name)} отдаёт</b> ({'✅ ГОТОВ' if ot_ok else '⏳ выбор'}):\n"
-        f"💰 Монеты: <b>{ot_coins}</b> | 💎 Гемы: <b>{ot_gems}</b>\n"
-        f"{ot_c_txt}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"<i>⚠️ Любое изменение оффера автоматически снимает готовность у обоих игроков!</i>"
-    )
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="➕/➖ Карты", callback_data=f"tr:cards:{tid}:0"),
-            InlineKeyboardButton(text="💰 Монеты", callback_data=f"tr:coins:{tid}"),
-            InlineKeyboardButton(text="💎 Гемы", callback_data=f"tr:gems:{tid}"),
-        ],
-        [
-            InlineKeyboardButton(text="🔄 Снять готовность" if my_ok else "✅ Подтвердить трейд", callback_data=f"tr:ok:{tid}"),
-            InlineKeyboardButton(text="❌ Отменить", callback_data=f"tr:can:{tid}"),
-        ],
-    ])
-    return txt, kb
-
-
-async def _sync_trade_messages(bot: Bot, tid: str) -> None:
-    tr_d = ACTIVE_TRADES.get(tid)
-    if not tr_d or tr_d["status"] != "active":
-        return
-    for key_msg, uid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
-        txt, kb = await _format_trade_panel(tid, uid)
-        pair = tr_d.get(key_msg)
-        edited = False
-        if pair:
-            try:
-                await bot.edit_message_text(txt, chat_id=pair[0], message_id=pair[1], reply_markup=kb)
-                edited = True
-            except TelegramBadRequest as e:
-                if "message is not modified" in str(e).lower():
-                    edited = True
-            except Exception:
-                pass
-        if not edited:
-            try:
-                sent = await bot.send_message(uid, txt, reply_markup=kb)
-                tr_d[key_msg] = (sent.chat.id, sent.message_id)
-            except Exception:
-                pass
-
-
-@router.message(F.text == "🤝 Трейды")
-@router.message(Command("trade"))
-async def menu_trade(m: Message, state: FSMContext, bot: Bot):
-    await state.clear()
-    uid = m.from_user.id
-    found = _find_user_trade(uid)
-    if found:
-        tid, tr_d = found
-        if tr_d["status"] == "active":
-            txt, kb = await _format_trade_panel(tid, uid)
-            sent = await m.answer(txt, reply_markup=kb)
-            tr_d["msg1" if uid == tr_d["u1"] else "msg2"] = (sent.chat.id, sent.message_id)
-            return
-        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отменить запрос", callback_data=f"tr:can:{tid}")]])
-        await m.answer(f"⏳ У вас уже есть ожидающий трейд <b>#{tid}</b>.", reply_markup=kb)
-        return
-
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🤝 Создать трейд с игроком", callback_data="tr:new")]])
-    await m.answer(
-        "🤝 <b>ПРЯМЫЕ ТРЕЙДЫ (БЕЗ КОМИССИИ)</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Обменивайтесь картами, монетами 💰 и гемами 💎 напрямую с другими игроками!\n"
-        "<i>В трейд можно добавить любые карты, которые не надеты в колоду и не выставлены на P2P-рынок.</i>",
-        reply_markup=kb,
-    )
-
-
-@router.callback_query(F.data == "tr:new")
-async def cb_tr_new(cb: CallbackQuery, state: FSMContext):
-    if _find_user_trade(cb.from_user.id):
-        await cb.answer("У вас уже есть активный трейд!", show_alert=True)
-        return
-    await state.set_state(PlayerFSM.trade_target)
-    await cb.message.answer("🤝 Введите <b>@username</b> или <b>ID</b> игрока, которому хотите предложить обмен:")
-    await cb.answer()
-
-
-@router.message(PlayerFSM.trade_target)
-async def fsm_tr_target(m: Message, state: FSMContext, bot: Bot):
-    await state.clear()
-    uid = m.from_user.id
-    if _find_user_trade(uid):
-        await m.answer("❌ У вас уже есть активный трейд.")
-        return
-    target = await db.find_user(m.text or "")
-    if not target:
-        await m.answer("❌ Игрок не найден в боте.")
-        return
-    tid_u = target["user_id"]
-    if tid_u == uid:
-        await m.answer("❌ Нельзя торговаться с самим собой.")
-        return
-    if _find_user_trade(tid_u):
-        await m.answer("❌ Этот игрок сейчас занят другим трейдом.")
-        return
-
-    me = await db.get_user(uid)
-    tid = uuid.uuid4().hex[:8]
-    ACTIVE_TRADES[tid] = {
-        "u1": uid,
-        "u2": tid_u,
-        "n1": me["full_name"],
-        "n2": target["full_name"],
-        "c1": [],
-        "c2": [],
-        "coins1": 0,
-        "coins2": 0,
-        "gems1": 0,
-        "gems2": 0,
-        "ok1": False,
-        "ok2": False,
-        "msg1": None,
-        "msg2": None,
-        "status": "pending",
-        "created_at": time.time(),
-    }
-    inv_kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Принять трейд", callback_data=f"tr:acc:{tid}"),
-        InlineKeyboardButton(text="❌ Отклонить", callback_data=f"tr:can:{tid}"),
-    ]])
-    try:
-        await bot.send_message(
-            tid_u,
-            f"🤝 <b>ВХОДЯЩИЙ ТРЕЙД #{tid}!</b>\nИгрок {fmt_user(me)} предлагает вам прямой обмен картами/монетами/гемами.",
-            reply_markup=inv_kb,
-        )
-    except Exception:
-        ACTIVE_TRADES.pop(tid, None)
-        await m.answer("❌ Не удалось отправить приглашение (возможно, игрок заблокировал бота).")
-        return
-
-    await m.answer(
-        f"📨 Запрос на трейд <b>#{tid}</b> отправлен игроку {fmt_user(target)}! Ожидаем принятия...",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отменить запрос", callback_data=f"tr:can:{tid}")]]),
-    )
-
-
-@router.callback_query(F.data.startswith("tr:acc:"))
-async def cb_tr_accept(cb: CallbackQuery, bot: Bot):
-    tid = cb.data.split(":")[2]
-    tr_d = ACTIVE_TRADES.get(tid)
-    if not tr_d or tr_d["u2"] != cb.from_user.id or tr_d["status"] != "pending":
-        await cb.answer("Запрос уже недействителен.", show_alert=True)
-        return
-    tr_d["status"] = "active"
-    tr_d["msg2"] = (cb.message.chat.id, cb.message.message_id)
-    await _sync_trade_messages(bot, tid)
-    await cb.answer("✅ Трейд открыт!")
-
-
-@router.callback_query(F.data.startswith("tr:can:"))
-async def cb_tr_cancel(cb: CallbackQuery, bot: Bot):
-    tid = cb.data.split(":")[2]
-    tr_d = ACTIVE_TRADES.get(tid)
-    if not tr_d or cb.from_user.id not in (tr_d["u1"], tr_d["u2"]):
-        await cb.answer("Трейд уже закрыт.")
-        return
-    ACTIVE_TRADES.pop(tid, None)
-    who = tr_d["n1"] if cb.from_user.id == tr_d["u1"] else tr_d["n2"]
-    notice = f"❌ Трейд <b>#{tid}</b> отменён игроком <b>{esc(who)}</b>."
-    for key_msg, uid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
-        pair = tr_d.get(key_msg)
-        if pair:
-            try:
-                await bot.edit_message_text(notice, chat_id=pair[0], message_id=pair[1])
-                continue
-            except Exception:
-                pass
-        try:
-            await bot.send_message(uid, notice)
-        except Exception:
-            pass
-    await cb.answer("Трейд отменён.")
-
-
-async def _render_trade_card_picker(cb: CallbackQuery, tid: str, page: int):
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = cb.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        return
-    my_list = tr_d["c1"] if uid == tr_d["u1"] else tr_d["c2"]
-    inv = [c for c in await db.get_inventory(uid) if c["equip_slot"] == 0 and not c.get("market_id")]
-    inv.sort(key=lambda x: (get_rarity(x["rarity"])["weight"], x["is_shiny"], x["is_infected"], x["level"]), reverse=True)
-
-    per = 8
-    tp = max(1, (len(inv) + per - 1) // per)
-    page = max(0, min(page, tp - 1))
-    rows: List[List[InlineKeyboardButton]] = []
-    for c in inv[page * per : (page + 1) * per]:
-        sel = "✅ " if c["inv_id"] in my_list else "⬜ "
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{sel}{r_ico}{card_badges(c)} {c['name']} Lvl.{c['level']}", callback_data=f"tr:ct:{tid}:{c['inv_id']}:{page}")])
-    nav = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"tr:cards:{tid}:{page - 1}"))
-    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
-    if page < tp - 1:
-        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"tr:cards:{tid}:{page + 1}"))
-    rows.extend([nav, [InlineKeyboardButton(text="🔙 К окну трейда", callback_data=f"tr:back:{tid}")]])
-    await render_view(cb, f"🃏 <b>Выберите карты для трейда #{tid}</b> (выбрано: {len(my_list)}/8):", InlineKeyboardMarkup(inline_keyboard=rows))
-
-
-@router.callback_query(F.data.startswith("tr:cards:"))
-async def cb_tr_cards(cb: CallbackQuery):
-    _, _, tid, p_s = cb.data.split(":")
-    await _render_trade_card_picker(cb, tid, int(p_s))
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("tr:ct:"))
-async def cb_tr_card_toggle(cb: CallbackQuery, bot: Bot):
-    _, _, tid, iid_s, p_s = cb.data.split(":")
-    iid, page = int(iid_s), int(p_s)
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = cb.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        await cb.answer("Трейд закрыт.", show_alert=True)
-        return
-    my_list = tr_d["c1"] if uid == tr_d["u1"] else tr_d["c2"]
-    if iid in my_list:
-        my_list.remove(iid)
-    else:
-        if len(my_list) >= 8:
-            await cb.answer("Максимум 8 карт за один трейд!", show_alert=True)
-            return
-        my_list.append(iid)
-    tr_d["ok1"] = False
-    tr_d["ok2"] = False
-    other_msg = tr_d.get("msg2" if uid == tr_d["u1"] else "msg1")
-    other_uid = tr_d["u2"] if uid == tr_d["u1"] else tr_d["u1"]
-    if other_msg:
-        ot_txt, ot_kb = await _format_trade_panel(tid, other_uid)
-        try:
-            await bot.edit_message_text(ot_txt, chat_id=other_msg[0], message_id=other_msg[1], reply_markup=ot_kb)
-        except Exception:
-            pass
-    await _render_trade_card_picker(cb, tid, page)
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("tr:back:"))
-async def cb_tr_back(cb: CallbackQuery):
-    tid = cb.data.split(":")[2]
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = cb.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        await cb.answer("Трейд закрыт.")
-        return
-    txt, kb = await _format_trade_panel(tid, uid)
-    await render_view(cb, txt, kb)
-    tr_d["msg1" if uid == tr_d["u1"] else "msg2"] = (cb.message.chat.id, cb.message.message_id)
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("tr:coins:"))
-async def cb_tr_coins(cb: CallbackQuery, state: FSMContext):
-    tid = cb.data.split(":")[2]
-    if tid not in ACTIVE_TRADES:
-        await cb.answer("Трейд закрыт.", show_alert=True)
-        return
-    u = await db.get_user(cb.from_user.id)
-    await state.set_state(PlayerFSM.trade_coins)
-    await state.update_data(tid=tid)
-    await cb.message.answer(f"💰 Введите сколько монет предложить в трейде (у вас: <b>{u['coins']}</b>, введите <code>0</code> чтобы убрать):")
-    await cb.answer()
-
-
-@router.message(PlayerFSM.trade_coins)
-async def fsm_tr_coins(m: Message, state: FSMContext, bot: Bot):
-    tid = (await state.get_data()).get("tid")
-    await state.clear()
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = m.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        return
-    u = await db.get_user(uid)
-    try:
-        amt = int((m.text or "").strip())
-        if amt < 0 or amt > u["coins"]:
-            raise ValueError
-    except ValueError:
-        await m.answer(f"❌ Введите число от 0 до {u['coins']}.")
-        return
-    if uid == tr_d["u1"]:
-        tr_d["coins1"] = amt
-    else:
-        tr_d["coins2"] = amt
-    tr_d["ok1"] = False
-    tr_d["ok2"] = False
-    await _sync_trade_messages(bot, tid)
-    await m.answer(f"✅ Монеты в трейде: <b>{amt} 💰</b>.")
-
-
-@router.callback_query(F.data.startswith("tr:gems:"))
-async def cb_tr_gems(cb: CallbackQuery, state: FSMContext):
-    tid = cb.data.split(":")[2]
-    if tid not in ACTIVE_TRADES:
-        await cb.answer("Трейд закрыт.", show_alert=True)
-        return
-    u = await db.get_user(cb.from_user.id)
-    await state.set_state(PlayerFSM.trade_gems)
-    await state.update_data(tid=tid)
-    await cb.message.answer(f"💎 Введите сколько гемов предложить в трейде (у вас: <b>{u['gems']}</b>, введите <code>0</code> чтобы убрать):")
-    await cb.answer()
-
-
-@router.message(PlayerFSM.trade_gems)
-async def fsm_tr_gems(m: Message, state: FSMContext, bot: Bot):
-    tid = (await state.get_data()).get("tid")
-    await state.clear()
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = m.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        return
-    u = await db.get_user(uid)
-    try:
-        amt = int((m.text or "").strip())
-        if amt < 0 or amt > u["gems"]:
-            raise ValueError
-    except ValueError:
-        await m.answer(f"❌ Введите число от 0 до {u['gems']}.")
-        return
-    if uid == tr_d["u1"]:
-        tr_d["gems1"] = amt
-    else:
-        tr_d["gems2"] = amt
-    tr_d["ok1"] = False
-    tr_d["ok2"] = False
-    await _sync_trade_messages(bot, tid)
-    await m.answer(f"✅ Гемы в трейде: <b>{amt} 💎</b>.")
-
-
-@router.callback_query(F.data.startswith("tr:ok:"))
-async def cb_tr_ok(cb: CallbackQuery, bot: Bot):
-    tid = cb.data.split(":")[2]
-    tr_d = ACTIVE_TRADES.get(tid)
-    uid = cb.from_user.id
-    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
-        await cb.answer("Трейд уже закрыт.", show_alert=True)
-        return
-    if uid == tr_d["u1"]:
-        tr_d["ok1"] = not tr_d["ok1"]
-    else:
-        tr_d["ok2"] = not tr_d["ok2"]
-
-    if tr_d["ok1"] and tr_d["ok2"]:
-        tr_d["status"] = "done"
-        ok, res_msg = await db.execute_trade_swap(
-            tr_d["u1"], tr_d["c1"], tr_d["coins1"], tr_d["gems1"],
-            tr_d["u2"], tr_d["c2"], tr_d["coins2"], tr_d["gems2"],
-        )
-        ACTIVE_TRADES.pop(tid, None)
-        fin_txt = (
-            f"🤝✅ <b>ТРЕЙД #{tid} УСПЕШНО ЗАВЕРШЁН!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"• <b>{esc(tr_d['n1'])}</b> отдал: {len(tr_d['c1'])} карт, {tr_d['coins1']} 💰, {tr_d['gems1']} 💎\n"
-            f"• <b>{esc(tr_d['n2'])}</b> отдал: {len(tr_d['c2'])} карт, {tr_d['coins2']} 💰, {tr_d['gems2']} 💎"
-            if ok
-            else f"❌ <b>Трейд #{tid} не удался:</b> {esc(res_msg)}"
-        )
-        for key_msg, puid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
-            pair = tr_d.get(key_msg)
-            if pair:
-                try:
-                    await bot.edit_message_text(fin_txt, chat_id=pair[0], message_id=pair[1])
-                    continue
-                except Exception:
-                    pass
-            try:
-                await bot.send_message(puid, fin_txt)
-            except Exception:
-                pass
-        await cb.answer(res_msg, show_alert=True)
-        return
-
-    await _sync_trade_messages(bot, tid)
-    await cb.answer("Готовность обновлена!")
 
 
 # -------------------- ДОЧЕРНИЕ БОТЫ (/linkbot) --------------------
@@ -4561,20 +4892,24 @@ async def cb_lb_del(cb: CallbackQuery):
     await render_user_linkbot(cb, cb.from_user.id)
 
 
-# -------------------- ПРОФИЛЬ И МОДИФИКАТОРЫ --------------------
+# -------------------- ПРОФИЛЬ (С ГЕЙМПАССАМИ, ПРОМОКОДАМИ И МОДИФИКАТОРАМИ) --------------------
 
 async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
-    inv = await db.get_inventory(u["user_id"])
+    uid = u["user_id"]
+    inv = await db.get_inventory(uid)
     eq = [c for c in inv if c["equip_slot"] > 0]
     power = sum(calc_card_stats(c)["power"] for c in eq)
     _, r_name, _, r_rew, r_inf = get_rank_info(u["trophies"])
     shiny_c = sum(1 for c in inv if c["is_shiny"])
     inf_c = sum(1 for c in inv if c["is_infected"])
-    s_role = await db.get_signer_role(u["user_id"])
+    s_role = await db.get_signer_role(uid)
     badge = " | 👑 Admin Signer" if s_role == "admin" else (" | 🤝 Partner Signer" if s_role == "partner" else "")
     tb = get_user_tree_bonuses(u)
+    active_gp = await db.get_active_passes(uid)
+    vouchers = await db.list_vouchers(uid)
+    gp_names = ", ".join(GAMEPASSES[pk][0] for pk in active_gp if pk in GAMEPASSES) or "Нет"
 
-    extra_curs = await db.get_user_currencies(u["user_id"])
+    extra_curs = await db.get_user_currencies(uid)
     cur_lines = "\n".join(f"   • {esc(c['name'])}: <b>{c['amount']}</b>" for c in extra_curs)
     cur_block = f"\n{cur_lines}" if cur_lines else ""
 
@@ -4593,12 +4928,13 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
         f"🪪 {fmt_user(u)}{badge}\n"
         f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']})\n"
         f"   └ Награды: <b>x{r_rew}</b> | Заражение: <b>+{r_inf}%</b>\n\n"
-        f"💰 Монеты: <b>{u['coins']}</b> | 💎 Gems: <b>{u.get('gems', 0)}</b>{cur_block}\n"
+        f"💰 Монеты: <b>{u['coins']:,}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>{cur_block}\n"
         f"🦠 Паразиты: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n"
+        f"🎫 Геймпассы: <b>{gp_names}</b> (Ваучеров: <b>{len(vouchers)}</b>)\n"
         f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟢x{tb['luck']} | 🟠x{tb['infect']} | 🟡x{tb['coins']} | 🔴x{tb['speed']}\n\n"
-        f"🛡 Колода: <b>{len(eq)}/{MAX_DECK_SIZE}</b> (⚡ Power: <b>{power}</b>)\n"
+        f"🛡 Колода: <b>{len(eq)}/{MAX_DECK_SIZE}</b> (⚡ Power: <b>{power:,}</b>)\n"
         f"🃏 Карт: <b>{len(inv)}</b> (✨Shiny: {shiny_c} | 🦠Infected: {inf_c})\n"
-        f"📊 Бои: <b>{u['wins']}W / {u['losses']}L</b> | 💥 Урон: <b>{int(u['total_damage'])}</b>\n"
+        f"📊 Бои: <b>{u['wins']}W / {u['losses']}L</b> | 💥 Урон: <b>{int(u['total_damage']):,}</b>\n"
         f"🦠 Заражений: <b>{u['infections_success']}</b> | 🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🔥 Входы: <b>{u['daily_streak']} дн.</b>{ev_line}"
     )
 
@@ -4606,10 +4942,11 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
 def profile_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🎁 Ежедневка", callback_data="prof:daily"), InlineKeyboardButton(text="📜 Квесты", callback_data="q:tab:daily")],
-            [InlineKeyboardButton(text="🧬 Моды боя", callback_data="prof:mods"), InlineKeyboardButton(text="🔎 Найти игрока", callback_data="prof:search")],
-            [InlineKeyboardButton(text="📰 Апдейт-логи", callback_data="ulog:0"), InlineKeyboardButton(text="🤖 Мои боты", callback_data="prof:bots")],
-            [InlineKeyboardButton(text="🔽 Скрыть меню", callback_data="ui:hide_menu"), InlineKeyboardButton(text="🔄 Обновить", callback_data="prof:ref")],
+            [InlineKeyboardButton(text="🎁 Ежедневка", callback_data="prof:daily"), InlineKeyboardButton(text="🎟 Промокод", callback_data="promo:ask")],
+            [InlineKeyboardButton(text="📜 Квесты", callback_data="q:tab:daily"), InlineKeyboardButton(text="🧬 Моды боя", callback_data="prof:mods")],
+            [InlineKeyboardButton(text="🔎 Найти игрока", callback_data="prof:search"), InlineKeyboardButton(text="🤖 Мои боты", callback_data="prof:bots")],
+            [InlineKeyboardButton(text="📰 Апдейт-логи", callback_data="ulog:0"), InlineKeyboardButton(text="🔄 Обновить", callback_data="prof:ref")],
+            [InlineKeyboardButton(text="🔽 Скрыть меню", callback_data="ui:hide_menu")],
         ]
     )
 
@@ -4634,7 +4971,8 @@ async def cb_prof_bots(cb: CallbackQuery):
 
 @router.callback_query(F.data == "prof:daily")
 async def cb_prof_daily(cb: CallbackQuery):
-    u = await db.get_user(cb.from_user.id)
+    uid = cb.from_user.id
+    u = await db.get_user(uid)
     now = int(time.time())
     diff = now - u["last_daily"]
     if diff < DAILY_COOLDOWN:
@@ -4644,16 +4982,17 @@ async def cb_prof_daily(cb: CallbackQuery):
     streak = u["daily_streak"] + 1 if diff < DAILY_COOLDOWN * 2 else 1
     _, _, c_mult, _ = get_active_events()
     tb = get_user_tree_bonuses(u)
+    gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
     base_d = cfg_int("daily_base_coins")
-    coins = int((base_d + min(streak, 10) * 35) * c_mult * tb["coins"])
-    gems_won = 15 + min(streak, 7) * 5
-    await db.update_user(u["user_id"], last_daily=now, daily_streak=streak)
-    await db.add_coins(u["user_id"], coins)
-    await db.add_gems(u["user_id"], gems_won)
+    coins = int((base_d + min(streak, 10) * 35) * c_mult * tb["coins"] * gp_coins)
+    gems_won = 8 + min(streak, 7) * 3
+    await db.update_user(uid, last_daily=now, daily_streak=streak)
+    await db.add_coins(uid, coins)
+    await db.add_gems(uid, gems_won)
     p_key = "upgraded" if streak % 3 == 0 else "common"
-    await db.add_parasite(u["user_id"], p_key, 1)
-    await cb.answer(f"🎁 +{coins} 💰, +{gems_won} 💎 + 1 {PARASITES[p_key][0]} (День {streak})", show_alert=True)
-    await render_view(cb, await build_profile_text(await db.get_user(u["user_id"]), True), profile_kb())
+    await db.add_parasite(uid, p_key, 1)
+    await cb.answer(f"🎁 +{coins:,} 💰, +{gems_won} 💎 + 1 {PARASITES[p_key][0]} (День {streak})", show_alert=True)
+    await render_view(cb, await build_profile_text(await db.get_user(uid), True), profile_kb())
 
 
 @router.callback_query(F.data == "prof:search")
@@ -4704,7 +5043,7 @@ async def cb_mod_toggle(cb: CallbackQuery):
     await cb.answer()
 
 
-# -------------------- КОЛОДА --------------------
+# -------------------- КОЛОДА (МАКС. 2 БУСТЕРА В КОЛОДЕ) --------------------
 
 async def render_deck(target: Message | CallbackQuery, uid: int):
     u = await db.get_user(uid)
@@ -4712,9 +5051,14 @@ async def render_deck(target: Message | CallbackQuery, uid: int):
     inv = await db.get_inventory(uid)
     smap = {c["equip_slot"]: c for c in inv if c["equip_slot"] > 0}
     pwr = sum(calc_card_stats(c)["power"] for c in smap.values())
+    b_cnt = sum(1 for c in smap.values() if has_class(c, "Booster"))
     nums = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"]
     s1_hint = f" | ⚡ Слот #1: <b>x{tb['slot1_actions']} действ./ход</b>" if tb["slot1_actions"] > 1 else ""
-    lines = [f"🛡 <b>БОЕВАЯ КОЛОДА ({len(smap)}/{MAX_DECK_SIZE})</b> | ⚡ Power: <b>{pwr}</b>{s1_hint}", "━━━━━━━━━━━━━━━━━━"]
+    lines = [
+        f"🛡 <b>БОЕВАЯ КОЛОДА ({len(smap)}/{MAX_DECK_SIZE})</b> | ⚡ Power: <b>{pwr:,}</b>{s1_hint}",
+        f"✨ Бустеров надето: <b>{b_cnt}/{MAX_BOOSTERS_IN_DECK}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
     s_btns = []
     for s in range(1, MAX_DECK_SIZE + 1):
         c = smap.get(s)
@@ -4752,7 +5096,11 @@ async def render_slot_picker(target: Message | CallbackQuery, uid: int, slot: in
     tp = max(1, (len(avail) + per - 1) // per)
     page = max(0, min(page, tp - 1))
 
-    txt = f"🎯 <b>СЛОТ #{slot}</b>\nТекущая карта: {('<b>' + esc(cur['name']) + '</b> ' + card_badges(cur)) if cur else '<i>Пусто</i>'}"
+    txt = (
+        f"🎯 <b>СЛОТ #{slot}</b>\n"
+        f"Текущая карта: {('<b>' + esc(cur['name']) + '</b> ' + card_badges(cur)) if cur else '<i>Пусто</i>'}\n"
+        f"<i>⚠️ В колоду можно надеть не более {MAX_BOOSTERS_IN_DECK} Бустеров одновременно.</i>"
+    )
     rows = []
     if cur:
         rows.append([InlineKeyboardButton(text="ℹ️ Инфо", callback_data=f"c:v:{cur['inv_id']}:deck:0"), InlineKeyboardButton(text="➖ Освободить", callback_data=f"eq:un:{cur['inv_id']}")])
@@ -4824,7 +5172,7 @@ async def render_inventory(target: Message | CallbackQuery, uid: int, flt: str =
     lines = [
         f"🎒 <b>ИНВЕНТАРЬ КАРТ — {flt_names.get(flt, 'Все')} (Стр. {page + 1}/{tp})</b>",
         f"🃏 Всего: <b>{len(inv)}</b> (Уник: {unique_cnt} | ✨{shiny_cnt} | 🦠{inf_cnt})",
-        f"💰 <b>{u['coins']}</b> | 💎 <b>{u.get('gems', 0)}</b> | 🦠<b>{u['p_common']}</b>/☣️<b>{u['p_upgraded']}</b>/💎<b>{u['p_elite']}</b>",
+        f"💰 <b>{u['coins']:,}</b> | 💎 <b>{u.get('gems', 0):,}</b> | 🦠<b>{u['p_common']}</b>/☣️<b>{u['p_upgraded']}</b>/💎<b>{u['p_elite']}</b>",
         "━━━━━━━━━━━━━━━━━━━━━━━━",
     ]
     if not chunk:
@@ -4833,7 +5181,7 @@ async def render_inventory(target: Message | CallbackQuery, uid: int, flt: str =
         for idx, (c, qty) in enumerate(chunk, page * per + 1):
             r_ico = get_rarity(c["rarity"])["emoji"]
             c_ico = format_classes_icons(c["class_type"])
-            tag = f"✅#{c['equip_slot']} " if c["equip_slot"] > 0 else ("🏷 " if c.get("market_id") else "")
+            tag = f"✅#{c['equip_slot']} " if c["equip_slot"] > 0 else ("🏛 " if c.get("market_id") else "")
             b = card_badges(c)
             sn = fmt_serial(c)
             sgn_str = f" <i>(✍️ {esc(c['signed_by'])})</i>" if c["sign_type"] != "none" and c.get("signed_by") else ""
@@ -4887,7 +5235,7 @@ async def render_bulk_sell_menu(target: Message | CallbackQuery, uid: int):
         "• ⚪️ Common — <b>5 💰</b> | 🟢 Uncommon — <b>15 💰</b>",
         "• 🟣 Epic — <b>50 💰</b> | 🟡 Legendary — <b>200 💰</b> | 🔴 Mythic — <b>500 💰</b>",
         "",
-        "🛡 <i>Карты в колоде, на рынке, ✨ Shiny, 🦠 Infected, 🌀 Ethereal, 🩷 Exclusive и с ✍️ Сигной НЕ продаются массово (только вручную).</i>",
+        "🛡 <i>Карты в колоде, на стенде, ✨ Shiny, 🦠 Infected, 🌀 Ethereal, 🩷 Exclusive и с ✍️ Сигной НЕ продаются массово (только вручную).</i>",
     ]
     rows: List[List[InlineKeyboardButton]] = []
     for rk in ("common", "uncommon", "epic", "legendary", "mythic"):
@@ -4896,7 +5244,7 @@ async def render_bulk_sell_menu(target: Message | CallbackQuery, uid: int):
         pr = get_unit_sell_price(rk)
         tot = cnt * pr
         if cnt > 0:
-            rows.append([InlineKeyboardButton(text=f"💵 Продать всех {r['emoji']} {r['name']} ({cnt} шт. = +{tot} 💰)", callback_data=f"sell:bulk:{rk}")])
+            rows.append([InlineKeyboardButton(text=f"💵 Продать всех {r['emoji']} {r['name']} ({cnt} шт. = +{tot:,} 💰)", callback_data=f"sell:bulk:{rk}")])
         else:
             rows.append([InlineKeyboardButton(text=f"{r['emoji']} {r['name']} — 0 шт. ({pr}💰/шт)", callback_data="noop")])
     rows.append([InlineKeyboardButton(text="🔙 В Инвентарь", callback_data="inv:all:0")])
@@ -4917,7 +5265,7 @@ async def cb_sell_bulk(cb: CallbackQuery):
         await cb.answer("Нет доступных карт этой редкости для продажи.", show_alert=True)
         return
     await db.add_quest_progress(cb.from_user.id, "sells", cnt)
-    await cb.answer(f"💵 Продано {cnt} шт. за +{coins} 💰!", show_alert=True)
+    await cb.answer(f"💵 Продано {cnt} шт. за +{coins:,} 💰!", show_alert=True)
     await render_bulk_sell_menu(cb, cb.from_user.id)
 
 
@@ -4946,7 +5294,7 @@ async def render_card_view(target: Message | CallbackQuery, uid: int, inv_id: in
         if role:
             pct = cfg_float("admin_sign_pct") if role == "admin" else cfg_float("partner_sign_pct")
             act.append(InlineKeyboardButton(text=f"{'👑' if role == 'admin' else '🤝'} Сигна (+{fmt_pct(pct)}%)", callback_data=f"c:sgn:{inv_id}:{flt}:{page}"))
-        act.append(InlineKeyboardButton(text="🏷 На Рынок", callback_data=f"c:sell:{inv_id}"))
+        act.append(InlineKeyboardButton(text="🏛 На Плазу", callback_data=f"c:sell:{inv_id}"))
         if item["equip_slot"] == 0:
             act.append(InlineKeyboardButton(text=f"💵 Продать (+{sell_pr}💰)", callback_data=f"c:qs:{inv_id}:{flt}:{page}"))
         rows.append(act)
@@ -4954,7 +5302,7 @@ async def render_card_view(target: Message | CallbackQuery, uid: int, inv_id: in
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows), photo=item.get("photo_id") or None)
 
 
-# -------------------- ИНДЕКС КАРТ (С ИСТОЧНИКАМИ HQ И THANKSGIVING) --------------------
+# -------------------- ИНДЕКС КАРТ (С УЧЁТОМ DOUBLE LUCKY ДЛЯ КРЕЙТОВ И HQ) --------------------
 
 async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0):
     all_cards = await db.list_cards()
@@ -4969,9 +5317,11 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
     discovered = await db.get_discovered_ids(uid)
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    has_lucky2 = await db.has_pass(uid, "double_lucky")
+    gp_lucky = 2.0 if has_lucky2 else 1.0
     _, _, _, _, r_inf = get_rank_info(u["trophies"])
     l_mult, _, _, _ = get_active_events()
-    eff_crate_luck = round(l_mult * tb["luck"], 4)
+    eff_crate_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
     eff_inf_mult = round(l_mult * tb["infect"], 4)
 
     all_c_by_id = {str(c["id"]): c for c in all_cards}
@@ -4983,7 +5333,6 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
             if pct > 0:
                 crate_sources.setdefault(co["id"], []).append(f"{cr['name']} ({fmt_pct(round(pct, 4))}%)")
 
-    # Источники из штабов HQ и Thanksgiving Event
     special_sources: Dict[int, List[str]] = {}
     for zk, (ztitle, _) in HQ_ZONES.items():
         for st in await db.list_hq_stages(zk):
@@ -5011,7 +5360,11 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
         "━━━━━━━━━━━━━━━━━━━━━━━━",
     ]
     if eff_crate_luck > 1.0:
-        lines.append(f"🍀 <b>Ваш общий Luck: x{eff_crate_luck}</b> (ивент x{l_mult} × дерево x{tb['luck']})\n")
+        lines.append(
+            f"🍀 <b>Ваш Luck в крейтах: x{eff_crate_luck}</b>"
+            + (" (вкл. 🎫 Double Lucky x2!)" if has_lucky2 else "")
+            + "\n"
+        )
 
     for idx, c in enumerate(chunk, page * per + 1):
         ex_t, ex_s, ex_i = await db.get_card_exist_stats(c["id"])
@@ -5101,9 +5454,10 @@ async def cb_eq_slot(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("eq:put:"))
 async def cb_eq_put(cb: CallbackQuery):
     _, _, s, iid = cb.data.split(":")
-    await db.set_equip_slot(cb.from_user.id, int(iid), int(s))
-    await cb.answer(f"✅ Надето в слот #{s}!")
-    await render_deck(cb, cb.from_user.id)
+    ok, msg = await db.set_equip_slot(cb.from_user.id, int(iid), int(s))
+    await cb.answer(msg, show_alert=not ok)
+    if ok:
+        await render_deck(cb, cb.from_user.id)
 
 
 @router.callback_query(F.data.startswith("eq:un:"))
@@ -5130,17 +5484,34 @@ async def cb_eq_auto(cb: CallbackQuery):
     await db.clear_equip(uid)
     by_pwr = sorted(inv, key=lambda x: calc_card_stats(x)["power"], reverse=True)
     chosen: List[Dict[str, Any]] = []
+    boosters_used = 0
+
     best_dd = next((c for c in by_pwr if parse_card_classes(c["class_type"]) != ["Booster"]), None)
     if best_dd:
         chosen.append(best_dd)
+        if has_class(best_dd, "Booster"):
+            boosters_used += 1
+
     boosters = sorted([c for c in inv if has_class(c, "Booster")], key=lambda x: calc_card_stats(x)["b_dmg"], reverse=True)
-    if boosters and boosters[0]["inv_id"] not in {x["inv_id"] for x in chosen}:
-        chosen.append(boosters[0])
+    for b in boosters:
+        if boosters_used >= MAX_BOOSTERS_IN_DECK or len(chosen) >= MAX_DECK_SIZE:
+            break
+        if b["inv_id"] not in {x["inv_id"] for x in chosen}:
+            chosen.append(b)
+            boosters_used += 1
+            break
+
     for c in by_pwr:
         if len(chosen) >= MAX_DECK_SIZE:
             break
-        if c["inv_id"] not in {x["inv_id"] for x in chosen}:
-            chosen.append(c)
+        if c["inv_id"] in {x["inv_id"] for x in chosen}:
+            continue
+        if has_class(c, "Booster") and boosters_used >= MAX_BOOSTERS_IN_DECK:
+            continue
+        chosen.append(c)
+        if has_class(c, "Booster"):
+            boosters_used += 1
+
     for idx, c in enumerate(chosen, 1):
         await db.set_equip_slot(uid, c["inv_id"], idx)
     await cb.answer("⚡ Оптимальная колода собрана!", show_alert=True)
@@ -5170,9 +5541,10 @@ async def cb_cv(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("c:eq:"))
 async def cb_ceq(cb: CallbackQuery):
     _, _, iid, sl, flt, p = cb.data.split(":")
-    await db.set_equip_slot(cb.from_user.id, int(iid), int(sl))
-    await cb.answer(f"✅ Надето в слот #{sl}!")
-    await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
+    ok, msg = await db.set_equip_slot(cb.from_user.id, int(iid), int(sl))
+    await cb.answer(msg, show_alert=not ok)
+    if ok:
+        await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
 
 
 @router.callback_query(F.data.startswith("c:un:"))
@@ -5227,40 +5599,84 @@ async def cb_csgn(cb: CallbackQuery):
 
 
 @router.callback_query(F.data.startswith("c:sell:"))
-async def cb_csell(cb: CallbackQuery, state: FSMContext):
+async def cb_csell(cb: CallbackQuery):
     iid = int(cb.data.split(":")[2])
     it = await db.get_inv_item(iid)
     if not it or it["user_id"] != cb.from_user.id or it.get("market_id"):
         await cb.answer("Карта недоступна.", show_alert=True)
         return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="💰 Выставить за Монеты", callback_data=f"plaza:sc:card:{iid}:coins"),
+            InlineKeyboardButton(text="💎 Выставить за Gems", callback_data=f"plaza:sc:card:{iid}:gems"),
+        ],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"c:v:{iid}:all:0")],
+    ])
+    await render_view(cb, f"🏛 <b>ВЫСТАВЛЕНИЕ НА СТЕНД ТРЕЙД ПЛАЗЫ</b>\nКарта: <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']})\n\nВыберите валюту продажи:", kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("plaza:sc:"))
+async def cb_plaza_sell_cur(cb: CallbackQuery, state: FSMContext):
+    """Общий обработчик выставления на Стенд для Карты или Ваучера Геймпасса."""
+    _, _, item_type, item_id_s, cur = cb.data.split(":")
+    item_id = int(item_id_s)
+    cur_ico = "💎 Gems" if cur == "gems" else "💰 Монет"
+    min_p = 5 if cur == "gems" else 50
+    max_p = 500000 if cur == "gems" else 5000000
     comm = max(0, min(50, cfg_int("market_comm_pct")))
-    await state.set_state(PlayerFSM.market_price)
-    await state.update_data(sell_id=iid)
+
+    await state.set_state(PlazaFSM.booth_price)
+    await state.update_data(item_type=item_type, item_id=item_id, currency=cur)
     await cb.message.answer(
-        f"🏷 Введите цену для <b>{esc(it['name'])}</b> (50–500000 💰).\n"
-        f"<i>Вы получите <b>{100 - comm}%</b>, комиссия рынка — <b>{comm}%</b>.</i>"
+        f"🏷 Введите цену для стенда в <b>{cur_ico}</b> ({min_p}–{max_p:,}).\n"
+        f"<i>После продажи вы получите <b>{100 - comm}%</b>.</i>"
     )
     await cb.answer()
 
 
-@router.message(PlayerFSM.market_price)
-async def fsm_sell(m: Message, state: FSMContext):
-    iid = (await state.get_data()).get("sell_id")
+@router.message(PlazaFSM.booth_price)
+async def fsm_plaza_booth_price(m: Message, state: FSMContext):
+    d = await state.get_data()
     await state.clear()
+    item_type = d.get("item_type", "card")
+    item_id = int(d.get("item_id", 0))
+    cur = d.get("currency", "coins")
+    cur_ico = "💎" if cur == "gems" else "💰"
+    min_p = 5 if cur == "gems" else 50
+    max_p = 500000 if cur == "gems" else 5000000
+    comm = max(0, min(50, cfg_int("market_comm_pct")))
+
     try:
         pr = int((m.text or "").strip())
-        if not (50 <= pr <= 500000):
+        if not (min_p <= pr <= max_p):
             raise ValueError
     except ValueError:
-        await m.answer("❌ Введите число от 50 до 500000.")
+        await m.answer(f"❌ Введите число от {min_p} до {max_p:,}.")
         return
-    it = await db.get_inv_item(iid)
-    if not it or it["user_id"] != m.from_user.id or it.get("market_id"):
-        await m.answer("❌ Карта недоступна.")
-        return
-    comm = max(0, min(50, cfg_int("market_comm_pct")))
-    await db.create_market_lot(m.from_user.id, iid, pr)
-    await m.answer(f"✅ <b>{esc(it['name'])}</b> выставлена за <b>{pr} 💰</b> (получите {int(pr * (100 - comm) / 100)} 💰).")
+
+    uid = m.from_user.id
+    if item_type == "card":
+        it = await db.get_inv_item(item_id)
+        if not it or it["user_id"] != uid or it.get("market_id"):
+            await m.answer("❌ Карта уже недоступна.")
+            return
+        await db.create_plaza_card_booth(uid, item_id, cur, pr)
+        await m.answer(
+            f"✅ <b>{esc(it['name'])}</b> выставлена на Стенд Трейд Плазы за <b>{pr:,} {cur_ico}</b> "
+            f"(получите <b>{int(pr * (100 - comm) / 100):,} {cur_ico}</b>)."
+        )
+    else:
+        v = await db.get_voucher(item_id)
+        if not v or v["user_id"] != uid or v.get("booth_id"):
+            await m.answer("❌ Ваучер Геймпасса уже недоступен.")
+            return
+        gp_title = GAMEPASSES.get(v["pass_key"], (v["pass_key"],))[0]
+        await db.create_plaza_pass_booth(uid, item_id, cur, pr)
+        await m.answer(
+            f"✅ Ваучер <b>{gp_title}</b> выставлен на Стенд Трейд Плазы за <b>{pr:,} {cur_ico}</b> "
+            f"(получите <b>{int(pr * (100 - comm) / 100):,} {cur_ico}</b>)."
+        )
 # ==============================================================================
 # 7. БОИ 4×4: АРЕНА, ШТАБЫ (CAMERAMAN HQ / SPEAKERMAN HQ) И THANKSGIVING EVENT
 # ==============================================================================
@@ -5277,6 +5693,7 @@ def _play_zone_tabs(active_zone: str) -> List[InlineKeyboardButton]:
 async def render_battle_hub(target: Message | CallbackQuery, uid: int):
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    has_2x_coins = await db.has_pass(uid, "double_coins")
     rank_idx, r_name, _, r_rew, r_inf = get_rank_info(u["trophies"])
     armed = u["armed_parasite"]
     if armed in PARASITES and u[PARASITES[armed][1]] <= 0:
@@ -5298,12 +5715,13 @@ async def render_battle_hub(target: Message | CallbackQuery, uid: int):
         sample_line = f"📊 Infect шанс: {low_r['name']} <b>{c_low}%</b> | {high_r['name']} <b>{c_high}%</b>\n"
 
     enemy_cnt_hint = "1–2" if rank_idx == 0 else ("2" if rank_idx == 1 else ("2–3" if rank_idx == 2 else "4"))
-    tree_line = f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}\n"
+    gp_c_tag = " | 🎫 <b>Double Coins x2</b>" if has_2x_coins else ""
+    tree_line = f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}\n"
     text = (
         f"⚔️ <b>БИТВА ЗА SKIBIDI — ОБЫЧНАЯ АРЕНА (4×4)</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']} | 💰 x{r_rew} | 🦠 +{r_inf}%)\n"
-        f"👾 Врагов на ранге: <b>{enemy_cnt_hint} шт.</b> | 💎 Дроп гемов: <b>{fmt_pct(cfg_float('gem_drop_chance_pct'))}%</b>\n"
+        f"👾 Врагов на ранге: <b>{enemy_cnt_hint} шт.</b> | 💎 Дроп гемов: <b>{fmt_pct(cfg_float('gem_drop_chance_pct'))}%</b> ({cfg_int('gem_drop_min')}–{cfg_int('gem_drop_max')}💎)\n"
         f"🦠 Паразит на бой: <b>{p_label}</b>\n"
         f"🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🧬 Моды: <b>+{mod_inf}%</b>\n"
         f"{tree_line}{sample_line}"
@@ -5327,8 +5745,9 @@ async def render_hq_battle_hub(target: Message | CallbackQuery, uid: int, zone: 
         return
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    has_2x_coins = await db.has_pass(uid, "double_coins")
     _, r_name, _, _, r_inf = get_rank_info(u["trophies"])
-    l_mult, _, c_mult, _ = get_active_events()
+    l_mult, _, _, _ = get_active_events()
     eff_inf_mult = l_mult * tb["infect"]
 
     armed = u["armed_parasite"]
@@ -5343,13 +5762,14 @@ async def render_hq_battle_hub(target: Message | CallbackQuery, uid: int, zone: 
     stages = await db.list_hq_stages(zone)
     all_hq_en = {e["id"]: e for e in await db.list_hq_enemies(zone=zone)}
     all_cards = {c["id"]: c for c in await db.list_cards()}
+    gp_c_tag = " | 🎫 <b>Double Coins x2</b>" if has_2x_coins else ""
 
     lines = [
         f"🏢 <b>{esc(zone_title.upper())} (4×4)</b>",
         "━━━━━━━━━━━━━━━━━━",
         f"🎖 Rank: <b>{r_name}</b> (🦠 +{r_inf}%) | 🎯 Пити: <b>+{u['pity_bonus']}%</b>",
         f"🦠 Паразит на бой: <b>{p_label}</b>",
-        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}",
+        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}",
         "🚫 Модификаторы боя: <b>отключены</b> | 🧬 Метка <b>Infect</b> даёт бонус к захвату!\n",
     ]
 
@@ -5383,6 +5803,7 @@ async def render_hq_battle_hub(target: Message | CallbackQuery, uid: int, zone: 
 async def render_tg_battle_hub(target: Message | CallbackQuery, uid: int):
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    has_2x_coins = await db.has_pass(uid, "double_coins")
     _, _, _, _, r_inf = get_rank_info(u["trophies"])
     l_mult, _, _, _ = get_active_events()
     eff_inf_mult = l_mult * tb["infect"]
@@ -5401,13 +5822,14 @@ async def render_tg_battle_hub(target: Message | CallbackQuery, uid: int):
     p_bonus = cfg_float(f"p_{armed}_bonus") if armed in PARASITES else 0.0
     p_label = f"{PARASITES[armed][0]} (+{fmt_pct(p_bonus)}%)" if armed in PARASITES else "Без паразита (+0%)"
     tot_bonus = r_inf + p_bonus + u["pity_bonus"]
+    gp_c_tag = " | 🎫 <b>Double Coins x2</b>" if has_2x_coins else ""
 
     all_c = {c["id"]: c for c in await db.list_cards()}
     lines = [
         f"⚔️ <b>{esc(tg_name)} — БОИ</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"🍗 Ваш баланс: <b>{bal} {esc(cur_name)}</b> | 💎 Gems: <b>{u.get('gems', 0)}</b>",
-        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}",
+        f"🍗 Ваш баланс: <b>{bal} {esc(cur_name)}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>",
+        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}",
         "🚫 Модификаторы боя: <b>отключены</b>",
     ]
     if allow_inf:
@@ -5548,12 +5970,7 @@ def _cleanup_stale_user_battle(uid: int) -> None:
 
 
 async def _try_reserve_battle_slot(cb: CallbackQuery) -> Optional[List[Dict[str, Any]]]:
-    """
-    Атомарная анти-мультибой защита:
-    - Блокирует параллельные клики (в т.ч. при пачке запросов после пропадания интернета).
-    - Отсекает повторный старт в течение 2.5 сек после прошлого старта.
-    - Проверяет наличие собранной колоды.
-    """
+    """Атомарная анти-мультибой защита при пропадании/восстановлении интернета."""
     uid = cb.from_user.id
     lock = get_user_battle_lock(uid)
     async with lock:
@@ -5683,6 +6100,7 @@ async def run_4v4_battle_task(origin: Message, uid: int, diff_key: str, deck: Li
     try:
         u = await db.get_user(uid)
         tb = get_user_tree_bonuses(u)
+        gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         rank_idx, r_name, _, r_rew_mult, r_inf_bonus = get_rank_info(u["trophies"])
         d_name, _, d_rew_scale, _, d_inf_bonus = DIFFICULTIES[diff_key]
         l_mult, _, c_event_mult, _ = get_active_events()
@@ -5816,7 +6234,7 @@ async def run_4v4_battle_task(origin: Message, uid: int, diff_key: str, deck: Li
         if winner == 1:
             coins_won = max(
                 20,
-                int(random.randint(35, 85) * r_rew_mult * d_rew_scale * coin_mod_mult * c_event_mult * tb["coins"] * cfg_float("battle_coins_mult")),
+                int(random.randint(35, 85) * r_rew_mult * d_rew_scale * coin_mod_mult * c_event_mult * tb["coins"] * gp_coins * cfg_float("battle_coins_mult")),
             )
             base_tr = random.randint(1, 2) if rank_idx >= 29 else max(5, 18 - int((rank_idx / 28) * 11))
             tr_won = max(1, int(base_tr * d_rew_scale * tr_mod_mult * cfg_float("battle_trophies_mult")))
@@ -5861,10 +6279,16 @@ async def run_4v4_battle_task(origin: Message, uid: int, diff_key: str, deck: Li
 
             _, new_r_name, _, _, _ = get_rank_info(fresh_u["trophies"] + tr_won)
             rank_up = f"\n🎉 <b>НОВЫЙ РАНГ: {new_r_name}!</b>" if new_r_name != r_name else ""
+            c_tags = []
+            if tb["coins"] > 1:
+                c_tags.append(f"🌳x{tb['coins']}")
+            if gp_coins > 1:
+                c_tags.append("🎫2x")
+            c_tag_s = f" ({' '.join(c_tags)})" if c_tags else ""
             res_lines = [
                 f"🏆 <b>ПОБЕДА SKIBIDI!</b> ({d_name})",
                 "━━━━━━━━━━━━━━━━━━",
-                f"💰 Монеты: <b>+{coins_won}</b>" + (f" (🌳x{tb['coins']})" if tb["coins"] > 1 else ""),
+                f"💰 Монеты: <b>+{coins_won:,}</b>{c_tag_s}",
                 f"🏆 Кубки: <b>+{tr_won}</b> (Всего: {fresh_u['trophies'] + tr_won}){rank_up}",
                 f"💥 Урон: <b>{int(total_dmg)}</b> (+{round(total_dmg * xp_rate, 1)} XP картам)",
             ]
@@ -5901,16 +6325,13 @@ async def run_4v4_battle_task(origin: Message, uid: int, diff_key: str, deck: Li
 
 
 async def run_hq_battle_task(origin: Message, uid: int, zone: str, diff_key: str, deck: List[Dict[str, Any]]) -> None:
-    """
-    Быстрая 4×4 катка в Cameraman HQ или Speakerman HQ:
-    - Враги: обычные (не заражённые) агенты из таблицы hq_enemies.
-    - При победе: монеты, гемы, кубки, XP и 1 бросок на 🦠 заражение конкретной награды этой сложности.
-    """
+    """Быстрая 4×4 катка в Cameraman HQ или Speakerman HQ с поддержкой Double Coins x2."""
     bid = uuid.uuid4().hex[:10]
     ACTIVE_BATTLES[bid] = {"uid": uid, "surrendered": False, "started_at": time.monotonic()}
     try:
         u = await db.get_user(uid)
         tb = get_user_tree_bonuses(u)
+        gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         _, r_name, _, _, r_inf_bonus = get_rank_info(u["trophies"])
         stage = await db.get_hq_stage(zone, diff_key)
         if not stage:
@@ -6027,7 +6448,7 @@ async def run_hq_battle_task(origin: Message, uid: int, zone: str, diff_key: str
         if winner == 1:
             c_min = max(1, int(stage["coins_min"]))
             c_max = max(c_min, int(stage["coins_max"]))
-            coins_won = max(10, int(round(random.randint(c_min, c_max) * c_event_mult * tb["coins"] * cfg_float("battle_coins_mult"))))
+            coins_won = max(10, int(round(random.randint(c_min, c_max) * c_event_mult * tb["coins"] * gp_coins * cfg_float("battle_coins_mult"))))
 
             g_min = max(0, int(stage["gems_min"]))
             g_max = max(g_min, int(stage["gems_max"]))
@@ -6042,13 +6463,11 @@ async def run_hq_battle_task(origin: Message, uid: int, zone: str, diff_key: str
                 await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
 
-            # Один бросок на 🦠 заражение конкретной награды этапа HQ
             rew_cid = int(stage.get("reward_card_id") or 0)
             rew_card = await db.get_card(rew_cid) if rew_cid > 0 else None
             inf_success = False
             inf_block = ""
             if rew_card:
-                # Бонус от метки Infect, если в бою вешалась 🧬 метка
                 has_mark = any(e.get("infect_mark") for e in t2)
                 mark_b = cfg_float("infect_mark_bonus") if has_mark else 0.0
                 tot_bonus = r_inf_bonus + p_bonus + fresh_u["pity_bonus"] + mark_b
@@ -6085,10 +6504,16 @@ async def run_hq_battle_task(origin: Message, uid: int, zone: str, diff_key: str
 
             _, new_r_name, _, _, _ = get_rank_info(fresh_u["trophies"] + tr_won)
             rank_up = f"\n🎉 <b>НОВЫЙ РАНГ: {new_r_name}!</b>" if new_r_name != r_name else ""
+            c_tags = []
+            if tb["coins"] > 1:
+                c_tags.append(f"🌳x{tb['coins']}")
+            if gp_coins > 1:
+                c_tags.append("🎫2x")
+            c_tag_s = f" ({' '.join(c_tags)})" if c_tags else ""
             res_lines = [
                 f"🏆 <b>ПОБЕДА В {esc(zone_title.upper())}!</b> ({d_label})",
                 "━━━━━━━━━━━━━━━━━━",
-                f"💰 Монеты: <b>+{coins_won}</b>" + (f" (🌳x{tb['coins']})" if tb["coins"] > 1 else ""),
+                f"💰 Монеты: <b>+{coins_won:,}</b>{c_tag_s}",
                 f"💎 Gems: <b>+{gems_won}</b>" if gems_won > 0 else "",
                 f"🏆 Кубки: <b>+{tr_won}</b> (Всего: {fresh_u['trophies'] + tr_won}){rank_up}" if tr_won > 0 else "",
                 f"💥 Урон: <b>{int(total_dmg)}</b> (+{round(total_dmg * xp_rate, 1)} XP картам)",
@@ -6125,22 +6550,18 @@ async def run_hq_battle_task(origin: Message, uid: int, zone: str, diff_key: str
 
 
 async def run_tg_battle_task(origin: Message, uid: int, mode_key: str, deck: List[Dict[str, Any]]) -> None:
-    """
-    Бой в Thanksgiving Event:
-    - Враги: те же самые, настроенные в tg_enemies_{mode_key}.
-    - Инфект-награда: если для сложности задана tg_inf_card_{mode_key} > 0, при победе делается
-      1 бросок с настраиваемым шансом tg_inf_chance_{mode_key} (иначе — обычный инфект убитых врагов).
-    """
+    """Бой в Thanksgiving Event с инфект-наградами и бонусом монет от Double Coins."""
     bid = uuid.uuid4().hex[:10]
     ACTIVE_BATTLES[bid] = {"uid": uid, "surrendered": False, "started_at": time.monotonic()}
     try:
         u = await db.get_user(uid)
         tb = get_user_tree_bonuses(u)
+        gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         _, _, _, _, r_inf_bonus = get_rank_info(u["trophies"])
         m_name = TG_MODES[mode_key]
         tg_name = GAME_SETTINGS.get("tg_name", "🦃 Thanksgiving Event")
         allow_inf = GAME_SETTINGS.get("tg_allow_infect", "1") == "1"
-        l_mult, _, _, _ = get_active_events()
+        l_mult, _, c_event_mult, _ = get_active_events()
         eff_inf_mult = l_mult * tb["infect"]
 
         tg_rew_cid = cfg_int(f"tg_inf_card_{mode_key}")
@@ -6262,6 +6683,11 @@ async def run_tg_battle_task(origin: Message, uid: int, mode_key: str, deck: Lis
             if tg_cur_id > 0:
                 await db.add_user_currency(uid, tg_cur_id, legs_won)
             new_bal = await db.get_user_currency_bal(uid, tg_cur_id) if tg_cur_id > 0 else 0
+
+            # Небольшие монеты за победу в ивенте (усиливаются Double Coins x2)
+            base_c = {"easy": 35, "med": 70, "hard": 130}.get(mode_key, 40)
+            coins_won = int(round(base_c * c_event_mult * tb["coins"] * gp_coins * cfg_float("battle_coins_mult")))
+            await db.add_coins(uid, coins_won)
             await db.add_quest_progress(uid, "wins", 1)
 
             gems_won = 0
@@ -6319,6 +6745,7 @@ async def run_tg_battle_task(origin: Message, uid: int, mode_key: str, deck: Lis
                 f"🦃🏆 <b>ПОБЕДА В {esc(tg_name.upper())}!</b> ({m_name})",
                 "━━━━━━━━━━━━━━━━━━",
                 f"🍗 Награда: <b>+{legs_won} {esc(cur_name)}</b> (Всего: <b>{new_bal}</b>)",
+                f"💰 Монеты: <b>+{coins_won:,}</b>" + (" (🎫2x)" if gp_coins > 1 else ""),
                 f"💥 Урон: <b>{int(total_dmg)}</b> (+{round(total_dmg * xp_rate, 1)} XP картам)",
             ]
             if gems_won > 0:
@@ -6350,13 +6777,16 @@ async def run_tg_battle_task(origin: Message, uid: int, mode_key: str, deck: Lis
 
 
 # ==============================================================================
-# 8. КРЕЙТЫ (С 💵 АВТОПРОДАЖЕЙ И ЗАЩИТОЙ ✨ SHINY) И ЛАБОРАТОРИЯ
+# 8. КРЕЙТЫ (⚡ OPEN25, 🍀 DOUBLE LUCKY x2, 💵 АВТОПРОДАЖА С ЗАЩИТОЙ ✨ SHINY) И ЛАБА
 # ==============================================================================
 
 async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
-    """Экран вкладки «📦 Крейты» внутри Thanksgiving Event — выбранный крейт + автопродажа."""
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    has_lucky2 = await db.has_pass(uid, "double_lucky")
+    has_open25 = await db.has_pass(uid, "open25")
+    gp_lucky = 2.0 if has_lucky2 else 1.0
+
     tg_name = GAME_SETTINGS.get("tg_name", "🦃 Thanksgiving Event")
     tg_cid = cfg_int("tg_crate_id")
     tg_cur_id = cfg_int("tg_currency_id")
@@ -6364,7 +6794,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     cur_name = cur_obj["name"] if cur_obj else "🍗 Turkey Legs"
     cur_bal = await db.get_user_currency_bal(uid, tg_cur_id)
     l_mult, l_sec, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"], 4)
+    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
 
     cr = await db.get_crate(tg_cid) if tg_cid > 0 else None
     if not cr or not cr["active"]:
@@ -6389,7 +6819,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     lines = [
         f"🦃📦 <b>{esc(cr['name'])}</b>",
         f"<i>{esc(cr['description'])}</i>" if cr["description"] else "",
-        f"💵 Цена: <b>{cr['price']} {esc(cr_cur_name)}</b> | Ваш баланс: <b>{bal}</b>",
+        f"💵 Цена: <b>{cr['price']} {esc(cr_cur_name)}</b> | Ваш баланс: <b>{bal:,}</b>",
         f"✨ Шанс Shiny: <b>{fmt_pct(cfg_float('shiny_chance_pct'))}%</b> <i>(Luck не влияет, ✨ Shiny не продаются!)</i>",
     ]
     if eff_luck > 1.0:
@@ -6398,6 +6828,8 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
             src_parts.append(f"ивент x{l_mult} ({l_sec // 60}м)")
         if tb["luck"] > 1.0:
             src_parts.append(f"дерево x{tb['luck']}")
+        if has_lucky2:
+            src_parts.append("🎫 Double Lucky x2")
         lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' × '.join(src_parts)})")
     if as_ids:
         lines.append(f"💵 <b>Автопродажа включена</b> для <b>{len(as_ids)}</b> юнит. <i>(✨ Shiny сохраняются)</i>")
@@ -6413,18 +6845,20 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
             as_tag = " 💵" if co["id"] in as_ids else ""
             lines.append(f"• {r_ico} <b>{esc(co['name'])}</b>{as_tag} — <b>{fmt_pct(p)}%</b>{diff_tag}")
 
-    kb = InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [
             InlineKeyboardButton(text=f"Открыть x1 ({cr['price']})", callback_data=f"cr:o:{cr['id']}:1"),
             InlineKeyboardButton(text=f"x5 ({cr['price'] * 5})", callback_data=f"cr:o:{cr['id']}:5"),
+            InlineKeyboardButton(text=f"x10 ({cr['price'] * 10})", callback_data=f"cr:o:{cr['id']}:10"),
         ],
-        [
-            InlineKeyboardButton(text=f"Открыть x10 ({cr['price'] * 10})", callback_data=f"cr:o:{cr['id']}:10"),
-            InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cr['id']}"),
-        ],
-        [InlineKeyboardButton(text="🔄 Обновить", callback_data="lab:home")],
+    ]
+    if has_open25:
+        rows.append([InlineKeyboardButton(text=f"⚡ Открыть x25 ({cr['price'] * 25:,})", callback_data=f"cr:o:{cr['id']}:25")])
+    rows.append([
+        InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cr['id']}"),
+        InlineKeyboardButton(text="🔄 Обновить", callback_data="lab:home"),
     ])
-    await render_view(target, "\n".join(x for x in lines if x != ""), kb, photo=cr.get("photo_id") or None)
+    await render_view(target, "\n".join(x for x in lines if x != ""), InlineKeyboardMarkup(inline_keyboard=rows), photo=cr.get("photo_id") or None)
 
 
 async def render_lab(target: Message | CallbackQuery, uid: int):
@@ -6434,6 +6868,8 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
         return
 
     tb = get_user_tree_bonuses(u)
+    has_lucky2 = await db.has_pass(uid, "double_lucky")
+    gp_lucky = 2.0 if has_lucky2 else 1.0
     all_crates = await db.list_crates(active_only=True)
     tg_enabled = GAME_SETTINGS.get("tg_enabled", "1") == "1"
     tg_cid = cfg_int("tg_crate_id")
@@ -6441,7 +6877,7 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
     curs = {c["id"]: c["name"] for c in await db.list_currencies()}
     u_curs = await db.get_user_currencies(uid)
     l_mult, _, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"], 4)
+    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
 
     cp, cb_ = cfg_int("p_common_price"), cfg_float("p_common_bonus")
     up, ub = cfg_int("p_upgraded_price"), cfg_float("p_upgraded_bonus")
@@ -6452,14 +6888,14 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
     text = (
         f"📦 <b>КРЕЙТЫ И ЛАБОРАТОРИЯ</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"💰 Монеты: <b>{u['coins']}</b> | 💎 Gems: <b>{u.get('gems', 0)}</b>" + (f"\n🪙 {extra_bal}" if extra_bal else "") + "\n"
+        f"💰 Монеты: <b>{u['coins']:,}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>" + (f"\n🪙 {extra_bal}" if extra_bal else "") + "\n"
         f"🦠 Паразиты: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n\n"
         f"🧪 <b>Паразиты (нажмите, чтобы купить x1 / x5 / x10 / МАКС):</b>\n"
         f"• 🦠 Обычный: <b>+{fmt_pct(cb_)}%</b> ({cp}💰)\n"
         f"• ☣️ Улучшенный: <b>+{fmt_pct(ub)}%</b> ({up}💰)\n"
         f"• 💎 Элитный: <b>+{fmt_pct(eb)}%</b> ({ep}💰)\n\n"
         f"📦 <b>Крейты</b> (✨ Shiny: {fmt_pct(cfg_float('shiny_chance_pct'))}%):"
-        + (f"\n🍀 <b>Ваш Luck в крейтах: x{eff_luck}</b> (ивент x{l_mult} × дерево x{tb['luck']})" if eff_luck > 1.0 else "")
+        + (f"\n🍀 <b>Ваш Luck в крейтах: x{eff_luck}</b>" + (" (вкл. 🎫 Double Lucky x2!)" if has_lucky2 else "") if eff_luck > 1.0 else "")
         + ev_hint
     )
     if not crates:
@@ -6495,7 +6931,7 @@ async def render_parasite_buy_menu(target: Message | CallbackQuery, uid: int, p_
     text = (
         f"🧪 <b>ПОКУПКА: {name}</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"💰 Ваш баланс: <b>{u['coins']} монет</b>\n"
+        f"💰 Ваш баланс: <b>{u['coins']:,} монет</b>\n"
         f"🎒 В наличии: <b>{owned} шт.</b>\n"
         f"🦠 Бонус к шансу заражения: <b>+{fmt_pct(bon)}%</b> от базового шанса\n"
         f"💵 Цена за 1 шт.: <b>{price} 💰</b>\n\n"
@@ -6513,7 +6949,7 @@ async def render_parasite_buy_menu(target: Message | CallbackQuery, uid: int, p_
         ],
     ]
     if max_can > 0:
-        rows.append([InlineKeyboardButton(text=f"🔥 Купить МАКС ({max_can} шт. за {max_can * price}💰)", callback_data=f"lab:b:{p_key}:max")])
+        rows.append([InlineKeyboardButton(text=f"🔥 Купить МАКС ({max_can} шт. за {max_can * price:,}💰)", callback_data=f"lab:b:{p_key}:max")])
     rows.append([InlineKeyboardButton(text="🔙 В Лабораторию", callback_data="lab:home")])
     await render_view(target, text, InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -6529,12 +6965,16 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
         return
 
     tb = get_user_tree_bonuses(u)
+    has_lucky2 = await db.has_pass(uid, "double_lucky")
+    has_open25 = await db.has_pass(uid, "open25")
+    gp_lucky = 2.0 if has_lucky2 else 1.0
+
     cur_obj = await db.get_currency(cr["currency_id"]) if cr["currency_id"] else None
     cur_name = cur_obj["name"] if cur_obj else "💰 Монет"
     bal = await db.get_user_currency_bal(uid, cr["currency_id"])
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, l_sec, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"], 4)
+    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
     as_ids = get_user_crate_autosell(u, cid)
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
@@ -6543,7 +6983,7 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
     lines = [
         f"📦 <b>{esc(cr['name'])}</b>",
         f"<i>{esc(cr['description'])}</i>" if cr["description"] else "",
-        f"💵 Цена: <b>{cr['price']} {esc(cur_name)}</b> | Ваш баланс: <b>{bal}</b>",
+        f"💵 Цена: <b>{cr['price']} {esc(cur_name)}</b> | Ваш баланс: <b>{bal:,}</b>",
         f"✨ Шанс Shiny: <b>{fmt_pct(cfg_float('shiny_chance_pct'))}%</b> <i>(Luck не влияет)</i>",
     ]
     if eff_luck > 1.0:
@@ -6552,6 +6992,8 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
             src_parts.append(f"ивент x{l_mult} ({l_sec // 60}м)")
         if tb["luck"] > 1.0:
             src_parts.append(f"дерево x{tb['luck']}")
+        if has_lucky2:
+            src_parts.append("🎫 Double Lucky x2")
         lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' × '.join(src_parts)})")
     if as_ids:
         lines.append(f"💵 <b>Автопродажа включена</b> для <b>{len(as_ids)}</b> юнит. <i>(✨ Shiny всегда сохраняются!)</i>")
@@ -6566,16 +7008,23 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
     if not probs:
         lines.append("<i>Крейт пуст.</i>")
 
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"Открыть x1 ({cr['price']})", callback_data=f"cr:o:{cid}:1"), InlineKeyboardButton(text=f"x5 ({cr['price'] * 5})", callback_data=f"cr:o:{cid}:5")],
-        [InlineKeyboardButton(text=f"Открыть x10 ({cr['price'] * 10})", callback_data=f"cr:o:{cid}:10"), InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cid}")],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="lab:home")],
+    rows = [
+        [
+            InlineKeyboardButton(text=f"x1 ({cr['price']})", callback_data=f"cr:o:{cid}:1"),
+            InlineKeyboardButton(text=f"x5 ({cr['price'] * 5})", callback_data=f"cr:o:{cid}:5"),
+            InlineKeyboardButton(text=f"x10 ({cr['price'] * 10})", callback_data=f"cr:o:{cid}:10"),
+        ],
+    ]
+    if has_open25:
+        rows.append([InlineKeyboardButton(text=f"⚡ Открыть x25 ({cr['price'] * 25:,})", callback_data=f"cr:o:{cid}:25")])
+    rows.append([
+        InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cid}"),
+        InlineKeyboardButton(text="🔙 Назад", callback_data="lab:home"),
     ])
-    await render_view(target, "\n".join(x for x in lines if x != ""), kb, photo=cr.get("photo_id") or None)
+    await render_view(target, "\n".join(x for x in lines if x != ""), InlineKeyboardMarkup(inline_keyboard=rows), photo=cr.get("photo_id") or None)
 
 
 async def render_crate_autosell(target: Message | CallbackQuery, uid: int, cid: int):
-    """Меню выбора юнитов для автоматической продажи при открытии этого крейта (✨ Shiny защищены)."""
     cr = await db.get_crate(cid)
     if not cr:
         await render_lab(target, uid)
@@ -6649,11 +7098,11 @@ async def cb_lab_buy(cb: CallbackQuery):
 
     total_cost = price * amt
     if u["coins"] < total_cost:
-        await cb.answer(f"Нужно {total_cost} 💰 (у вас {u['coins']} 💰)!", show_alert=True)
+        await cb.answer(f"Нужно {total_cost:,} 💰 (у вас {u['coins']:,} 💰)!", show_alert=True)
         return
     await db.add_coins(u["user_id"], -total_cost)
     await db.add_parasite(u["user_id"], pk, amt)
-    await cb.answer(f"✅ Куплено {amt}x {name} за {total_cost} 💰!", show_alert=True)
+    await cb.answer(f"✅ Куплено {amt}x {name} за {total_cost:,} 💰!", show_alert=True)
     await render_parasite_buy_menu(cb, u["user_id"], pk)
 
 
@@ -6725,23 +7174,31 @@ async def cb_cr_autosell_clr(cb: CallbackQuery):
 async def cb_cr_open(cb: CallbackQuery):
     _, _, cid_s, amt_s = cb.data.split(":")
     cid, amt = int(cid_s), int(amt_s)
+    uid = cb.from_user.id
+    if amt not in (1, 5, 10, 25):
+        await cb.answer("Некорректное количество.", show_alert=True)
+        return
+    if amt == 25 and not await db.has_pass(uid, "open25"):
+        await cb.answer("⚡ Для открытия x25 нужен активированный Геймпасс Open25 (🏛 Плаза → 🎫 Геймпассы)!", show_alert=True)
+        return
+
     cr = await db.get_crate(cid)
     if not cr or not cr["active"]:
         await cb.answer("Крейт недоступен.", show_alert=True)
         return
-    uid = cb.from_user.id
     cost = cr["price"] * amt
     bal = await db.get_user_currency_bal(uid, cr["currency_id"])
     if bal < cost:
-        await cb.answer(f"Недостаточно средств! Нужно {cost}.", show_alert=True)
+        await cb.answer(f"Недостаточно средств! Нужно {cost:,}.", show_alert=True)
         return
 
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    gp_lucky = 2.0 if await db.has_pass(uid, "double_lucky") else 1.0
     as_ids = get_user_crate_autosell(u, cid)
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, _, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"], 4)
+    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
     if not probs:
@@ -6766,7 +7223,6 @@ async def cb_cr_open(cb: CallbackQuery):
         sh = roll_shiny()
         r_ico = get_rarity(co["rarity"])["emoji"]
         if co["id"] in as_ids and not sh:
-            # Автопродажа обычной версии (открываем в Индексе, но не кладём в инвентарь)
             pr = get_unit_sell_price(co["rarity"])
             autosold_cnt += 1
             autosold_coins += pr
@@ -6793,7 +7249,7 @@ async def cb_cr_open(cb: CallbackQuery):
 
     lines = [
         f"🎉 <b>ОТКРЫТО {amt}x «{esc(cr['name'])}»</b>",
-        f"Остаток: <b>{new_bal} {esc(cur_name)}</b>" + (f" | 🍀 Luck x{eff_luck}" if eff_luck > 1.0 else ""),
+        f"Остаток: <b>{new_bal:,} {esc(cur_name)}</b>" + (f" | 🍀 Luck x{eff_luck}" if eff_luck > 1.0 else ""),
         "━━━━━━━━━━━━━━━━━━",
     ]
     if kept_summary:
@@ -6802,9 +7258,9 @@ async def cb_cr_open(cb: CallbackQuery):
             sn_s = f" <b>[#{sn:04d}]</b>" if sn else ""
             lines.append(f"• {r_ico} {sh_s}<b>{esc(name)}</b>{sn_s} — x{cnt}")
     if sold_summary:
-        lines.append(f"\n💵 <b>Автопродано: {autosold_cnt} шт. (+{autosold_coins} 💰):</b>")
+        lines.append(f"\n💵 <b>Автопродано: {autosold_cnt} шт. (+{autosold_coins:,} 💰):</b>")
         for (r_ico, name, pr), cnt in sold_summary.items():
-            lines.append(f"   • {r_ico} <s>{esc(name)}</s> x{cnt} (+{pr * cnt} 💰)")
+            lines.append(f"   • {r_ico} <s>{esc(name)}</s> x{cnt} (+{pr * cnt:,} 💰)")
     if shiny_saved_from_autosell > 0:
         lines.append(f"\n✨ <b>Защита автопродажи:</b> {shiny_saved_from_autosell} ✨ Shiny сохранено в инвентарь!")
 
@@ -6817,215 +7273,1296 @@ async def cb_cr_open(cb: CallbackQuery):
 
 
 # ==============================================================================
-# 9. МУЛЬТИПЛЕЕР (МИРОВОЙ БОСС + P2P-РЫНОК) И ЛИДЕРБОРД (С ВКЛАДКОЙ 💎 GEMS)
+# 9. 🏛 ТРЕЙД ПЛАЗА (СТЕНДЫ, ДОСКА LF/FT, ГЕЙМПАССЫ-ВАУЧЕРЫ И P2P-ТРЕЙДЫ)
 # ==============================================================================
 
-def mp_kb() -> InlineKeyboardMarkup:
+async def render_plaza_home(target: Message | CallbackQuery, uid: int):
+    u = await db.get_user(uid)
+    booths = await db.list_plaza_booths("all")
+    board = await db.list_trade_board(30)
+    active_gp = await db.get_active_passes(uid)
+    vouchers = await db.list_vouchers(uid)
     comm = cfg_int("market_comm_pct")
+
+    txt = (
+        f"🏛 <b>ТРЕЙД ПЛАЗА (TRADE PLAZA)</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"💰 Монеты: <b>{u['coins']:,}</b> | 💎 Gems: <b>{u['gems']:,}</b>\n"
+        f"🎫 Геймпасса активировано: <b>{len(active_gp)}/{len(GAMEPASSES)}</b> | Ваучеров: <b>{len(vouchers)}</b>\n\n"
+        f"• 🏪 <b>Стенды ({len(booths)})</b> — покупка/продажа юнитов и ваучеров Геймпассов за 💰 и 💎 (комиссия {comm}%).\n"
+        f"• 📢 <b>Доска LF/FT ({len(board)})</b> — объявления «Отдаю → Ищу» с предложением трейда в 1 клик.\n"
+        f"• 🤝 <b>Прямые P2P-трейды</b> — обмен картами, 🎫 ваучерами Геймпассов, 💰 и 💎 без комиссии!\n"
+        f"• 🎫 <b>Геймпассы</b> — покупка торгуемых ваучеров за 💎 Gems и активация."
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🏪 Стенды ({len(booths)})", callback_data="plaza:booths:all:0"), InlineKeyboardButton(text=f"📢 Доска LF/FT ({len(board)})", callback_data="plaza:board:0")],
+        [InlineKeyboardButton(text="🤝 Прямые трейды", callback_data="tr:menu"), InlineKeyboardButton(text=f"🎫 Геймпассы ({len(vouchers)})", callback_data="plaza:gp")],
+    ])
+    await render_view(target, txt, kb)
+
+
+@router.message(F.text.in_({"🏛 Плаза", "🤝 Трейды"}))
+@router.message(Command("plaza"))
+async def menu_plaza(m: Message, state: FSMContext):
+    await state.clear()
+    await render_plaza_home(m, m.from_user.id)
+
+
+@router.callback_query(F.data == "plaza:home")
+async def cb_plaza_home(cb: CallbackQuery):
+    await render_plaza_home(cb, cb.from_user.id)
+    await cb.answer()
+
+
+# -------------------- 🎫 МАГАЗИН И ИНВЕНТАРЬ ГЕЙМПАССОВ --------------------
+
+async def render_gamepasses_hub(target: Message | CallbackQuery, uid: int):
+    u = await db.get_user(uid)
+    active_gp = await db.get_active_passes(uid)
+    vouchers = await db.list_vouchers(uid)
+
+    lines = [
+        f"🎫 <b>ГЕЙМПАССЫ-ВАУЧЕРЫ (ЗА 💎 GEMS)</b>",
+        f"💎 Ваш баланс: <b>{u['gems']:,} Gems</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "<i>При покупке геймпасс падает в инвентарь как ваучер — его можно активировать навсегда ИЛИ обменять в трейде / продать на Стенде!</i>\n",
+    ]
+    rows: List[List[InlineKeyboardButton]] = []
+
+    for pk, (title, desc, _) in GAMEPASSES.items():
+        pr = get_gamepass_price(pk)
+        st_tag = "✅ <b>АКТИВЕН</b>" if pk in active_gp else "🔒 Не активирован"
+        lines.append(f"• <b>{title}</b> — <b>{pr:,} 💎</b> [{st_tag}]\n   └ <i>{desc}</i>")
+        rows.append([InlineKeyboardButton(text=f"🛒 Купить ваучер {title} ({pr:,} 💎)", callback_data=f"gp:buy:{pk}")])
+
+    lines.append("\n🎒 <b>Ваши ваучеры (нажмите, чтобы активировать или продать):</b>")
+    if not vouchers:
+        lines.append("<i>У вас пока нет ваучеров.</i>")
+    else:
+        for v in vouchers[:8]:
+            gtitle = GAMEPASSES.get(v["pass_key"], (v["pass_key"],))[0]
+            b_tag = " 🏛(На стенде)" if v.get("booth_id") else ""
+            lines.append(f"• <code>#{v['id']}</code> 🎫 <b>{gtitle}</b>{b_tag}")
+            rows.append([InlineKeyboardButton(text=f"🎫 #{v['id']} {gtitle}{b_tag}", callback_data=f"gp:v:{v['id']}")])
+
+    rows.append([InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "plaza:gp")
+async def cb_plaza_gp(cb: CallbackQuery):
+    await render_gamepasses_hub(cb, cb.from_user.id)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("gp:buy:"))
+async def cb_gp_buy(cb: CallbackQuery):
+    pk = cb.data.split(":")[2]
+    ok, msg, _ = await db.buy_gamepass_voucher(cb.from_user.id, pk)
+    await cb.answer(msg, show_alert=True)
+    await render_gamepasses_hub(cb, cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("gp:v:"))
+async def cb_gp_voucher_view(cb: CallbackQuery):
+    vid = int(cb.data.split(":")[2])
+    v = await db.get_voucher(vid)
+    if not v or v["user_id"] != cb.from_user.id:
+        await cb.answer("Ваучер не найден.", show_alert=True)
+        await render_gamepasses_hub(cb, cb.from_user.id)
+        return
+    pk = v["pass_key"]
+    title, desc, _ = GAMEPASSES.get(pk, (pk, "", ""))
+    already = await db.has_pass(cb.from_user.id, pk)
+    st = "🏛 Выставлен на Стенде" if v.get("booth_id") else "🎒 В инвентаре (можно активировать или продать/трейдить)"
+    txt = (
+        f"🎫 <b>ВАУЧЕР #{vid}: {title}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"📝 <i>{desc}</i>\n"
+        f"Статус ваучера: <b>{st}</b>\n"
+        f"На вашем аккаунте: <b>{'✅ Уже активирован' if already else '🔒 Ещё не активирован'}</b>"
+    )
+    rows: List[List[InlineKeyboardButton]] = []
+    if not v.get("booth_id"):
+        if not already:
+            rows.append([InlineKeyboardButton(text="✅ Активировать на свой аккаунт", callback_data=f"gp:act:{vid}")])
+        rows.append([
+            InlineKeyboardButton(text="💰 На Стенд (Монеты)", callback_data=f"plaza:sc:gamepass:{vid}:coins"),
+            InlineKeyboardButton(text="💎 На Стенд (Gems)", callback_data=f"plaza:sc:gamepass:{vid}:gems"),
+        ])
+    rows.append([InlineKeyboardButton(text="🔙 К Геймпассам", callback_data="plaza:gp")])
+    await render_view(cb, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("gp:act:"))
+async def cb_gp_activate(cb: CallbackQuery):
+    vid = int(cb.data.split(":")[2])
+    ok, msg = await db.activate_voucher(cb.from_user.id, vid)
+    await cb.answer(msg, show_alert=True)
+    await render_gamepasses_hub(cb, cb.from_user.id)
+
+
+# -------------------- 🏪 СТЕНДЫ ТРЕЙД ПЛАЗЫ (BOOTHS ЗА 💰 И 💎) --------------------
+
+async def render_plaza_booths(target: Message | CallbackQuery, uid: int, flt: str = "all", page: int = 0):
+    lots = await db.list_plaza_booths(flt)
+    comm = cfg_int("market_comm_pct")
+    per = 7
+    tp = max(1, (len(lots) + per - 1) // per)
+    page = max(0, min(page, tp - 1))
+    flt_names = {"all": "Все", "cards": "🃏 Юниты", "passes": "🎫 Геймпассы", "coins": "💰 За Монеты", "gems": "💎 За Gems", "cheap": "📉 По цене"}
+
+    rows: List[List[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(text="• Все •" if flt == "all" else "Все", callback_data="plaza:booths:all:0"),
+            InlineKeyboardButton(text="• 🃏 •" if flt == "cards" else "🃏 Юниты", callback_data="plaza:booths:cards:0"),
+            InlineKeyboardButton(text="• 🎫 •" if flt == "passes" else "🎫 Пассы", callback_data="plaza:booths:passes:0"),
+        ],
+        [
+            InlineKeyboardButton(text="• 💰 •" if flt == "coins" else "💰 Монеты", callback_data="plaza:booths:coins:0"),
+            InlineKeyboardButton(text="• 💎 •" if flt == "gems" else "💎 Gems", callback_data="plaza:booths:gems:0"),
+            InlineKeyboardButton(text="• 📉 •" if flt == "cheap" else "📉 Дешевле", callback_data="plaza:booths:cheap:0"),
+        ],
+    ]
+    for lot in lots[page * per : (page + 1) * per]:
+        c_ico = "💎" if lot["currency"] == "gems" else "💰"
+        mine = " (Мой)" if lot["seller_id"] == uid else ""
+        if lot["item_type"] == "gamepass":
+            gtitle = GAMEPASSES.get(lot["pass_key"], (lot["pass_key"],))[0]
+            lbl = f"🎫 {gtitle} — {lot['price']:,}{c_ico}{mine}"
+        else:
+            r_ico = get_rarity(lot["rarity"])["emoji"]
+            sn = f" #{lot['serial_number']:04d}" if lot.get("serial_number") else ""
+            lbl = f"{r_ico}{card_badges(lot)} {lot['card_name']}{sn} L.{lot['level']} — {lot['price']:,}{c_ico}{mine}"
+        rows.append([InlineKeyboardButton(text=lbl[:60], callback_data=f"plaza:bv:{lot['booth_id']}:{flt}:{page}")])
+
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"plaza:booths:{flt}:{page - 1}"))
+    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
+    if page < tp - 1:
+        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"plaza:booths:{flt}:{page + 1}"))
+    rows.extend([nav, [InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")]])
+    txt = (
+        f"🏪 <b>СТЕНДЫ ТРЕЙД ПЛАЗЫ — {flt_names.get(flt, 'Все')}</b>\n"
+        f"Комиссия: <b>{comm}%</b> | Лотов: <b>{len(lots)}</b>\n"
+        f"<i>Выставить карту можно в «🎒 Инвентарь», а Геймпасс — в «🎫 Геймпассы».</i>"
+    )
+    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("plaza:booths:"))
+async def cb_plaza_booths(cb: CallbackQuery):
+    _, _, flt, p = cb.data.split(":")
+    await render_plaza_booths(cb, cb.from_user.id, flt, int(p))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("plaza:bv:"))
+async def cb_plaza_bv(cb: CallbackQuery):
+    _, _, bid_s, flt, p_s = cb.data.split(":")
+    bid, p = int(bid_s), int(p_s)
+    lot = await db.get_plaza_booth(bid)
+    if not lot:
+        await cb.answer("Стенд уже куплен или снят.", show_alert=True)
+        await render_plaza_booths(cb, cb.from_user.id, flt, p)
+        return
+    c_ico = "💎 Gems" if lot["currency"] == "gems" else "💰 Монет"
+    photo = None
+    if lot["item_type"] == "gamepass":
+        gtitle, gdesc, _ = GAMEPASSES.get(lot["pass_key"], (lot["pass_key"], "", ""))
+        txt = (
+            f"🏛 <b>СТЕНД #{bid} — ВАУЧЕР ГЕЙМПАССА</b>\n━━━━━━━━━━━━━━━━━━\n"
+            f"🎫 <b>{gtitle}</b>\n<i>{gdesc}</i>\n\n"
+            f"👤 Продавец: <b>{esc(lot['seller_name'] or 'Игрок')}</b>\n"
+            f"🏷 Цена: <b>{lot['price']:,} {c_ico}</b>"
+        )
+    else:
+        st = calc_card_stats(lot)
+        cls_lbl = format_classes_label(lot["class_type"])
+        photo = lot.get("photo_id") or None
+        txt = (
+            f"🏛 <b>СТЕНД #{bid}</b>\n━━━━━━━━━━━━━━━━━━\n"
+            f"🃏 <b>{esc(lot['card_name'])}</b>{fmt_serial(lot)} {card_badges(lot)} (Lvl.{lot['level']})\n"
+            f"Классы: <b>{esc(cls_lbl)}</b> | ⚔️ ATK: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b>\n"
+            f"Сигна: {get_sign_text(lot)}\n"
+            f"👤 Продавец: <b>{esc(lot['seller_name'] or 'Игрок')}</b>\n"
+            f"🏷 Цена: <b>{lot['price']:,} {c_ico}</b>"
+        )
+    act = (
+        InlineKeyboardButton(text="❌ Снять со стенда", callback_data=f"plaza:bc:{bid}:{flt}:{p}")
+        if lot["seller_id"] == cb.from_user.id
+        else InlineKeyboardButton(text=f"✅ Купить за {lot['price']:,} {c_ico.split()[0]}", callback_data=f"plaza:bb:{bid}:{flt}:{p}")
+    )
+    await render_view(cb, txt, InlineKeyboardMarkup(inline_keyboard=[[act], [InlineKeyboardButton(text="🔙 К стендам", callback_data=f"plaza:booths:{flt}:{p}")]]), photo=photo)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("plaza:bb:"))
+async def cb_plaza_buy(cb: CallbackQuery, bot: Bot):
+    _, _, bid_s, flt, p_s = cb.data.split(":")
+    ok, msg, lot = await db.buy_plaza_booth(int(bid_s), cb.from_user.id)
+    await cb.answer(msg, show_alert=True)
+    if ok and lot:
+        try:
+            await bot.send_message(
+                lot["seller_id"],
+                f"🏛💰 На Трейд Плазе купили ваш лот <b>{esc(lot['item_title'])}</b>!\n"
+                f"Зачислено ({lot['seller_pct']}%): <b>+{lot['payout']:,} {lot['cur_ico']}</b>",
+            )
+        except Exception:
+            pass
+    await render_plaza_booths(cb, cb.from_user.id, flt, int(p_s))
+
+
+@router.callback_query(F.data.startswith("plaza:bc:"))
+async def cb_plaza_cancel(cb: CallbackQuery):
+    _, _, bid_s, flt, p_s = cb.data.split(":")
+    ok = await db.cancel_plaza_booth(int(bid_s), cb.from_user.id)
+    await cb.answer("Снято со стенда!" if ok else "Ошибка.", show_alert=True)
+    await render_plaza_booths(cb, cb.from_user.id, flt, int(p_s))
+
+
+# -------------------- 📢 ДОСКА ОФФЕРОВ (LF / FT) --------------------
+
+async def render_trade_board(target: Message | CallbackQuery, uid: int, page: int = 0):
+    posts = await db.list_trade_board(30)
+    is_adm = await db.is_admin(uid)
+    per = 5
+    tp = max(1, (len(posts) + per - 1) // per)
+    page = max(0, min(page, tp - 1))
+    chunk = posts[page * per : (page + 1) * per]
+
+    lines = [
+        f"📢 <b>ДОСКА ОФФЕРОВ (LF / FT) — Стр. {page + 1}/{tp}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "<i>Нажмите на кнопку под объявлением, чтобы в 1 клик предложить прямой трейд автору!</i>\n",
+    ]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Разместить объявление (LF / FT)", callback_data="plaza:bnew")]]
+    if not chunk:
+        lines.append("<i>Объявлений пока нет — будьте первым!</i>")
+    else:
+        for p in chunk:
+            lines.append(
+                f"📌 <b>#{p['id']}</b> от {fmt_user(p)}\n"
+                f"   • 🟢 Отдаю (FT): <b>{esc(p['offer_text'])}</b>\n"
+                f"   • 🔵 Ищу (LF): <b>{esc(p['want_text'])}</b>"
+            )
+            brow: List[InlineKeyboardButton] = []
+            if p["user_id"] != uid:
+                brow.append(InlineKeyboardButton(text=f"🤝 Трейд #{p['id']} ({(p['full_name'] or 'Игрок')[:12]})", callback_data=f"plaza:btr:{p['user_id']}"))
+            if p["user_id"] == uid or is_adm:
+                brow.append(InlineKeyboardButton(text=f"🗑 Удалить #{p['id']}", callback_data=f"plaza:bdel:{p['id']}:{page}"))
+            if brow:
+                rows.append(brow)
+
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"plaza:board:{page - 1}"))
+    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
+    if page < tp - 1:
+        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"plaza:board:{page + 1}"))
+    rows.extend([nav, [InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")]])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("plaza:board:"))
+async def cb_plaza_board(cb: CallbackQuery):
+    await render_trade_board(cb, cb.from_user.id, int(cb.data.split(":")[2]))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "plaza:bnew")
+async def cb_plaza_bnew(cb: CallbackQuery, state: FSMContext):
+    await state.set_state(PlazaFSM.board_offer)
+    await cb.message.answer("🟢 Что вы <b>отдаёте (FT)</b>? Напишите коротко (напр. <code>G-Toilet 2.0 + 1500 Gems</code>):")
+    await cb.answer()
+
+
+@router.message(PlazaFSM.board_offer)
+async def fsm_plaza_boffer(m: Message, state: FSMContext):
+    txt = (m.text or "").strip()
+    if not txt:
+        await m.answer("❌ Напишите текст.")
+        return
+    await state.update_data(offer=txt[:120])
+    await state.set_state(PlazaFSM.board_want)
+    await m.answer("🔵 Что вы <b>ищете (LF)</b>? (напр. <code>Ваучер Open25 или Flamethrower</code>):")
+
+
+@router.message(PlazaFSM.board_want)
+async def fsm_plaza_bwant(m: Message, state: FSMContext):
+    d = await state.get_data()
+    await state.clear()
+    want = (m.text or "").strip()
+    if not want:
+        await m.answer("❌ Отменено.")
+        return
+    await db.create_trade_board_post(m.from_user.id, d["offer"], want[:120])
+    await m.answer("✅ Объявление опубликовано на Доске LF/FT!")
+    await render_trade_board(m, m.from_user.id, 0)
+
+
+@router.callback_query(F.data.startswith("plaza:bdel:"))
+async def cb_plaza_bdel(cb: CallbackQuery):
+    _, _, pid_s, p_s = cb.data.split(":")
+    is_adm = await db.is_admin(cb.from_user.id)
+    ok = await db.delete_trade_board_post(int(pid_s), cb.from_user.id, is_adm)
+    await cb.answer("🗑 Удалено!" if ok else "Нет прав.", show_alert=not ok)
+    await render_trade_board(cb, cb.from_user.id, int(p_s))
+
+
+# -------------------- 🤝 ПРЯМЫЕ P2P-ТРЕЙДЫ (КАРТЫ + 🎫 ГЕЙМПАССЫ + 💰 + 💎) --------------------
+
+def _find_user_trade(uid: int) -> Optional[Tuple[str, Dict[str, Any]]]:
+    now = time.time()
+    for tid, tr_data in list(ACTIVE_TRADES.items()):
+        if (now - tr_data["created_at"]) > 900:
+            ACTIVE_TRADES.pop(tid, None)
+            continue
+        if tr_data["u1"] == uid or tr_data["u2"] == uid:
+            return tid, tr_data
+    return None
+
+
+async def _start_trade_invite(bot: Bot, uid: int, target_uid: int) -> Tuple[bool, str, Optional[str]]:
+    if _find_user_trade(uid):
+        return False, "❌ У вас уже есть активный трейд.", None
+    if target_uid == uid:
+        return False, "❌ Нельзя торговаться с самим собой.", None
+    target = await db.get_user(target_uid)
+    if not target:
+        return False, "❌ Игрок не найден.", None
+    if _find_user_trade(target_uid):
+        return False, "❌ Этот игрок сейчас занят другим трейдом.", None
+
+    me = await db.get_user(uid)
+    tid = uuid.uuid4().hex[:8]
+    ACTIVE_TRADES[tid] = {
+        "u1": uid, "u2": target_uid,
+        "n1": me["full_name"], "n2": target["full_name"],
+        "c1": [], "c2": [],
+        "v1": [], "v2": [],
+        "coins1": 0, "coins2": 0,
+        "gems1": 0, "gems2": 0,
+        "ok1": False, "ok2": False,
+        "msg1": None, "msg2": None,
+        "status": "pending",
+        "created_at": time.time(),
+    }
+    inv_kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Принять трейд", callback_data=f"tr:acc:{tid}"),
+        InlineKeyboardButton(text="❌ Отклонить", callback_data=f"tr:can:{tid}"),
+    ]])
+    try:
+        await bot.send_message(
+            target_uid,
+            f"🤝 <b>ВХОДЯЩИЙ ТРЕЙД #{tid}!</b>\nИгрок {fmt_user(me)} предлагает вам прямой обмен картами / 🎫 Геймпассами / монетами / гемами.",
+            reply_markup=inv_kb,
+        )
+    except Exception:
+        ACTIVE_TRADES.pop(tid, None)
+        return False, "❌ Не удалось отправить приглашение (возможно, игрок заблокировал бота).", None
+    return True, f"📨 Запрос на трейд <b>#{tid}</b> отправлен игроку {fmt_user(target)}! Ожидаем принятия...", tid
+
+
+async def _format_trade_panel(tid: str, viewer_uid: int) -> Tuple[str, InlineKeyboardMarkup]:
+    tr_d = ACTIVE_TRADES[tid]
+    is_p1 = viewer_uid == tr_d["u1"]
+    my_cards, ot_cards = (tr_d["c1"], tr_d["c2"]) if is_p1 else (tr_d["c2"], tr_d["c1"])
+    my_vouch, ot_vouch = (tr_d["v1"], tr_d["v2"]) if is_p1 else (tr_d["v2"], tr_d["v1"])
+    my_coins, ot_coins = (tr_d["coins1"], tr_d["coins2"]) if is_p1 else (tr_d["coins2"], tr_d["coins1"])
+    my_gems, ot_gems = (tr_d["gems1"], tr_d["gems2"]) if is_p1 else (tr_d["gems2"], tr_d["gems1"])
+    my_ok, ot_ok = (tr_d["ok1"], tr_d["ok2"]) if is_p1 else (tr_d["ok2"], tr_d["ok1"])
+    ot_name = tr_d["n2"] if is_p1 else tr_d["n1"]
+
+    async def fmt_items(iids: List[int], vids: List[int]) -> str:
+        out = []
+        for iid in iids:
+            it = await db.get_inv_item(iid)
+            if it:
+                r_ico = get_rarity(it["rarity"])["emoji"]
+                out.append(f"   • {r_ico} <b>{esc(it['name'])}</b>{fmt_serial(it)}{card_badges(it)} [Lvl.{it['level']}]")
+        for vid in vids:
+            v = await db.get_voucher(vid)
+            if v:
+                gt = GAMEPASSES.get(v["pass_key"], (v["pass_key"],))[0]
+                out.append(f"   • 🎫 <b>Ваучер {gt}</b> [#{vid}]")
+        return "\n".join(out) or "   <i>(нет предметов)</i>"
+
+    my_txt = await fmt_items(my_cards, my_vouch)
+    ot_txt = await fmt_items(ot_cards, ot_vouch)
+
+    txt = (
+        f"🤝 <b>ТРЕЙД #{tid}</b> с <b>{esc(ot_name)}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"🔵 <b>Вы отдаёте</b> ({'✅ ГОТОВ' if my_ok else '⏳ выбор'}):\n"
+        f"💰 Монеты: <b>{my_coins:,}</b> | 💎 Гемы: <b>{my_gems:,}</b>\n"
+        f"{my_txt}\n\n"
+        f"🔴 <b>{esc(ot_name)} отдаёт</b> ({'✅ ГОТОВ' if ot_ok else '⏳ выбор'}):\n"
+        f"💰 Монеты: <b>{ot_coins:,}</b> | 💎 Гемы: <b>{ot_gems:,}</b>\n"
+        f"{ot_txt}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"<i>⚠️ Любое изменение оффера автоматически снимает готовность у обоих игроков!</i>"
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="🃏 Карты", callback_data=f"tr:cards:{tid}:0"),
+            InlineKeyboardButton(text="🎫 Геймпассы", callback_data=f"tr:gps:{tid}"),
+        ],
+        [
+            InlineKeyboardButton(text="💰 Монеты", callback_data=f"tr:coins:{tid}"),
+            InlineKeyboardButton(text="💎 Гемы", callback_data=f"tr:gems:{tid}"),
+        ],
+        [
+            InlineKeyboardButton(text="🔄 Снять готовность" if my_ok else "✅ Подтвердить трейд", callback_data=f"tr:ok:{tid}"),
+            InlineKeyboardButton(text="❌ Отменить", callback_data=f"tr:can:{tid}"),
+        ],
+    ])
+    return txt, kb
+
+
+async def _sync_trade_messages(bot: Bot, tid: str) -> None:
+    tr_d = ACTIVE_TRADES.get(tid)
+    if not tr_d or tr_d["status"] != "active":
+        return
+    for key_msg, uid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
+        txt, kb = await _format_trade_panel(tid, uid)
+        pair = tr_d.get(key_msg)
+        edited = False
+        if pair:
+            try:
+                await bot.edit_message_text(txt, chat_id=pair[0], message_id=pair[1], reply_markup=kb)
+                edited = True
+            except TelegramBadRequest as e:
+                if "message is not modified" in str(e).lower():
+                    edited = True
+            except Exception:
+                pass
+        if not edited:
+            try:
+                sent = await bot.send_message(uid, txt, reply_markup=kb)
+                tr_d[key_msg] = (sent.chat.id, sent.message_id)
+            except Exception:
+                pass
+
+
+@router.message(Command("trade"))
+async def cmd_trade(m: Message, state: FSMContext):
+    await state.clear()
+    await _render_trade_menu_view(m, m.from_user.id)
+
+
+@router.callback_query(F.data == "tr:menu")
+async def cb_tr_menu(cb: CallbackQuery):
+    await _render_trade_menu_view(cb, cb.from_user.id)
+    await cb.answer()
+
+
+async def _render_trade_menu_view(target: Message | CallbackQuery, uid: int):
+    found = _find_user_trade(uid)
+    if found:
+        tid, tr_d = found
+        if tr_d["status"] == "active":
+            txt, kb = await _format_trade_panel(tid, uid)
+            await render_view(target, txt, kb)
+            if isinstance(target, CallbackQuery) and target.message:
+                tr_d["msg1" if uid == tr_d["u1"] else "msg2"] = (target.message.chat.id, target.message.message_id)
+            return
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Отменить запрос", callback_data=f"tr:can:{tid}")],
+            [InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")],
+        ])
+        await render_view(target, f"⏳ У вас уже есть ожидающий трейд <b>#{tid}</b>.", kb)
+        return
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🤝 Создать трейд с игроком", callback_data="tr:new")],
+        [InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")],
+    ])
+    await render_view(
+        target,
+        "🤝 <b>ПРЯМЫЕ ТРЕЙДЫ (БЕЗ КОМИССИИ)</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Обменивайтесь 🃏 картами, 🎫 ваучерами Геймпассов, 💰 монетами и 💎 гемами напрямую!",
+        kb,
+    )
+
+
+@router.callback_query(F.data.startswith("plaza:btr:"))
+async def cb_plaza_board_trade(cb: CallbackQuery, bot: Bot):
+    target_uid = int(cb.data.split(":")[2])
+    ok, msg, tid = await _start_trade_invite(bot, cb.from_user.id, target_uid)
+    if not ok:
+        await cb.answer(msg, show_alert=True)
+        return
+    await cb.answer("📨 Приглашение отправлено!")
+    await cb.message.answer(
+        msg,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отменить запрос", callback_data=f"tr:can:{tid}")]]),
+    )
+
+
+@router.callback_query(F.data == "tr:new")
+async def cb_tr_new(cb: CallbackQuery, state: FSMContext):
+    if _find_user_trade(cb.from_user.id):
+        await cb.answer("У вас уже есть активный трейд!", show_alert=True)
+        return
+    await state.set_state(PlayerFSM.trade_target)
+    await cb.message.answer("🤝 Введите <b>@username</b> или <b>ID</b> игрока, которому хотите предложить обмен:")
+    await cb.answer()
+
+
+@router.message(PlayerFSM.trade_target)
+async def fsm_tr_target(m: Message, state: FSMContext, bot: Bot):
+    await state.clear()
+    target = await db.find_user(m.text or "")
+    if not target:
+        await m.answer("❌ Игрок не найден в боте.")
+        return
+    ok, msg, tid = await _start_trade_invite(bot, m.from_user.id, target["user_id"])
+    if not ok:
+        await m.answer(msg)
+        return
+    await m.answer(
+        msg,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отменить запрос", callback_data=f"tr:can:{tid}")]]),
+    )
+
+
+@router.callback_query(F.data.startswith("tr:acc:"))
+async def cb_tr_accept(cb: CallbackQuery, bot: Bot):
+    tid = cb.data.split(":")[2]
+    tr_d = ACTIVE_TRADES.get(tid)
+    if not tr_d or tr_d["u2"] != cb.from_user.id or tr_d["status"] != "pending":
+        await cb.answer("Запрос уже недействителен.", show_alert=True)
+        return
+    tr_d["status"] = "active"
+    tr_d["msg2"] = (cb.message.chat.id, cb.message.message_id)
+    await _sync_trade_messages(bot, tid)
+    await cb.answer("✅ Трейд открыт!")
+
+
+@router.callback_query(F.data.startswith("tr:can:"))
+async def cb_tr_cancel(cb: CallbackQuery, bot: Bot):
+    tid = cb.data.split(":")[2]
+    tr_d = ACTIVE_TRADES.get(tid)
+    if not tr_d or cb.from_user.id not in (tr_d["u1"], tr_d["u2"]):
+        await cb.answer("Трейд уже закрыт.")
+        return
+    ACTIVE_TRADES.pop(tid, None)
+    who = tr_d["n1"] if cb.from_user.id == tr_d["u1"] else tr_d["n2"]
+    notice = f"❌ Трейд <b>#{tid}</b> отменён игроком <b>{esc(who)}</b>."
+    for key_msg, uid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
+        pair = tr_d.get(key_msg)
+        if pair:
+            try:
+                await bot.edit_message_text(notice, chat_id=pair[0], message_id=pair[1])
+                continue
+            except Exception:
+                pass
+        try:
+            await bot.send_message(uid, notice)
+        except Exception:
+            pass
+    await cb.answer("Трейд отменён.")
+
+
+async def _render_trade_card_picker(cb: CallbackQuery, tid: str, page: int):
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        return
+    my_list = tr_d["c1"] if uid == tr_d["u1"] else tr_d["c2"]
+    inv = [c for c in await db.get_inventory(uid) if c["equip_slot"] == 0 and not c.get("market_id")]
+    inv.sort(key=lambda x: (get_rarity(x["rarity"])["weight"], x["is_shiny"], x["is_infected"], x["level"]), reverse=True)
+
+    per = 8
+    tp = max(1, (len(inv) + per - 1) // per)
+    page = max(0, min(page, tp - 1))
+    rows: List[List[InlineKeyboardButton]] = []
+    for c in inv[page * per : (page + 1) * per]:
+        sel = "✅ " if c["inv_id"] in my_list else "⬜ "
+        r_ico = get_rarity(c["rarity"])["emoji"]
+        rows.append([InlineKeyboardButton(text=f"{sel}{r_ico}{card_badges(c)} {c['name']} Lvl.{c['level']}", callback_data=f"tr:ct:{tid}:{c['inv_id']}:{page}")])
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"tr:cards:{tid}:{page - 1}"))
+    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
+    if page < tp - 1:
+        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"tr:cards:{tid}:{page + 1}"))
+    rows.extend([nav, [InlineKeyboardButton(text="🔙 К окну трейда", callback_data=f"tr:back:{tid}")]])
+    await render_view(cb, f"🃏 <b>Выберите карты для трейда #{tid}</b> (выбрано: {len(my_list)}/8):", InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("tr:cards:"))
+async def cb_tr_cards(cb: CallbackQuery):
+    _, _, tid, p_s = cb.data.split(":")
+    await _render_trade_card_picker(cb, tid, int(p_s))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("tr:ct:"))
+async def cb_tr_card_toggle(cb: CallbackQuery, bot: Bot):
+    _, _, tid, iid_s, p_s = cb.data.split(":")
+    iid, page = int(iid_s), int(p_s)
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        await cb.answer("Трейд закрыт.", show_alert=True)
+        return
+    my_list = tr_d["c1"] if uid == tr_d["u1"] else tr_d["c2"]
+    if iid in my_list:
+        my_list.remove(iid)
+    else:
+        if len(my_list) >= 8:
+            await cb.answer("Максимум 8 карт за один трейд!", show_alert=True)
+            return
+        my_list.append(iid)
+    tr_d["ok1"] = False
+    tr_d["ok2"] = False
+    other_msg = tr_d.get("msg2" if uid == tr_d["u1"] else "msg1")
+    other_uid = tr_d["u2"] if uid == tr_d["u1"] else tr_d["u1"]
+    if other_msg:
+        ot_txt, ot_kb = await _format_trade_panel(tid, other_uid)
+        try:
+            await bot.edit_message_text(ot_txt, chat_id=other_msg[0], message_id=other_msg[1], reply_markup=ot_kb)
+        except Exception:
+            pass
+    await _render_trade_card_picker(cb, tid, page)
+    await cb.answer()
+
+
+async def _render_trade_gp_picker(cb: CallbackQuery, tid: str):
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        return
+    my_v = tr_d["v1"] if uid == tr_d["u1"] else tr_d["v2"]
+    free_v = await db.list_vouchers(uid, only_free=True)
+    rows: List[List[InlineKeyboardButton]] = []
+    for v in free_v[:10]:
+        sel = "✅ " if v["id"] in my_v else "⬜ "
+        gt = GAMEPASSES.get(v["pass_key"], (v["pass_key"],))[0]
+        rows.append([InlineKeyboardButton(text=f"{sel}🎫 #{v['id']} {gt}", callback_data=f"tr:gt:{tid}:{v['id']}")])
+    rows.append([InlineKeyboardButton(text="🔙 К окну трейда", callback_data=f"tr:back:{tid}")])
+    txt = (
+        f"🎫 <b>Выберите ваучеры Геймпассов для трейда #{tid}</b> (выбрано: {len(my_v)}/4):"
+        + ("\n<i>У вас нет свободных ваучеров.</i>" if not free_v else "")
+    )
+    await render_view(cb, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("tr:gps:"))
+async def cb_tr_gps(cb: CallbackQuery):
+    await _render_trade_gp_picker(cb, cb.data.split(":")[2])
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("tr:gt:"))
+async def cb_tr_gp_toggle(cb: CallbackQuery, bot: Bot):
+    _, _, tid, vid_s = cb.data.split(":")
+    vid = int(vid_s)
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        await cb.answer("Трейд закрыт.", show_alert=True)
+        return
+    my_v = tr_d["v1"] if uid == tr_d["u1"] else tr_d["v2"]
+    if vid in my_v:
+        my_v.remove(vid)
+    else:
+        if len(my_v) >= 4:
+            await cb.answer("Максимум 4 ваучера за один трейд!", show_alert=True)
+            return
+        my_v.append(vid)
+    tr_d["ok1"] = False
+    tr_d["ok2"] = False
+    other_msg = tr_d.get("msg2" if uid == tr_d["u1"] else "msg1")
+    other_uid = tr_d["u2"] if uid == tr_d["u1"] else tr_d["u1"]
+    if other_msg:
+        ot_txt, ot_kb = await _format_trade_panel(tid, other_uid)
+        try:
+            await bot.edit_message_text(ot_txt, chat_id=other_msg[0], message_id=other_msg[1], reply_markup=ot_kb)
+        except Exception:
+            pass
+    await _render_trade_gp_picker(cb, tid)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("tr:back:"))
+async def cb_tr_back(cb: CallbackQuery):
+    tid = cb.data.split(":")[2]
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        await cb.answer("Трейд закрыт.")
+        return
+    txt, kb = await _format_trade_panel(tid, uid)
+    await render_view(cb, txt, kb)
+    tr_d["msg1" if uid == tr_d["u1"] else "msg2"] = (cb.message.chat.id, cb.message.message_id)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("tr:coins:"))
+async def cb_tr_coins(cb: CallbackQuery, state: FSMContext):
+    tid = cb.data.split(":")[2]
+    if tid not in ACTIVE_TRADES:
+        await cb.answer("Трейд закрыт.", show_alert=True)
+        return
+    u = await db.get_user(cb.from_user.id)
+    await state.set_state(PlayerFSM.trade_coins)
+    await state.update_data(tid=tid)
+    await cb.message.answer(f"💰 Введите сколько монет предложить в трейде (у вас: <b>{u['coins']:,}</b>, введите <code>0</code> чтобы убрать):")
+    await cb.answer()
+
+
+@router.message(PlayerFSM.trade_coins)
+async def fsm_tr_coins(m: Message, state: FSMContext, bot: Bot):
+    tid = (await state.get_data()).get("tid")
+    await state.clear()
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = m.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        return
+    u = await db.get_user(uid)
+    try:
+        amt = int((m.text or "").strip())
+        if amt < 0 or amt > u["coins"]:
+            raise ValueError
+    except ValueError:
+        await m.answer(f"❌ Введите число от 0 до {u['coins']:,}.")
+        return
+    if uid == tr_d["u1"]:
+        tr_d["coins1"] = amt
+    else:
+        tr_d["coins2"] = amt
+    tr_d["ok1"] = False
+    tr_d["ok2"] = False
+    await _sync_trade_messages(bot, tid)
+    await m.answer(f"✅ Монеты в трейде: <b>{amt:,} 💰</b>.")
+
+
+@router.callback_query(F.data.startswith("tr:gems:"))
+async def cb_tr_gems(cb: CallbackQuery, state: FSMContext):
+    tid = cb.data.split(":")[2]
+    if tid not in ACTIVE_TRADES:
+        await cb.answer("Трейд закрыт.", show_alert=True)
+        return
+    u = await db.get_user(cb.from_user.id)
+    await state.set_state(PlayerFSM.trade_gems)
+    await state.update_data(tid=tid)
+    await cb.message.answer(f"💎 Введите сколько гемов предложить в трейде (у вас: <b>{u['gems']:,}</b>, введите <code>0</code> чтобы убрать):")
+    await cb.answer()
+
+
+@router.message(PlayerFSM.trade_gems)
+async def fsm_tr_gems(m: Message, state: FSMContext, bot: Bot):
+    tid = (await state.get_data()).get("tid")
+    await state.clear()
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = m.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        return
+    u = await db.get_user(uid)
+    try:
+        amt = int((m.text or "").strip())
+        if amt < 0 or amt > u["gems"]:
+            raise ValueError
+    except ValueError:
+        await m.answer(f"❌ Введите число от 0 до {u['gems']:,}.")
+        return
+    if uid == tr_d["u1"]:
+        tr_d["gems1"] = amt
+    else:
+        tr_d["gems2"] = amt
+    tr_d["ok1"] = False
+    tr_d["ok2"] = False
+    await _sync_trade_messages(bot, tid)
+    await m.answer(f"✅ Гемы в трейде: <b>{amt:,} 💎</b>.")
+
+
+@router.callback_query(F.data.startswith("tr:ok:"))
+async def cb_tr_ok(cb: CallbackQuery, bot: Bot):
+    tid = cb.data.split(":")[2]
+    tr_d = ACTIVE_TRADES.get(tid)
+    uid = cb.from_user.id
+    if not tr_d or tr_d["status"] != "active" or uid not in (tr_d["u1"], tr_d["u2"]):
+        await cb.answer("Трейд уже закрыт.", show_alert=True)
+        return
+    if uid == tr_d["u1"]:
+        tr_d["ok1"] = not tr_d["ok1"]
+    else:
+        tr_d["ok2"] = not tr_d["ok2"]
+
+    if tr_d["ok1"] and tr_d["ok2"]:
+        tr_d["status"] = "done"
+        ok, res_msg = await db.execute_trade_swap(
+            tr_d["u1"], tr_d["c1"], tr_d["v1"], tr_d["coins1"], tr_d["gems1"],
+            tr_d["u2"], tr_d["c2"], tr_d["v2"], tr_d["coins2"], tr_d["gems2"],
+        )
+        ACTIVE_TRADES.pop(tid, None)
+        fin_txt = (
+            f"🤝✅ <b>ТРЕЙД #{tid} УСПЕШНО ЗАВЕРШЁН!</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n"
+            f"• <b>{esc(tr_d['n1'])}</b> отдал: {len(tr_d['c1'])} карт, {len(tr_d['v1'])} 🎫, {tr_d['coins1']:,} 💰, {tr_d['gems1']:,} 💎\n"
+            f"• <b>{esc(tr_d['n2'])}</b> отдал: {len(tr_d['c2'])} карт, {len(tr_d['v2'])} 🎫, {tr_d['coins2']:,} 💰, {tr_d['gems2']:,} 💎"
+            if ok
+            else f"❌ <b>Трейд #{tid} не удался:</b> {esc(res_msg)}"
+        )
+        for key_msg, puid in (("msg1", tr_d["u1"]), ("msg2", tr_d["u2"])):
+            pair = tr_d.get(key_msg)
+            if pair:
+                try:
+                    await bot.edit_message_text(fin_txt, chat_id=pair[0], message_id=pair[1])
+                    continue
+                except Exception:
+                    pass
+            try:
+                await bot.send_message(puid, fin_txt)
+            except Exception:
+                pass
+        await cb.answer(res_msg, show_alert=True)
+        return
+
+    await _sync_trade_messages(bot, tid)
+    await cb.answer("Готовность обновлена!")
+
+
+# ==============================================================================
+# 10. 🌐 МУЛЬТИПЛЕЕР (👹 РЕВОРК МИРОВОГО БОССА v3.2) И 🏆 ЛИДЕРБОРД
+# ==============================================================================
+
+WB_HIT_LOCK = asyncio.Lock()
+
+
+async def check_wb_expiration(bot: Optional[Bot] = None) -> Optional[Dict[str, Any]]:
+    """Проверяет, не истёк ли таймер побега Мирового Босса; если сбежал — выдаёт утешительные монеты."""
+    wb = await db.get_world_boss()
+    if not wb:
+        return None
+    now = int(time.time())
+    if wb["expires_at"] > 0 and now >= wb["expires_at"] and wb["current_hp"] > 0:
+        top = await db.get_wb_top(wb["id"], 200)
+        t1_u = top[0]["user_id"] if top else 0
+        t1_n = (top[0]["full_name"] or str(t1_u)) if top else ""
+        t1_d = float(top[0]["damage"]) if top else 0.0
+        await db.finalize_world_boss(wb["id"], "escaped", t1_u, t1_n, t1_d)
+        for p in top:
+            p_uid = p["user_id"]
+            cons_coins = max(40, int(min(300, (p["damage"] / max(1, wb["max_hp"])) * 600)))
+            await db.add_coins(p_uid, cons_coins)
+            if bot:
+                try:
+                    await bot.send_message(
+                        p_uid,
+                        f"⏳💨 <b>МИРОВОЙ БОСС {esc(wb['name'])} СБЕЖАЛ!</b>\n"
+                        f"Время рейда истекло (осталось {wb['current_hp']:,} HP).\n"
+                        f"Утешительная награда за участие: <b>+{cons_coins} 💰</b>.",
+                    )
+                except Exception:
+                    pass
+        return None
+    return wb
+
+
+def mp_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🌍 Мировой Босс (Общий рейд)", callback_data="mp:wb")],
-        [InlineKeyboardButton(text=f"🏪 P2P Рынок игроков ({100 - comm}/{comm})", callback_data="mp:mkt:0")],
+        [InlineKeyboardButton(text="👹 Мировой Босс (Общий рейд)", callback_data="mp:wb")],
+        [InlineKeyboardButton(text="🏛 Зал Славы (История Боссов)", callback_data="mp:wb:hof")],
+        [InlineKeyboardButton(text="🏛 Трейд Плаза (Стенды и Офферы)", callback_data="plaza:home")],
     ])
 
 
 @router.message(F.text == "🌐 Мультиплеер")
-async def menu_mp(m: Message, state: FSMContext):
+async def menu_mp(m: Message, state: FSMContext, bot: Bot):
     await state.clear()
-    wb = await db.get_world_boss()
-    comm = cfg_int("market_comm_pct")
-    st = f"🟢 {esc(wb['name'])} ({wb['current_hp']} HP)" if wb else "⚪️ Спит"
+    wb = await check_wb_expiration(bot)
+    st = f"🟢 {esc(wb['name'])} ({wb['current_hp']:,} HP)" if wb else "⚪️ Спит"
     await m.answer(
         f"🌐 <b>МУЛЬТИПЛЕЕР ХАБ</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"🌍 Мировой Босс: {st}\n"
-        f"🏪 P2P Рынок: {100 - comm}% продавцу, {comm}% комиссия.\n"
-        f"🤝 Для прямого обмена без комиссии используйте «<b>🤝 Трейды</b>»!",
+        f"👹 Мировой Босс: {st}\n"
+        f"🏛 Трейд Плаза: Стенды за 💰/💎, Доска LF/FT, P2P-трейды и 🎫 Геймпассы!",
         reply_markup=mp_kb(),
     )
 
 
 @router.callback_query(F.data == "mp:hub")
-async def cb_mp_hub(cb: CallbackQuery):
-    wb = await db.get_world_boss()
-    st = f"🟢 {esc(wb['name'])} ({wb['current_hp']} HP)" if wb else "⚪️ Спит"
-    await render_view(cb, f"🌐 <b>МУЛЬТИПЛЕЕР ХАБ</b>\n🌍 Мировой Босс: {st}", mp_kb())
+async def cb_mp_hub(cb: CallbackQuery, bot: Bot):
+    wb = await check_wb_expiration(bot)
+    st = f"🟢 {esc(wb['name'])} ({wb['current_hp']:,} HP)" if wb else "⚪️ Спит"
+    await render_view(cb, f"🌐 <b>МУЛЬТИПЛЕЕР ХАБ</b>\n👹 Мировой Босс: {st}", mp_kb())
     await cb.answer()
 
 
-async def render_wb(target: Message | CallbackQuery):
-    wb = await db.get_world_boss()
+async def render_wb(target: Message | CallbackQuery, uid: int, bot: Optional[Bot] = None):
+    wb = await check_wb_expiration(bot)
     if not wb:
-        await render_view(
-            target,
-            "🌍 <b>МИРОВОЙ БОСС</b>\n\nСейчас Мировой Босс отдыхает.",
-            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")]]),
-        )
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🏛 Зал Славы (прошлые боссы)", callback_data="mp:wb:hof")],
+            [InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")],
+        ])
+        await render_view(target, "👹 <b>МИРОВОЙ БОСС</b>\n\nСейчас Мировой Босс отдыхает. Следите за анонсами!", kb)
         return
-    top = await db.get_wb_top(wb["id"], 5)
-    t_txt = "\n".join(f"{i}. {fmt_user(t)} — <b>{int(t['damage'])}</b>" for i, t in enumerate(top, 1)) or "<i>Ударь первым!</i>"
-    txt = (
-        f"🌍 <b>МИРОВОЙ БОСС: {esc(wb['name'])}</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"{make_bar(wb['current_hp'], wb['max_hp'], 10, '🟥', '⬛')}\n"
-        f"❤️ HP: <b>{wb['current_hp']} / {wb['max_hp']}</b>\n\n"
-        f"🏆 <b>Топ-5 по урону:</b>\n{t_txt}\n\n"
-        f"🎁 При добивании Топ-10 получают монеты и <b>💎 Gems</b>, а Топ-3 — шанс заразить Босса!"
-    )
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⚔️ Ударить колодой!", callback_data="mp:wb:hit")],
-        [InlineKeyboardButton(text="🔄 Обновить", callback_data="mp:wb"), InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")],
-    ])
-    await render_view(target, txt, kb, photo=wb.get("photo_id") or None)
 
-
-@router.callback_query(F.data == "mp:wb")
-async def cb_wb(cb: CallbackQuery):
-    await render_wb(cb)
-    await cb.answer()
-
-
-@router.callback_query(F.data == "mp:wb:hit")
-async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
-    wb = await db.get_world_boss()
-    if not wb:
-        await cb.answer("Босс уже повержен!", show_alert=True)
-        await render_wb(cb)
-        return
-    uid = cb.from_user.id
+    now = int(time.time())
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
     prev = await db.get_wb_hit(wb["id"], uid)
-    cd = max(5, int(round(cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"]))))
-    now = int(time.time())
-    if prev and (now - prev["last_hit"]) < cd:
-        await cb.answer(f"⏳ Перезарядка: {cd - (now - prev['last_hit'])} сек. (⚡x{tb['speed']})", show_alert=True)
-        return
-    deck = await db.get_inventory(uid, only_equipped=True)
-    if not deck:
-        await cb.answer("Сначала соберите колоду!", show_alert=True)
-        return
+    base_cd = max(5, int(round(cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"]))))
+    cd_left = 0
+    if prev:
+        normal_ready = prev["last_hit"] + base_cd
+        stun_ready = int(prev.get("stun_until") or 0)
+        cd_left = max(0, max(normal_ready, stun_ready) - now)
 
-    total_atk = sum(
-        calc_card_stats(c)["atk"] * (tb["slot1_actions"] if c["equip_slot"] == 1 else 1)
-        for c in deck
+    hp_pct = (wb["current_hp"] / max(1, wb["max_hp"])) * 100.0
+    is_rage = hp_pct < 25.0
+    combo_active = wb["combo_count"] if (now - wb["last_server_hit"]) <= 120 else 0
+    combo_mult = min(1.5, round(1.0 + max(0, combo_active - 1) * 0.05, 2)) if combo_active > 0 else 1.0
+    weak = wb.get("weakness_class") or "Fire"
+    weak_ico = CARD_CLASSES.get(weak, ("🎯", ""))[0]
+
+    top_all = await db.get_wb_top(wb["id"], 200)
+    top3_txt = "\n".join(f"{'🥇🥈🥉'[i - 1]} {fmt_user(t)} — <b>{int(t['damage']):,}</b>" for i, t in enumerate(top_all[:3], 1)) or "<i>Ударь первым!</i>"
+    my_rank_txt = "Вы ещё не били босса"
+    for idx, p in enumerate(top_all, 1):
+        if p["user_id"] == uid:
+            gap = f" (до Топ-3: {int(top_all[2]['damage'] - p['damage']) + 1:,})" if (idx > 3 and len(top_all) >= 3) else ""
+            my_rank_txt = f"Место <b>#{idx}</b> | Урон: <b>{int(p['damage']):,}</b>{gap}"
+            break
+
+    milestones_done = set(wb.get("milestones", []))
+    ms_line = " | ".join(f"{'✅' if m in milestones_done else '🎁'}{m}%" for m in (75, 50, 25))
+    left_txt = fmt_time_left(wb["expires_at"] - now) if wb["expires_at"] > 0 else "∞"
+    recent_txt = "\n".join(f"• {h}" for h in wb.get("recent_hits", [])[-3:]) or "• <i>Ударов пока не было</i>"
+
+    shield_line = (
+        f"\n🛡 <b>ФАЗА ЩИТА:</b> {make_bar(wb['shield_hp'], wb['shield_max'], 8, '🟦', '⬛')} <b>{wb['shield_hp']:,}/{wb['shield_max']:,}</b>\n"
+        f"<i>   └ Обычный урон x0.5 | 🌪 AOE и 🌊 Splash бьют x2 по щиту!</i>"
+        if wb["shield_hp"] > 0
+        else ""
     )
-    dmg = max(20.0, round(total_atk * random.uniform(1.3, 1.8), 1))
-    rem = await db.hit_wb(wb["id"], uid, dmg)
-    await db.add_quest_progress(uid, "damage", int(dmg))
+    rage_line = "\n🔥 <b>РЕЖИМ ЯРОСТИ (&lt;25% HP):</b> урон x1.25 и x1.5 монет за удар!" if is_rage else ""
+    cd_line = f"⏳ Перезарядка: <b>{cd_left}с</b>" if cd_left > 0 else "🟢 <b>Готов к удару!</b>"
 
-    xp_rate = cfg_float("xp_per_damage")
-    xp_each = round((dmg / len(deck)) * xp_rate, 2)
-    for c in deck:
-        nl, nx, _ = apply_card_xp(c["level"], c["xp"], xp_each)
-        await db.update_inv_xp(c["inv_id"], nl, nx)
-
-    if rem <= 0:
-        top = await db.get_wb_top(wb["id"], 10)
-        l_mult, _, c_mult, _ = get_active_events()
-        base_ch = float(get_rarity(wb["rarity"])["infect_chance"])
-        for idx, p in enumerate(top, 1):
-            p_uid = p["user_id"]
-            pu = await db.get_user(p_uid)
-            ptb = get_user_tree_bonuses(pu)
-            coins = int(max(150, 950 - (idx - 1) * 140) * c_mult * ptb["coins"])
-            gems_rew = max(20, 120 - (idx - 1) * 12)
-            await db.add_coins(p_uid, coins)
-            await db.add_gems(p_uid, gems_rew)
-            wb_ch = calc_infect_chance(base_ch, 100, l_mult * ptb["infect"])
-            extra = ""
-            if idx <= 3 and (random.random() * 100.0) < wb_ch:
-                sh = roll_shiny()
-                _, sn = await db.give_card(p_uid, wb["card_id"], is_shiny=sh, is_infected=1)
-                await db.add_quest_progress(p_uid, "infects", 1)
-                extra = f"\n🦠 <b>ВЫ ЗАРАЗИЛИ МИРОВОГО БОССА!</b> {esc(wb['name'])}{f' [#{sn:04d}]' if sn else ''}{' ✨SHINY!' if sh else ''}"
-            try:
-                await bot.send_message(
-                    p_uid,
-                    f"🌍🏆 <b>МИРОВОЙ БОСС {esc(wb['name'])} ПОВЕРЖЕН!</b>\n"
-                    f"Место: <b>#{idx}</b> | 💰 <b>+{coins}</b> | 💎 <b>+{gems_rew}</b>{extra}",
-                )
-            except Exception:
-                pass
-        await cb.answer(f"💥 ФИНАЛЬНЫЙ УДАР -{int(dmg)}!", show_alert=True)
-    else:
-        await cb.answer(f"⚔️ Нанесено {int(dmg)} урона! Осталось {rem} HP.", show_alert=True)
-    await render_wb(cb)
-
-
-async def render_market(target: Message | CallbackQuery, uid: int, page: int = 0):
-    lots = await db.list_market()
-    comm = cfg_int("market_comm_pct")
-    per = 6
-    tp = max(1, (len(lots) + per - 1) // per)
-    page = max(0, min(page, tp - 1))
-    rows = []
-    for lot in lots[page * per : (page + 1) * per]:
-        r_ico = get_rarity(lot["rarity"])["emoji"]
-        sn = f" #{lot['serial_number']:04d}" if lot["serial_number"] else ""
-        mine = " (Мой)" if lot["seller_id"] == uid else ""
-        rows.append([InlineKeyboardButton(text=f"{r_ico}{card_badges(lot)} {lot['name']}{sn} Lvl.{lot['level']} — {lot['price']}💰{mine}", callback_data=f"mkt:v:{lot['market_id']}:{page}")])
-    nav = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"mp:mkt:{page - 1}"))
-    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
-    if page < tp - 1:
-        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"mp:mkt:{page + 1}"))
-    rows.extend([nav, [InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")]])
-    await render_view(target, f"🏪 <b>P2P РЫНОК</b> ({100 - comm}% продавцу / {comm}% комиссия)\nЛотов: <b>{len(lots)}</b>", InlineKeyboardMarkup(inline_keyboard=rows))
-
-
-@router.callback_query(F.data.startswith("mp:mkt:"))
-async def cb_mkt_p(cb: CallbackQuery):
-    await render_market(cb, cb.from_user.id, int(cb.data.split(":")[2]))
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("mkt:v:"))
-async def cb_mkt_v(cb: CallbackQuery):
-    _, _, lid_s, p_s = cb.data.split(":")
-    lid, p = int(lid_s), int(p_s)
-    lot = next((x for x in await db.list_market() if x["market_id"] == lid), None)
-    if not lot:
-        await cb.answer("Лот недоступен.", show_alert=True)
-        await render_market(cb, cb.from_user.id, p)
-        return
-    st = calc_card_stats(lot)
-    cls_lbl = format_classes_label(lot["class_type"])
     txt = (
-        f"🏷 <b>ЛОТ #{lid}</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"🃏 <b>{esc(lot['name'])}</b>{fmt_serial(lot)} {card_badges(lot)} (Lvl.{lot['level']})\n"
-        f"Классы: <b>{esc(cls_lbl)}</b> | ⚔️ ATK: <b>{st['atk']}</b> | ❤️ HP: <b>{st['hp']}</b>\n"
-        f"Sign: {get_sign_text(lot)}\n"
-        f"👤 Продавец: <b>{esc(lot['seller_name'] or 'Игрок')}</b>\n💰 Цена: <b>{lot['price']} монет</b>"
+        f"👹 <b>МИРОВОЙ БОСС: {esc(wb['name'])}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"{make_bar(wb['current_hp'], wb['max_hp'], 10, '🟥', '⬛')} <b>{hp_pct:.1f}%</b>\n"
+        f"❤️ HP: <b>{wb['current_hp']:,} / {wb['max_hp']:,}</b> | ⏳ Побег через: <b>{left_txt}</b>"
+        f"{shield_line}{rage_line}\n\n"
+        f"🎯 Уязвимость: <b>{weak_ico} {weak} (+35% урона)</b>\n"
+        f"🔥 Серверное комбо: <b>x{combo_mult:.2f}</b> ({combo_active} уд.) | Вехи: {ms_line}\n"
+        f"⚡ {cd_line} | {my_rank_txt}\n\n"
+        f"🏆 <b>Топ-3 по урону:</b>\n{top3_txt}\n\n"
+        f"📜 <b>Последние удары:</b>\n{recent_txt}\n"
+        f"🎁 <i>Награды: Топ-1 ({wb['reward_top1_coins']}💰+{wb['reward_top1_gems']}💎), Last Hit (+{wb['last_hit_coins']}💰+{wb['last_hit_gems']}💎), дроп босса {fmt_pct(wb['drop_chance'])}% (x2 для Топ-3)!</i>"
     )
-    act = (
-        InlineKeyboardButton(text="❌ Снять с продажи", callback_data=f"mkt:c:{lid}:{p}")
-        if lot["seller_id"] == cb.from_user.id
-        else InlineKeyboardButton(text=f"✅ Купить за {lot['price']} 💰", callback_data=f"mkt:b:{lid}:{p}")
-    )
-    await render_view(cb, txt, InlineKeyboardMarkup(inline_keyboard=[[act], [InlineKeyboardButton(text="🔙 Назад", callback_data=f"mp:mkt:{p}")]]), photo=lot.get("photo_id") or None)
+    p_gems = cfg_int("wb_power_hit_gems")
+    r_gems = cfg_int("wb_reset_cd_gems")
+    rows = [
+        [
+            InlineKeyboardButton(text="⚔️ Ударить колодой!", callback_data="mp:wb:hit:normal"),
+            InlineKeyboardButton(text=f"⚡ x2 Удар ({p_gems}💎)", callback_data="mp:wb:hit:power"),
+        ],
+    ]
+    if cd_left > 0:
+        rows.append([InlineKeyboardButton(text=f"⏱ Сбросить КД ({r_gems} 💎)", callback_data="mp:wb:resetcd")])
+    rows.extend([
+        [InlineKeyboardButton(text="📊 Топ-10", callback_data="mp:wb:top10"), InlineKeyboardButton(text="🏛 Зал Славы", callback_data="mp:wb:hof")],
+        [InlineKeyboardButton(text="🔄 Обновить", callback_data="mp:wb"), InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")],
+    ])
+    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows), photo=wb.get("photo_id") or None)
+
+
+@router.callback_query(F.data == "mp:wb")
+async def cb_wb(cb: CallbackQuery, bot: Bot):
+    await render_wb(cb, cb.from_user.id, bot)
     await cb.answer()
 
 
-@router.callback_query(F.data.startswith("mkt:b:"))
-async def cb_mkt_b(cb: CallbackQuery, bot: Bot):
-    _, _, lid_s, p_s = cb.data.split(":")
-    ok, msg, lot = await db.buy_market_lot(int(lid_s), cb.from_user.id)
-    await cb.answer(msg, show_alert=True)
-    if ok and lot:
-        pct = lot.get("seller_pct", 100 - cfg_int("market_comm_pct"))
-        try:
-            await bot.send_message(lot["seller_id"], f"💰 Вашу карту <b>{esc(lot['name'])}</b> купили! Зачислено ({pct}%): <b>+{lot['payout']} 💰</b>")
-        except Exception:
-            pass
-    await render_market(cb, cb.from_user.id, int(p_s))
+@router.callback_query(F.data == "mp:wb:resetcd")
+async def cb_wb_resetcd(cb: CallbackQuery, bot: Bot):
+    wb = await check_wb_expiration(bot)
+    if not wb:
+        await cb.answer("Босс уже не активен!", show_alert=True)
+        await render_wb(cb, cb.from_user.id, bot)
+        return
+    uid = cb.from_user.id
+    cost = cfg_int("wb_reset_cd_gems")
+    u = await db.get_user(uid)
+    if u["gems"] < cost:
+        await cb.answer(f"Недостаточно гемов! Нужно {cost} 💎.", show_alert=True)
+        return
+    await db.add_gems(uid, -cost)
+    await db.reset_wb_cd(wb["id"], uid)
+    await cb.answer(f"⏱ Кулдаун сброшен за {cost} 💎! Бей снова!", show_alert=True)
+    await render_wb(cb, uid, bot)
 
 
-@router.callback_query(F.data.startswith("mkt:c:"))
-async def cb_mkt_c(cb: CallbackQuery):
-    _, _, lid_s, p_s = cb.data.split(":")
-    ok = await db.cancel_market_lot(int(lid_s), cb.from_user.id)
-    await cb.answer("Снято!" if ok else "Ошибка.", show_alert=True)
-    await render_market(cb, cb.from_user.id, int(p_s))
+@router.callback_query(F.data == "mp:wb:top10")
+async def cb_wb_top10(cb: CallbackQuery, bot: Bot):
+    wb = await check_wb_expiration(bot)
+    if not wb:
+        await cb.answer("Нет активного босса.", show_alert=True)
+        return
+    top_all = await db.get_wb_top(wb["id"], 200)
+    meds = ["🥇", "🥈", "🥉"]
+    lines = [f"📊 <b>ТОП-10 ПО УРОНУ — {esc(wb['name'])}</b>", "━━━━━━━━━━━━━━━━━━"]
+    for i, p in enumerate(top_all[:10], 1):
+        m = meds[i - 1] if i <= 3 else f"<b>{i}.</b>"
+        pct = (p["damage"] / max(1, wb["max_hp"])) * 100.0
+        lines.append(f"{m} {fmt_user(p)} — <b>{int(p['damage']):,}</b> ({pct:.1f}%)")
+    if not top_all:
+        lines.append("<i>Пока никто не нанёс урон.</i>")
+    for i, p in enumerate(top_all, 1):
+        if p["user_id"] == cb.from_user.id:
+            lines.append(f"\n📍 Ваше место: <b>#{i}</b> ({int(p['damage']):,} урона)")
+            break
+    await render_view(cb, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К Боссу", callback_data="mp:wb")]]))
+    await cb.answer()
 
+
+@router.callback_query(F.data == "mp:wb:hof")
+async def cb_wb_hof(cb: CallbackQuery):
+    hist = await db.get_wb_history(5)
+    lines = ["🏛 <b>ЗАЛ СЛАВЫ МИРОВЫХ БОССОВ (Последние 5)</b>", "━━━━━━━━━━━━━━━━━━"]
+    if not hist:
+        lines.append("<i>История пока пуста — победите первого босса!</i>")
+    else:
+        for h in hist:
+            dt = datetime.fromtimestamp(h["ended_at"]).strftime("%d.%m %H:%M") if h.get("ended_at") else "—"
+            st_ico = "🏆 Повержен" if h["status"] == "defeated" else "💨 Сбежал"
+            lh = f" | 💀 Last Hit: <b>{esc(h['last_hit_name'])}</b>" if h.get("last_hit_name") else ""
+            lines.append(
+                f"• <b>{esc(h['name'])}</b> ({h['max_hp']:,} HP) — {st_ico} [{dt}]\n"
+                f"   └ 🥇 Топ-1: <b>{esc(h['top1_name'] or '—')}</b> ({int(h['top1_dmg']):,} урона){lh}"
+            )
+    await render_view(cb, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="👹 К Боссу", callback_data="mp:wb"), InlineKeyboardButton(text="🔙 Назад", callback_data="mp:hub")]]))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("mp:wb:hit:"))
+async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
+    mode = cb.data.split(":")[3]
+    is_power = mode == "power"
+    uid = cb.from_user.id
+
+    async with WB_HIT_LOCK:
+        wb = await check_wb_expiration(bot)
+        if not wb:
+            await cb.answer("Босс уже повержен или сбежал!", show_alert=True)
+            await render_wb(cb, uid, bot)
+            return
+
+        u = await db.get_user(uid)
+        tb = get_user_tree_bonuses(u)
+        prev = await db.get_wb_hit(wb["id"], uid)
+        base_cd = max(5, int(round(cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"]))))
+        now = int(time.time())
+        if prev:
+            ready_at = max(prev["last_hit"] + base_cd, int(prev.get("stun_until") or 0))
+            if now < ready_at:
+                await cb.answer(f"⏳ Перезарядка: {ready_at - now} сек. (можно сбросить за 💎)", show_alert=True)
+                return
+
+        deck = await db.get_inventory(uid, only_equipped=True)
+        if not deck:
+            await cb.answer("Сначала соберите колоду!", show_alert=True)
+            return
+
+        if is_power:
+            p_cost = cfg_int("wb_power_hit_gems")
+            if u["gems"] < p_cost:
+                await cb.answer(f"Недостаточно гемов для x2 удара! Нужно {p_cost} 💎.", show_alert=True)
+                return
+            await db.add_gems(uid, -p_cost)
+
+        # Расчёт урона колоды с учётом классов (макс. 2 Бустера, Уязвимость +35%, Fire +12%, Слот #1, Криты)
+        weak = wb.get("weakness_class") or "Fire"
+        booster_mult = 1.0
+        b_applied = 0
+        for c in deck:
+            if has_class(c, "Booster") and b_applied < MAX_BOOSTERS_IN_DECK:
+                b_applied += 1
+                booster_mult *= calc_card_stats(c)["b_dmg"]
+
+        raw_dmg = 0.0
+        aoe_splash_dmg = 0.0
+        other_dmg = 0.0
+        weak_hits = 0
+        fire_hits = 0
+
+        for c in deck:
+            st = calc_card_stats(c)
+            acts = tb["slot1_actions"] if c["equip_slot"] == 1 else 1
+            unit_d = st["atk"] * booster_mult * acts
+            if has_class(c, weak):
+                unit_d *= 1.35
+                weak_hits += 1
+            if has_class(c, "Fire"):
+                unit_d *= 1.12
+                fire_hits += 1
+            raw_dmg += unit_d
+            if has_class(c, "AOE") or has_class(c, "Splash"):
+                aoe_splash_dmg += unit_d
+            else:
+                other_dmg += unit_d
+
+        # Серверное комбо + Режим ярости + Мощный удар x2 + случайный крит 15%
+        combo_cnt = (wb["combo_count"] + 1) if (now - wb["last_server_hit"]) <= 120 else 1
+        combo_mult = min(1.5, round(1.0 + max(0, combo_cnt - 1) * 0.05, 2))
+        is_rage = (wb["current_hp"] / max(1, wb["max_hp"])) < 0.25
+        rage_mult = 1.25 if is_rage else 1.0
+        is_crit = random.random() < 0.15
+        crit_mult = 1.4 if is_crit else 1.0
+        pwr_mult = 2.0 if is_power else 1.0
+        rng_mult = random.uniform(1.15, 1.45)
+
+        total_mult = combo_mult * rage_mult * crit_mult * pwr_mult * rng_mult
+        aoe_part = aoe_splash_dmg * total_mult
+        oth_part = other_dmg * total_mult
+
+        # Фаза Щита
+        cur_hp = int(wb["current_hp"])
+        sh_hp = int(wb["shield_hp"])
+        sh_trig = int(wb["shield_triggered"])
+        shield_note = ""
+
+        if sh_hp > 0:
+            eff_to_shield = aoe_part * 2.0 + oth_part * 0.5
+            dealt_shield = min(sh_hp, max(20.0, eff_to_shield))
+            sh_hp = max(0, int(sh_hp - dealt_shield))
+            overflow_ratio = max(0.0, (eff_to_shield - dealt_shield) / max(1.0, eff_to_shield))
+            hp_dmg = (aoe_part + oth_part) * overflow_ratio
+            score_dmg = round(dealt_shield + hp_dmg, 1)
+            new_hp = max(0, int(cur_hp - hp_dmg))
+            shield_note = " 💥ЩИТ СЛОМАН!" if sh_hp == 0 else f" (🛡щит -{int(dealt_shield)})"
+        else:
+            score_dmg = max(25.0, round(aoe_part + oth_part, 1))
+            new_hp = max(0, int(cur_hp - score_dmg))
+            # Активация Щита на 50% HP (один раз за босса)
+            if sh_trig == 0 and new_hp > 0 and (new_hp / max(1, wb["max_hp"])) <= 0.50:
+                sh_trig = 1
+                sh_hp = max(100, int(wb["shield_max"] or int(wb["max_hp"] * 0.20)))
+                shield_note = f" 🛡БОСС ПОДНЯЛ ЩИТ ({sh_hp:,})!"
+
+        # Контратака-оглушение (20% шанс +20с к КД; блокируется Medic или Movable)
+        has_counter_block = any(has_class(c, "Medic") or has_class(c, "Movable") for c in deck)
+        stun_until = 0
+        stun_note = ""
+        if new_hp > 0 and random.random() < 0.20:
+            if has_counter_block:
+                stun_note = " 🛡Контратака заблокирована!"
+            else:
+                stun_until = now + base_cd + 20
+                stun_note = " ⚡Оглушение (+20с КД)!"
+
+        # Монеты за сам удар (+ x1.5 в Ярости + Double Coins x2)
+        gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
+        hit_coins = int(round(max(10, min(120, score_dmg * 0.04)) * (1.5 if is_rage else 1.0) * gp_coins))
+        await db.add_coins(uid, hit_coins)
+
+        # Проверяем Вехи (75%, 50%, 25% HP)
+        milestones = list(wb.get("milestones", []))
+        newly_hit_ms: List[int] = []
+        new_pct = (new_hp / max(1, wb["max_hp"])) * 100.0
+        for ms in (75, 50, 25):
+            if ms not in milestones and new_pct <= ms:
+                milestones.append(ms)
+                newly_hit_ms.append(ms)
+
+        # Обновляем лог последних ударов
+        recent = list(wb.get("recent_hits", []))
+        tag_s = ("⚡x2 " if is_power else "") + ("💥CRIT " if is_crit else "")
+        recent.append(f"<b>{esc(u['full_name'][:14])}</b>: {tag_s}-{int(score_dmg):,}{shield_note}")
+        recent = recent[-5:]
+
+        await db.record_wb_hit_full(
+            wb["id"], uid, score_dmg, new_hp, sh_hp, sh_trig, combo_cnt, milestones, recent, stun_until
+        )
+        await db.add_quest_progress(uid, "damage", int(score_dmg))
+
+        # XP картам в колоде
+        xp_rate = cfg_float("xp_per_damage")
+        xp_each = round((score_dmg / len(deck)) * xp_rate, 2)
+        for c in deck:
+            nl, nx, _ = apply_card_xp(c["level"], c["xp"], xp_each)
+            await db.update_inv_xp(c["inv_id"], nl, nx)
+
+        # Раздаём промежуточные награды за пройденные Вехи всем участникам
+        if newly_hit_ms and new_hp > 0:
+            participants = await db.get_wb_top(wb["id"], 200)
+            for ms in newly_hit_ms:
+                ms_c = {75: 100, 50: 180, 25: 260}[ms]
+                ms_g = {75: 5, 50: 8, 25: 12}[ms]
+                for p in participants:
+                    await db.add_coins(p["user_id"], ms_c)
+                    await db.add_gems(p["user_id"], ms_g)
+
+        # Если босс ПОВЕРЖЕН — раздаём финальные награды Топ-3, долю за участие, Last Hit и шанс дропа босса!
+        if new_hp <= 0:
+            top = await db.get_wb_top(wb["id"], 200)
+            t1_u = top[0]["user_id"] if top else uid
+            t1_n = (top[0]["full_name"] or str(t1_u)) if top else u["full_name"]
+            t1_d = float(top[0]["damage"]) if top else score_dmg
+            await db.finalize_world_boss(wb["id"], "defeated", t1_u, t1_n, t1_d, uid, u["full_name"])
+
+            _, _, c_mult, _ = get_active_events()
+            base_drop = float(wb.get("drop_chance", 5.0))
+            for idx, p in enumerate(top, 1):
+                p_uid = p["user_id"]
+                pu = await db.get_user(p_uid)
+                ptb = get_user_tree_bonuses(pu)
+                pgp = 2.0 if await db.has_pass(p_uid, "double_coins") else 1.0
+                share_pct = min(1.0, p["damage"] / max(1, wb["max_hp"]))
+
+                # Награда за место + доля за вклад
+                place_c = wb["reward_top1_coins"] if idx == 1 else (wb["reward_top2_coins"] if idx == 2 else (wb["reward_top3_coins"] if idx == 3 else 0))
+                place_g = wb["reward_top1_gems"] if idx == 1 else (wb["reward_top2_gems"] if idx == 2 else (wb["reward_top3_gems"] if idx == 3 else 0))
+                part_c = max(60, int(share_pct * 800))
+                part_g = max(3, int(share_pct * 30))
+
+                lh_c = wb["last_hit_coins"] if p_uid == uid else 0
+                lh_g = wb["last_hit_gems"] if p_uid == uid else 0
+
+                tot_c = int(round((place_c + part_c + lh_c) * c_mult * ptb["coins"] * pgp))
+                tot_g = int(place_g + part_g + lh_g)
+                await db.add_coins(p_uid, tot_c)
+                await db.add_gems(p_uid, tot_g)
+
+                # Шанс выбить босса (x2 для Топ-3!)
+                drop_ch = min(95.0, base_drop * (2.0 if idx <= 3 else 1.0))
+                drop_line = ""
+                if drop_ch > 0 and (random.random() * 100.0) < drop_ch:
+                    sh = roll_shiny()
+                    _, sn = await db.give_card(p_uid, wb["card_id"], is_shiny=sh, is_infected=1)
+                    await db.add_quest_progress(p_uid, "infects", 1)
+                    drop_line = f"\n🦠💥 <b>ВЫ ВЫБИЛИ МИРОВОГО БОССА: {esc(wb['name'])}</b>{f' [#{sn:04d}]' if sn else ''}{' ✨SHINY!' if sh else ''}!"
+
+                lh_tag = "\n💀 <b>БОНУС ЗА ДОБИВАНИЕ (LAST HIT)!</b>" if p_uid == uid else ""
+                try:
+                    await bot.send_message(
+                        p_uid,
+                        f"👹🏆 <b>МИРОВОЙ БОСС {esc(wb['name'])} ПОВЕРЖЕН!</b>\n"
+                        f"Место: <b>#{idx}</b> (урон {int(p['damage']):,} | {share_pct * 100:.1f}%)\n"
+                        f"💰 <b>+{tot_c:,}</b> | 💎 <b>+{tot_g}</b>{lh_tag}{drop_line}",
+                    )
+                except Exception:
+                    pass
+            await cb.answer(f"💀💥 ФИНАЛЬНЫЙ УДАР -{int(score_dmg):,}! Босс повержен!", show_alert=True)
+        else:
+            ms_alert = f" | 🎁 Веха {'/'.join(f'{m}%' for m in newly_hit_ms)}!" if newly_hit_ms else ""
+            await cb.answer(
+                f"⚔️ -{int(score_dmg):,} урона (+{hit_coins}💰 | Комбо x{combo_mult:.2f}){shield_note}{stun_note}{ms_alert}",
+                show_alert=bool(shield_note or stun_note or newly_hit_ms),
+            )
+        await render_wb(cb, uid, bot)
+
+
+# -------------------- 🏆 ЛИДЕРБОРД --------------------
 
 async def render_top(target: Message | CallbackQuery, mode: str = "trophies"):
     meta = {
@@ -7043,7 +8580,7 @@ async def render_top(target: Message | CallbackQuery, mode: str = "trophies"):
     for i, r in enumerate(rows_db, 1):
         m = meds[i - 1] if i <= 3 else f"<b>{i}.</b>"
         extra = f" <i>({get_rank_info(int(r['val']))[1]})</i>" if mode == "trophies" else ""
-        lines.append(f"{m} {fmt_user(r)} — <b>{int(r['val'])}</b> {unit}{extra}")
+        lines.append(f"{m} {fmt_user(r)} — <b>{int(r['val']):,}</b> {unit}{extra}")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🏆 Кубки", callback_data="top:trophies"), InlineKeyboardButton(text="🦠 Зараж.", callback_data="top:infections_success"), InlineKeyboardButton(text="⚔️ Победы", callback_data="top:wins")],
         [InlineKeyboardButton(text="💥 Урон", callback_data="top:total_damage"), InlineKeyboardButton(text="💰 Монеты", callback_data="top:coins"), InlineKeyboardButton(text="💎 Gems", callback_data="top:gems")],
@@ -7062,7 +8599,7 @@ async def cb_top(cb: CallbackQuery):
     await render_top(cb, cb.data.split(":")[1])
     await cb.answer()
 # ==============================================================================
-# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v3.1 (ШТАБЫ HQ, THANKSGIVING ИНФЕКТ, КНОПКИ, GEMS)
+# 10. РАСШИРЕННАЯ АДМИН-ПАНЕЛЬ v3.2 (ПРОМОКОДЫ, РЕВОРК БОССА, ГЕЙМПАССЫ, HQ, ИВЕНТ)
 # ==============================================================================
 
 async def render_admin_home(target: Message | CallbackQuery, uid: int):
@@ -7074,18 +8611,19 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     l_m, l_s, c_m, c_s = get_active_events()
     ev_s = f"🍀x{l_m} ({l_s // 60}м) | 💰x{c_m} ({c_s // 60}м)" if (l_m > 1 or c_m > 1) else "нет"
     txt = (
-        f"⚙️ <b>АДМИН-ПАНЕЛЬ SKIBIDI VERSE v3.1</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"⚙️ <b>АДМИН-ПАНЕЛЬ SKIBIDI VERSE v3.2</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b> | 🌟 Редкостей: <b>{st['rarities']}</b>\n"
         f"🏢 Врагов HQ: <b>{st['hq_enemies']}</b> | 📦 Крейтов: <b>{st['crates']}</b> | 🪙 Валют: <b>{st['currencies']}</b>\n"
-        f"🏪 Рынок: <b>{st['market']}</b> | 📰 Update Logs: <b>{st['update_logs']}</b> | 🤖 Ботов: <b>{st['child_bots']}</b> (🟢 <b>{running_cb}</b>)\n"
+        f"🏛 Стендов Плазы: <b>{st['booths']}</b> | 🎟 Промокодов: <b>{st['promos']}</b> | 🤖 Ботов: <b>{st['child_bots']}</b> (🟢 <b>{running_cb}</b>)\n"
         f"🦃 Thanksgiving: <b>{tg_on}</b> | 🎉 Бусты: <b>{ev_s}</b>\n"
         f"🛠 Техработы: <b>{maint}</b>"
     )
     rows = []
     if perms.get("manage_events"):
         rows.append([
-            InlineKeyboardButton(text="🏢 Штабы HQ (Cam / Spk)", callback_data="adm:hq"),
-            InlineKeyboardButton(text=f"🦃 Thanksgiving ({tg_on})", callback_data="adm:tg"),
+            InlineKeyboardButton(text="🏢 Штабы HQ", callback_data="adm:hq"),
+            InlineKeyboardButton(text=f"🦃 Event ({tg_on})", callback_data="adm:tg"),
+            InlineKeyboardButton(text=f"🎟 Промо ({st['promos']})", callback_data="adm:promo"),
         ])
     r1 = []
     if perms.get("manage_cards"):
@@ -7109,9 +8647,9 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
         rows.append(r3)
     r4 = []
     if perms.get("manage_settings"):
-        r4.append(InlineKeyboardButton(text=f"🎛 Баланс ({len(SETTING_META)})", callback_data="adm:set:0"))
+        r4.append(InlineKeyboardButton(text=f"🎛 Баланс и цены ({len(SETTING_META)})", callback_data="adm:set:0"))
     if perms.get("manage_bosses"):
-        r4.append(InlineKeyboardButton(text="🌍 Мировой Босс", callback_data="adm:wb"))
+        r4.append(InlineKeyboardButton(text="👹 Мировой Босс", callback_data="adm:wb"))
     if r4:
         rows.append(r4)
     r5 = []
@@ -7148,7 +8686,410 @@ async def cb_adm_home(cb: CallbackQuery, state: FSMContext):
     await cb.answer()
 
 
-# --- АДМИН: 🏢 ШТАБЫ HQ (CAMERAMAN HQ / SPEAKERMAN HQ — ЭТАПЫ И ВРАГИ) ---
+# --- АДМИН: 🎟 ПРОМОКОДЫ (ПОЛНАЯ НАСТРОЙКА, ЛИМИТ АКТИВАЦИЙ И СРОК) ---
+
+async def _fmt_promo_reward(p: Dict[str, Any]) -> str:
+    rt, rv, rq = p["reward_type"], p["reward_val"], int(p.get("reward_qty") or 1)
+    if rt == "coins":
+        return f"{int(rv):,} 💰"
+    if rt == "gems":
+        return f"{int(rv):,} 💎"
+    if rt == "gamepass":
+        return f"{rq}x {GAMEPASSES.get(rv, (rv,))[0]}"
+    if rt == "parasite":
+        return f"{rq}x {PARASITES.get(rv, (rv,))[0]}"
+    if rt == "card":
+        c = await db.get_card(int(rv)) if str(rv).isdigit() else None
+        return f"{rq}x {c['name'] if c else f'Карта #{rv}'}"
+    return f"{rt}:{rv}"
+
+
+async def render_adm_promos(target: Message | CallbackQuery):
+    promos = await db.list_promocodes()
+    now = int(time.time())
+    lines = [
+        f"🎟 <b>ПРОМОКОДЫ (/promo)</b> (Всего: {len(promos)})",
+        "📢 Канал для игроков: <b>@ggtdcardsnews</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    rows: List[List[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text="➕ Создать промокод", callback_data="aprm:new")]
+    ]
+    if not promos:
+        lines.append("<i>Промокодов пока нет.</i>")
+    else:
+        for p in promos[:12]:
+            rew_s = await _fmt_promo_reward(p)
+            expired = p["expires_at"] > 0 and now > p["expires_at"]
+            exhausted = p["max_uses"] > 0 and p["used_count"] >= p["max_uses"]
+            st_ico = "🔴" if (not p["active"] or expired or exhausted) else "🟢"
+            lim_s = f"{p['used_count']}/{p['max_uses']}" if p["max_uses"] > 0 else f"{p['used_count']}/∞"
+            exp_s = f" | ⏳{fmt_time_left(p['expires_at'] - now)}" if p["expires_at"] > now else (" | ⌛Истёк" if expired else "")
+            lines.append(f"{st_ico} <code>{esc(p['code'])}</code> — <b>{esc(rew_s)}</b> ({lim_s}{exp_s})")
+            rows.append([
+                InlineKeyboardButton(text=f"{st_ico} {p['code']} ({lim_s})", callback_data=f"aprm:tgl:{p['code']}"),
+                InlineKeyboardButton(text="🗑", callback_data=f"aprm:del:{p['code']}"),
+            ])
+    rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "adm:promo")
+async def cb_adm_promo(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await render_adm_promos(cb)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "aprm:new")
+async def cb_aprm_new(cb: CallbackQuery, state: FSMContext):
+    await state.set_state(PromoAdminFSM.code)
+    await cb.message.answer("🎟 Введите текст нового промокода (латиница/цифры, напр. <code>UPDATE32</code>):")
+    await cb.answer()
+
+
+@router.message(PromoAdminFSM.code)
+async def fsm_aprm_code(m: Message, state: FSMContext):
+    code = re.sub(r"[^A-Za-z0-9_-]", "", (m.text or "").strip()).upper()
+    if len(code) < 2 or len(code) > 32:
+        await m.answer("❌ Код должен содержать от 2 до 32 латинских букв/цифр.")
+        return
+    await state.update_data(code=code)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💰 Монеты", callback_data="aprm:rt:coins"), InlineKeyboardButton(text="💎 Gems", callback_data="aprm:rt:gems")],
+        [InlineKeyboardButton(text="🃏 Карта", callback_data="aprm:rt:card"), InlineKeyboardButton(text="🎫 Геймпасс (ваучер)", callback_data="aprm:rt:gamepass")],
+        [InlineKeyboardButton(text="🦠 Паразиты", callback_data="aprm:rt:parasite")],
+    ])
+    await m.answer(f"🎟 Код: <code>{code}</code>\nВыберите тип награды:", reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("aprm:rt:"))
+async def cb_aprm_rt(cb: CallbackQuery, state: FSMContext):
+    rt = cb.data.split(":")[2]
+    await state.update_data(reward_type=rt)
+    if rt in ("coins", "gems"):
+        await state.set_state(PromoAdminFSM.val)
+        ico = "💰 Монет" if rt == "coins" else "💎 Gems"
+        await cb.message.answer(f"🔢 Введите количество <b>{ico}</b> за активацию (напр. <code>500</code>):")
+    elif rt == "gamepass":
+        rows = [[InlineKeyboardButton(text=title, callback_data=f"aprm:rv:{pk}")] for pk, (title, _, _) in GAMEPASSES.items()]
+        await render_view(cb, "🎫 Выберите ваучер Геймпасса для промокода:", InlineKeyboardMarkup(inline_keyboard=rows))
+    elif rt == "parasite":
+        rows = [[InlineKeyboardButton(text=name, callback_data=f"aprm:rv:{pk}")] for pk, (name, _) in PARASITES.items()]
+        await render_view(cb, "🦠 Выберите тип паразита для промокода:", InlineKeyboardMarkup(inline_keyboard=rows))
+    elif rt == "card":
+        await state.set_state(PromoAdminFSM.val)
+        await cb.message.answer("🃏 Введите <code>ID_карты количество</code> через пробел (напр. <code>12 1</code>):")
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("aprm:rv:"))
+async def cb_aprm_rv(cb: CallbackQuery, state: FSMContext):
+    rv = cb.data.split(":")[2]
+    d = await state.get_data()
+    rt = d.get("reward_type")
+    await state.update_data(reward_val=rv)
+    if rt == "parasite":
+        await state.set_state(PromoAdminFSM.val)
+        await cb.message.answer("🔢 Сколько паразитов выдавать за 1 активацию (напр. <code>3</code>)?")
+    else:
+        await state.update_data(reward_qty=1)
+        await state.set_state(PromoAdminFSM.limits)
+        await cb.message.answer(
+            "⚙️ Введите <code>лимит_активаций срок_в_часах</code> через пробел:\n"
+            "• <code>0 0</code> — безлимитный и бессрочный\n"
+            "• <code>100 24</code> — на 100 активаций и 24 часа"
+        )
+    await cb.answer()
+
+
+@router.message(PromoAdminFSM.val)
+async def fsm_aprm_val(m: Message, state: FSMContext):
+    d = await state.get_data()
+    rt = d.get("reward_type")
+    parts = (m.text or "").split()
+    try:
+        if rt in ("coins", "gems"):
+            amt = int(parts[0])
+            if amt <= 0:
+                raise ValueError
+            await state.update_data(reward_val=str(amt), reward_qty=1)
+        elif rt == "card":
+            cid = int(parts[0])
+            qty = int(parts[1]) if len(parts) > 1 else 1
+            if not await db.get_card(cid) or qty <= 0:
+                raise ValueError
+            await state.update_data(reward_val=str(cid), reward_qty=qty)
+        elif rt == "parasite":
+            qty = int(parts[0])
+            if qty <= 0:
+                raise ValueError
+            await state.update_data(reward_qty=qty)
+    except (ValueError, IndexError):
+        await m.answer("❌ Неверный формат значения. Попробуйте ещё раз.")
+        return
+
+    await state.set_state(PromoAdminFSM.limits)
+    await m.answer(
+        "⚙️ Введите <code>лимит_активаций срок_в_часах</code> через пробел:\n"
+        "• <code>0 0</code> — безлимитный и бессрочный\n"
+        "• <code>50 48</code> — на 50 активаций и 48 часов"
+    )
+
+
+@router.message(PromoAdminFSM.limits)
+async def fsm_aprm_limits(m: Message, state: FSMContext):
+    d = await state.get_data()
+    await state.clear()
+    parts = (m.text or "").split()
+    try:
+        max_uses = int(parts[0])
+        hours = int(parts[1]) if len(parts) > 1 else 0
+        if max_uses < 0 or hours < 0:
+            raise ValueError
+    except (ValueError, IndexError):
+        await m.answer("❌ Пример: <code>100 24</code> или <code>0 0</code>")
+        return
+
+    exp_ts = (int(time.time()) + hours * 3600) if hours > 0 else 0
+    await db.create_promocode(
+        d["code"], d["reward_type"], d["reward_val"], int(d.get("reward_qty", 1)), max_uses, exp_ts
+    )
+    await db.log_admin(m.from_user.id, f"Создал промокод {d['code']} ({d['reward_type']}:{d['reward_val']})")
+    await m.answer(f"✅ Промокод <code>{esc(d['code'])}</code> создан и активен!")
+    await render_adm_promos(m)
+
+
+@router.callback_query(F.data.startswith("aprm:tgl:"))
+async def cb_aprm_tgl(cb: CallbackQuery):
+    code = cb.data.split(":")[2]
+    nxt = await db.toggle_promocode(code)
+    await cb.answer("🟢 Включён!" if nxt else "🔴 Выключен!")
+    await render_adm_promos(cb)
+
+
+@router.callback_query(F.data.startswith("aprm:del:"))
+async def cb_aprm_del(cb: CallbackQuery):
+    code = cb.data.split(":")[2]
+    await db.delete_promocode(code)
+    await db.log_admin(cb.from_user.id, f"Удалил промокод {code}")
+    await cb.answer("🗑 Промокод удалён!", show_alert=True)
+    await render_adm_promos(cb)
+
+
+# --- АДМИН: 👹 ОБНОВЛЁННЫЙ МЕНЕДЖЕР МИРОВОГО БОССА ---
+
+async def render_adm_wb(target: Message | CallbackQuery, page: int = 0):
+    wb = await db.get_world_boss()
+    cards = sorted(await db.list_cards(), key=lambda c: (get_rarity(c["rarity"])["weight"], c["id"]), reverse=True)
+    per = 8
+    tp = max(1, (len(cards) + per - 1) // per)
+    page = max(0, min(page, tp - 1))
+
+    rows: List[List[InlineKeyboardButton]] = []
+    if wb:
+        left_s = fmt_time_left(int(wb["expires_at"]) - int(time.time())) if wb.get("expires_at") else "∞"
+        weak = wb.get("weakness_class") or "Single"
+        st_txt = (
+            f"🟢 <b>Активен: {esc(wb['name'])}</b>\n"
+            f"• ❤️ HP: <b>{wb['current_hp']:,} / {wb['max_hp']:,}</b> | 🛡 Щит: <b>{wb.get('shield_hp', 0):,}</b>\n"
+            f"• 🎯 Уязвимость: <b>{weak} (+35%)</b> | ⏳ Осталось: <b>{left_s}</b>\n"
+            f"• 🥇 Топ-1: {wb['reward_top1_coins']}💰 / {wb['reward_top1_gems']}💎\n"
+            f"• 🥈 Топ-2: {wb['reward_top2_coins']}💰 / {wb['reward_top2_gems']}💎\n"
+            f"• 🥉 Топ-3: {wb['reward_top3_coins']}💰 / {wb['reward_top3_gems']}💎\n"
+            f"• 💀 Last Hit: {wb['last_hit_coins']}💰 / {wb['last_hit_gems']}💎 | 🦠 Дроп: <b>{fmt_pct(wb['drop_chance'])}%</b>"
+        )
+        rows.append([
+            InlineKeyboardButton(text="📣 Анонс босса игрокам", callback_data="awb:ann"),
+            InlineKeyboardButton(text="🎁 Награды и %", callback_data="awb:rew"),
+        ])
+        rows.append([
+            InlineKeyboardButton(text="🎯 Уязвимость", callback_data="awb:weak"),
+            InlineKeyboardButton(text="🛑 Остановить Босса", callback_data="awb:stop"),
+        ])
+    else:
+        st_txt = "⚪️ <i>Сейчас нет активного Мирового Босса. Выберите карту ниже для запуска:</i>"
+
+    for c in cards[page * per : (page + 1) * per]:
+        r_ico = get_rarity(c["rarity"])["emoji"]
+        rows.append([InlineKeyboardButton(text=f"👹 Запустить: {r_ico} {c['name']}", callback_data=f"awb:sp:{c['id']}")])
+
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"awb:p:{page - 1}"))
+    nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
+    if page < tp - 1:
+        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"awb:p:{page + 1}"))
+    rows.extend([nav, [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]])
+    await render_view(target, f"👹 <b>МИРОВОЙ БОСС v3.2</b>\n━━━━━━━━━━━━━━━━━━\n{st_txt}", InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "adm:wb")
+async def cb_adm_wb(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_bosses"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await render_adm_wb(cb, 0)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("awb:p:"))
+async def cb_awb_p(cb: CallbackQuery):
+    await render_adm_wb(cb, int(cb.data.split(":")[2]))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "awb:stop")
+async def cb_awb_stop(cb: CallbackQuery):
+    await db.stop_world_boss()
+    await db.log_admin(cb.from_user.id, "Остановил Мирового Босса")
+    await cb.answer("🛑 Босс остановлен!", show_alert=True)
+    await render_adm_wb(cb, 0)
+
+
+@router.callback_query(F.data == "awb:weak")
+async def cb_awb_weak(cb: CallbackQuery):
+    wb = await db.get_world_boss()
+    if not wb:
+        await cb.answer("Нет активного босса!", show_alert=True)
+        return
+    rows = [
+        [InlineKeyboardButton(text=f"{'✅ ' if wb['weakness_class'] == k else ''}{CARD_CLASSES[k][0]} {k} (+35%)", callback_data=f"awb:wset:{k}")]
+        for k in WB_WEAKNESS_CLASSES
+    ]
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="adm:wb")])
+    await render_view(cb, "🎯 Выберите класс-уязвимость для текущего Босса:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("awb:wset:"))
+async def cb_awb_wset(cb: CallbackQuery):
+    wk = cb.data.split(":")[2]
+    wb = await db.get_world_boss()
+    if wb and wk in WB_WEAKNESS_CLASSES:
+        await db.update_world_boss(wb["id"], weakness_class=wk)
+    await cb.answer(f"✅ Уязвимость: {wk}!")
+    await render_adm_wb(cb, 0)
+
+
+@router.callback_query(F.data == "awb:rew")
+async def cb_awb_rew(cb: CallbackQuery, state: FSMContext):
+    wb = await db.get_world_boss()
+    if not wb:
+        await cb.answer("Нет активного босса!", show_alert=True)
+        return
+    await state.set_state(WbAdminFSM.edit_rewards)
+    await state.update_data(bid=wb["id"])
+    await cb.message.answer(
+        f"🎁 <b>Награды Мирового Босса</b>\n"
+        f"Введите 9 чисел через пробел:\n"
+        f"<code>топ1💰 топ2💰 топ3💰 топ1💎 топ2💎 топ3💎 ласт💰 ласт💎 дроп%</code>\n\n"
+        f"Сейчас:\n"
+        f"<code>{wb['reward_top1_coins']} {wb['reward_top2_coins']} {wb['reward_top3_coins']} "
+        f"{wb['reward_top1_gems']} {wb['reward_top2_gems']} {wb['reward_top3_gems']} "
+        f"{wb['last_hit_coins']} {wb['last_hit_gems']} {fmt_pct(wb['drop_chance'])}</code>"
+    )
+    await cb.answer()
+
+
+@router.message(WbAdminFSM.edit_rewards)
+async def fsm_awb_rew(m: Message, state: FSMContext):
+    bid = (await state.get_data()).get("bid")
+    await state.clear()
+    p = (m.text or "").split()
+    try:
+        c1, c2, c3 = int(p[0]), int(p[1]), int(p[2])
+        g1, g2, g3 = int(p[3]), int(p[4]), int(p[5])
+        lc, lg = int(p[6]), int(p[7])
+        dch = parse_float(p[8])
+        if min(c1, c2, c3, g1, g2, g3, lc, lg) < 0 or not (0.0 <= dch <= 100.0):
+            raise ValueError
+    except (ValueError, IndexError):
+        await m.answer("❌ Ошибка формата. Пример: <code>1500 1000 650 80 50 30 500 25 5.0</code>")
+        return
+    await db.update_world_boss(
+        bid,
+        reward_top1_coins=c1, reward_top2_coins=c2, reward_top3_coins=c3,
+        reward_top1_gems=g1, reward_top2_gems=g2, reward_top3_gems=g3,
+        last_hit_coins=lc, last_hit_gems=lg, drop_chance=dch,
+    )
+    await m.answer("✅ Награды и шанс дропа Босса обновлены!")
+    await render_adm_wb(m, 0)
+
+
+@router.callback_query(F.data == "awb:ann")
+async def cb_awb_ann(cb: CallbackQuery, bot: Bot):
+    wb = await db.get_world_boss()
+    if not wb:
+        await cb.answer("Нет активного босса!", show_alert=True)
+        return
+    left_s = fmt_time_left(int(wb["expires_at"]) - int(time.time())) if wb.get("expires_at") else "24ч"
+    weak = wb.get("weakness_class") or "Single"
+    w_ico = CARD_CLASSES.get(weak, ("🎯", ""))[0]
+    ann = (
+        f"🚨👹 <b>МИРОВОЙ БОСС ПОЯВИЛСЯ: {esc(wb['name'])}!</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"❤️ HP: <b>{wb['current_hp']:,} / {wb['max_hp']:,}</b> | ⏳ До побега: <b>{left_s}</b>\n"
+        f"🎯 Уязвимость: {w_ico} <b>{weak} (+35% урона)</b>\n"
+        f"🏆 Топ-1: <b>{wb['reward_top1_coins']} 💰 + {wb['reward_top1_gems']} 💎</b> | 💀 Last Hit: <b>+{wb['last_hit_coins']} 💰 +{wb['last_hit_gems']} 💎</b>\n"
+        f"🦠 Шанс выбить Босса: <b>{fmt_pct(wb['drop_chance'])}%</b> (Топ-3: x2 шанс!)\n\n"
+        f"👇 Заходи в <b>«🌐 Мультиплеер → 👹 Мировой Босс»</b> и бей вместе с сервером!"
+    )
+    uids = await db.get_active_uids()
+    await cb.answer(f"📣 Рассылаю анонс ({len(uids)} игрокам)...", show_alert=True)
+    ok = 0
+    for uid in uids:
+        try:
+            await bot.send_message(uid, ann)
+            ok += 1
+            await asyncio.sleep(0.03)
+        except Exception:
+            pass
+    await db.log_admin(cb.from_user.id, f"Анонсировал Босса {wb['name']} ({ok}/{len(uids)})")
+
+
+@router.callback_query(F.data.startswith("awb:sp:"))
+async def cb_awb_sp(cb: CallbackQuery, state: FSMContext):
+    cid = int(cb.data.split(":")[2])
+    c = await db.get_card(cid)
+    await state.set_state(WbAdminFSM.spawn_cfg)
+    await state.update_data(cid=cid)
+    await cb.message.answer(
+        f"👹 <b>Запуск Мирового Босса: {esc(c['name'] if c else str(cid))}</b>\n"
+        f"Введите через пробел: <code>HP часы_жизни шанс_дропа%</code>\n"
+        f"Пример: <code>50000 24 5.0</code>\n"
+        f"<i>(Можно просто ввести одно число HP — тогда 24 часа и 5% дропа.)</i>"
+    )
+    await cb.answer()
+
+
+@router.message(WbAdminFSM.spawn_cfg)
+async def fsm_awb_spawn(m: Message, state: FSMContext):
+    d = await state.get_data()
+    await state.clear()
+    p = (m.text or "").split()
+    try:
+        hp = max(500, int(p[0]))
+        hours = int(p[1]) if len(p) > 1 else 24
+        dch = parse_float(p[2]) if len(p) > 2 else 5.0
+        if hours < 1 or hours > 168 or not (0.0 <= dch <= 100.0):
+            raise ValueError
+    except (ValueError, IndexError):
+        await m.answer("❌ Пример: <code>50000 24 5.0</code>")
+        return
+    c = await db.get_card(d["cid"])
+    await db.spawn_world_boss(c["id"], hp, duration_hours=hours, drop_chance=dch)
+    await db.log_admin(m.from_user.id, f"Запустил Мирового Босса {c['name']} ({hp} HP, {hours}ч, {dch}%)")
+    await m.answer(
+        f"👹 Мировой Босс <b>{esc(c['name'])}</b> ({hp:,} HP, {hours}ч, дроп {fmt_pct(dch)}%) запущен!\n"
+        f"<i>Нажмите «📣 Анонс босса игрокам» ниже, чтобы оповестить сервер (или сначала настройте награды).</i>"
+    )
+    await render_adm_wb(m, 0)
+
+
+# --- АДМИН: 🏢 ШТАБЫ HQ (CAMERAMAN HQ / SPEAKERMAN HQ) ---
 
 async def render_adm_hq_home(target: Message | CallbackQuery):
     cam_en = await db.list_hq_enemies("cam")
@@ -7156,8 +9097,8 @@ async def render_adm_hq_home(target: Message | CallbackQuery):
     txt = (
         "🏢 <b>РЕДАКТОР ШТАБОВ HQ</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "Здесь настраиваются 5 сложностей (<b>Easy / Medium / Hard / Insane / Crazy</b>), "
-        "шансы 🦠 инфекта, карты-награды и обычные враги HQ (не засоряют Индекс).\n\n"
+        "Настройка 5 сложностей (<b>Easy / Medium / Hard / Insane / Crazy</b>), "
+        "шансов 🦠 инфекта, карт-наград и обычных врагов HQ.\n\n"
         f"• 📷 <b>Cameraman HQ</b> — врагов: <b>{len(cam_en)}</b>\n"
         f"• 🔊 <b>Speakerman HQ</b> — врагов: <b>{len(spk_en)}</b>"
     )
@@ -7178,11 +9119,7 @@ async def render_adm_hq_zone(target: Message | CallbackQuery, zone: str):
     all_cards = {c["id"]: c for c in await db.list_cards()}
     en_cnt = len(await db.list_hq_enemies(zone))
 
-    lines = [
-        f"🏢 <b>{esc(ztitle.upper())}</b>",
-        f"👾 Обычных врагов в пуле: <b>{en_cnt}</b>",
-        "━━━━━━━━━━━━━━━━━━",
-    ]
+    lines = [f"🏢 <b>{esc(ztitle.upper())}</b>", f"👾 Врагов в пуле: <b>{en_cnt}</b>", "━━━━━━━━━━━━━━━━━━"]
     rows: List[List[InlineKeyboardButton]] = [
         [InlineKeyboardButton(text=f"👾 Управление врагами HQ ({en_cnt})", callback_data=f"ahq:ens:{zone}")]
     ]
@@ -7192,11 +9129,10 @@ async def render_adm_hq_zone(target: Message | CallbackQuery, zone: str):
         rc = all_cards.get(int(st["reward_card_id"]))
         rname = rc["name"] if rc else "Нет награды"
         lines.append(
-            f"• <b>{dlbl}</b>: {len(st['enemy_ids'])} враг., {st['team_size']} шт. x{fmt_pct(st['stat_mult'])} | "
+            f"• <b>{dlbl}</b>: {len(st['enemy_ids'])} вр., {st['team_size']} шт. x{fmt_pct(st['stat_mult'])} | "
             f"🦠 <b>{esc(rname)}</b> ({fmt_pct(st['infect_chance'])}%)"
         )
         rows.append([InlineKeyboardButton(text=f"⚙️ {dlbl} — {rname[:16]} ({fmt_pct(st['infect_chance'])}%)", callback_data=f"ahq:st:{zone}:{dk}")])
-
     rows.append([InlineKeyboardButton(text="🔙 К штабам", callback_data="adm:hq")])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -7215,7 +9151,7 @@ async def render_adm_hq_stage(target: Message | CallbackQuery, zone: str, diff: 
     txt = (
         f"⚙️ <b>{esc(ztitle)} — {dlbl}</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"• 👾 Враги этапа: {', '.join(esc(x) for x in en_names) or '<i>не выбраны</i>'}\n"
+        f"• 👾 Враги: {', '.join(esc(x) for x in en_names) or '<i>не выбраны</i>'}\n"
         f"• 👥 В бою: <b>{st['team_size']} шт.</b> | ⚖️ Статы ИИ: <b>x{fmt_pct(st['stat_mult'])}</b>\n"
         f"• 🦠 Награда-инфект: <b>{esc(rc['name']) if rc else '❌ Не выбрана'}</b>\n"
         f"• 🎲 Базовый шанс инфекта: <b>{fmt_pct(st['infect_chance'])}%</b>\n"
@@ -7247,14 +9183,9 @@ async def render_adm_hq_stage_enemies(target: Message | CallbackQuery, zone: str
     rows: List[List[InlineKeyboardButton]] = []
     for e in enemies:
         mark = "✅ " if e["id"] in sel else "⬜ "
-        r_ico = get_rarity(e["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{mark}{r_ico} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:stent:{zone}:{diff}:{e['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{mark}{get_rarity(e['rarity'])['emoji']} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:stent:{zone}:{diff}:{e['id']}")])
     rows.append([InlineKeyboardButton(text="✅ Готово — к этапу", callback_data=f"ahq:st:{zone}:{diff}")])
-    await render_view(
-        target,
-        f"👾 <b>ВРАГИ ДЛЯ {esc(HQ_ZONES[zone][0])} ({dlbl})</b>\nОтметьте обычных врагов, которые могут выходить на этой сложности:",
-        InlineKeyboardMarkup(inline_keyboard=rows),
-    )
+    await render_view(target, f"👾 <b>ВРАГИ {esc(HQ_ZONES[zone][0])} ({dlbl})</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str, diff: str, page: int = 0):
@@ -7262,7 +9193,6 @@ async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str,
     if not st:
         return
     cards = await db.list_cards()
-    # Сначала показываем карты фракции infected, чтобы нужных агентов не искать долго
     cards.sort(key=lambda c: (0 if c["faction"] == "infected" else 1, -get_rarity(c["rarity"])["weight"], c["id"]))
     cur_cid = int(st.get("reward_card_id") or 0)
     per = 8
@@ -7272,8 +9202,7 @@ async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str,
     rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="❌ Без награды-инфекта", callback_data=f"ahq:strews:{zone}:{diff}:0")]]
     for c in cards[page * per : (page + 1) * per]:
         mark = "✅ " if c["id"] == cur_cid else ""
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{mark}{r_ico} #{c['id']} {c['name']}", callback_data=f"ahq:strews:{zone}:{diff}:{c['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{mark}{get_rarity(c['rarity'])['emoji']} #{c['id']} {c['name']}", callback_data=f"ahq:strews:{zone}:{diff}:{c['id']}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"ahq:strew:{zone}:{diff}:{page - 1}"))
@@ -7281,7 +9210,7 @@ async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str,
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"ahq:strew:{zone}:{diff}:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 К этапу", callback_data=f"ahq:st:{zone}:{diff}")]])
-    await render_view(target, f"🦠 <b>НАГРАДА-ИНФЕКТ ДЛЯ {HQ_DIFFS[diff][0]}</b> (стр. {page + 1}/{tp}):", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🦠 <b>НАГРАДА-ИНФЕКТ ДЛЯ {HQ_DIFFS[diff][0]}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_hq_enemies_list(target: Message | CallbackQuery, zone: str):
@@ -7289,11 +9218,9 @@ async def render_adm_hq_enemies_list(target: Message | CallbackQuery, zone: str)
     ztitle, _ = HQ_ZONES[zone]
     rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Создать врага HQ", callback_data=f"ahq:ennew:{zone}")]]
     for e in enemies:
-        r_ico = get_rarity(e["rarity"])["emoji"]
-        c_ico = format_classes_icons(e["class_type"])
-        rows.append([InlineKeyboardButton(text=f"{r_ico}{c_ico} #{e['id']} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:ened:{e['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{get_rarity(e['rarity'])['emoji']}{format_classes_icons(e['class_type'])} #{e['id']} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:ened:{e['id']}")])
     rows.append([InlineKeyboardButton(text=f"🔙 К {ztitle}", callback_data=f"ahq:z:{zone}")])
-    await render_view(target, f"👾 <b>ВРАГИ {esc(ztitle.upper())}</b> (не попадают в Индекс):", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"👾 <b>ВРАГИ {esc(ztitle.upper())}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_hq_enemy_editor(target: Message | CallbackQuery, eid: int):
@@ -7303,8 +9230,7 @@ async def render_adm_hq_enemy_editor(target: Message | CallbackQuery, eid: int):
         return
     r = get_rarity(e["rarity"])
     txt = (
-        f"👾 <b>ВРАГ HQ #{eid}: {esc(e['name'])}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
+        f"👾 <b>ВРАГ HQ #{eid}: {esc(e['name'])}</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"• Штаб: <b>{esc(HQ_ZONES[e['zone']][0])}</b>\n"
         f"• Редкость: {r['emoji']} <b>{esc(r['name'])}</b>\n"
         f"• Классы: {format_classes_icons(e['class_type'])} <b>{esc(format_classes_label(e['class_type']))}</b>\n"
@@ -7312,7 +9238,7 @@ async def render_adm_hq_enemy_editor(target: Message | CallbackQuery, eid: int):
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Имя", callback_data=f"ahq:enf:{eid}:name"), InlineKeyboardButton(text="❤️ HP", callback_data=f"ahq:enf:{eid}:hp"), InlineKeyboardButton(text="⚔️ ATK", callback_data=f"ahq:enf:{eid}:atk")],
-        [InlineKeyboardButton(text="🌟 Редкость (кнопки)", callback_data=f"ahq:enrar:{eid}"), InlineKeyboardButton(text="🎯 Классы (кнопки)", callback_data=f"ahq:encls:{eid}")],
+        [InlineKeyboardButton(text="🌟 Редкость", callback_data=f"ahq:enrar:{eid}"), InlineKeyboardButton(text="🎯 Классы", callback_data=f"ahq:encls:{eid}")],
         [InlineKeyboardButton(text="🗑 Удалить врага", callback_data=f"ahq:endel:{eid}")],
         [InlineKeyboardButton(text="🔙 К врагам HQ", callback_data=f"ahq:ens:{e['zone']}")],
     ])
@@ -7375,7 +9301,6 @@ async def cb_ahq_strew(cb: CallbackQuery):
 async def cb_ahq_strews(cb: CallbackQuery):
     _, _, zone, diff, cid_s = cb.data.split(":")
     await db.update_hq_stage(zone, diff, reward_card_id=int(cid_s))
-    await db.log_admin(cb.from_user.id, f"HQ {zone}/{diff} reward_card_id={cid_s}")
     await cb.answer("✅ Награда-инфект обновлена!", show_alert=True)
     await render_adm_hq_stage(cb, zone, diff)
 
@@ -7385,17 +9310,16 @@ async def cb_ahq_stf(cb: CallbackQuery, state: FSMContext):
     _, _, zone, diff, fld = cb.data.split(":")
     st = await db.get_hq_stage(zone, diff)
     if not st:
-        await cb.answer("Этап не найден.", show_alert=True)
         return
     await state.set_state(HqAdminFSM.st_edit_val)
     await state.update_data(zone=zone, diff=diff, fld=fld)
     if fld == "infect_chance":
-        await cb.message.answer(f"🎲 Введите новый базовый шанс инфекта в % (сейчас: <code>{fmt_pct(st['infect_chance'])}%</code>, напр. <code>2.5%</code> или <code>0.5</code>):")
+        await cb.message.answer(f"🎲 Введите новый базовый шанс инфекта в % (сейчас: <code>{fmt_pct(st['infect_chance'])}%</code>):")
     elif fld == "team_mult":
-        await cb.message.answer(f"👥 Введите <code>кол-во_врагов(1..4) множитель_ИИ</code> (сейчас: <code>{st['team_size']} {fmt_pct(st['stat_mult'])}</code>):")
+        await cb.message.answer(f"👥 Введите <code>кол-во(1..4) множитель_ИИ</code> (сейчас: <code>{st['team_size']} {fmt_pct(st['stat_mult'])}</code>):")
     elif fld == "rewards":
         await cb.message.answer(
-            f"💰 Введите 6 чисел через пробел:\n<code>монеты_мин монеты_макс гемы_мин гемы_макс кубки_вин кубки_луз</code>\n"
+            f"💰 Введите 6 чисел: <code>мон_мин мон_макс гем_мин гем_макс куб_вин куб_луз</code>\n"
             f"Сейчас: <code>{st['coins_min']} {st['coins_max']} {st['gems_min']} {st['gems_max']} {st['trophies_win']} {st['trophies_lose']}</code>"
         )
     await cb.answer()
@@ -7426,7 +9350,6 @@ async def fsm_ahq_st_save(m: Message, state: FSMContext):
     except (ValueError, IndexError):
         await m.answer("❌ Неверный формат данных.")
         return
-    await db.log_admin(m.from_user.id, f"HQ {zone}/{diff} обновил {fld}")
     await render_adm_hq_stage(m, zone, diff)
 
 
@@ -7441,11 +9364,7 @@ async def cb_ahq_ennew(cb: CallbackQuery, state: FSMContext):
     zone = cb.data.split(":")[2]
     await state.set_state(HqAdminFSM.en_create)
     await state.update_data(zone=zone)
-    await cb.message.answer(
-        f"➕ <b>Новый враг для {esc(HQ_ZONES[zone][0])}</b>\n"
-        f"Введите через <code>|</code>:\n<code>Имя | HP | ATK</code>\n"
-        f"Пример: <code>Plunger Cameraman | 240 | 75</code>"
-    )
+    await cb.message.answer(f"➕ Новый враг HQ ({esc(HQ_ZONES[zone][0])})\nФормат: <code>Имя | HP | ATK</code>")
     await cb.answer()
 
 
@@ -7455,16 +9374,13 @@ async def fsm_ahq_ennew(m: Message, state: FSMContext):
     await state.clear()
     parts = [x.strip() for x in (m.text or "").split("|")]
     try:
-        nm = parts[0]
-        hp = max(10, int(parts[1]))
-        atk = max(5, int(parts[2]))
+        nm, hp, atk = parts[0], max(10, int(parts[1])), max(5, int(parts[2]))
         if not nm:
             raise ValueError
     except (ValueError, IndexError):
         await m.answer("❌ Пример: <code>Plunger Cameraman | 240 | 75</code>")
         return
     eid = await db.create_hq_enemy(zone, nm, "epic", "Single", hp, atk)
-    await db.log_admin(m.from_user.id, f"Создал врага HQ #{eid} {nm} ({zone})")
     await render_adm_hq_enemy_editor(m, eid)
 
 
@@ -7479,7 +9395,7 @@ async def cb_ahq_enf(cb: CallbackQuery, state: FSMContext):
     _, _, eid_s, fld = cb.data.split(":")
     await state.set_state(HqAdminFSM.en_edit_val)
     await state.update_data(eid=int(eid_s), fld=fld)
-    await cb.message.answer(f"Введите новое значение для <b>{fld}</b> врага HQ:")
+    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>:")
     await cb.answer()
 
 
@@ -7490,9 +9406,7 @@ async def fsm_ahq_en_val(m: Message, state: FSMContext):
     eid, fld = d["eid"], d["fld"]
     try:
         val: Any = int((m.text or "").strip()) if fld in ("hp", "atk") else (m.text or "").strip()
-        if fld in ("hp", "atk") and val <= 0:
-            raise ValueError
-        if fld == "name" and not val:
+        if (fld in ("hp", "atk") and val <= 0) or (fld == "name" and not val):
             raise ValueError
     except ValueError:
         await m.answer("❌ Неверное значение.")
@@ -7563,18 +9477,11 @@ async def cb_ahq_endel(cb: CallbackQuery):
     await render_adm_hq_enemies_list(cb, zone)
 
 
-# --- АДМИН: ПОСТОЯННЫЕ АПДЕЙТ-ЛОГИ (/updatelog) ---
+# --- АДМИН: АПДЕЙТ-ЛОГИ (/updatelog) ---
 
 async def render_adm_ulogs(target: Message | CallbackQuery):
     logs = await db.list_update_logs()
-    lines = [
-        f"📰 <b>УПРАВЛЕНИЕ АПДЕЙТ-ЛОГАМИ (/updatelog)</b> ({len(logs)})",
-        "━━━━━━━━━━━━━━━━━━",
-        "Все записи навсегда сохраняются в базе и доступны игрокам по команде /updatelog.",
-    ]
-    rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text="➕ Добавить Update Log", callback_data="aul:new")]
-    ]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Добавить Update Log", callback_data="aul:new")]]
     for item in logs[:10]:
         dt = datetime.fromtimestamp(item["created_at"]).strftime("%d.%m") if item.get("created_at") else "—"
         rows.append([
@@ -7582,7 +9489,7 @@ async def render_adm_ulogs(target: Message | CallbackQuery):
             InlineKeyboardButton(text="🗑", callback_data=f"aul:del:{item['id']}"),
         ])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
-    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"📰 <b>УПРАВЛЕНИЕ /updatelog</b> ({len(logs)} записей)", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data == "adm:ulogs")
@@ -7597,48 +9504,34 @@ async def cb_adm_ulogs(cb: CallbackQuery):
 @router.callback_query(F.data == "aul:new")
 async def cb_aul_new(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.add_ulog)
-    await cb.message.answer(
-        "📰 <b>Добавление нового Update Log</b>\n"
-        "Отправьте в одном сообщении:\n"
-        "<code>v3.2 | Заголовок обновления</code>\n"
-        "<code>• Пункт 1...</code>\n"
-        "<code>• Пункт 2...</code>"
-    )
+    await cb.message.answer("📰 Отправьте:\n<code>v3.3 | Заголовок</code>\n<code>• Пункт 1...</code>")
     await cb.answer()
 
 
 @router.message(TgAdminFSM.add_ulog)
 async def fsm_aul_save(m: Message, state: FSMContext):
     await state.clear()
-    raw = (m.text or "").strip()
-    lines = raw.splitlines()
+    lines = (m.text or "").strip().splitlines()
     if not lines:
-        await m.answer("❌ Пустое сообщение.")
         return
-    header = lines[0]
-    if "|" in header:
-        ver, title = [p.strip() for p in header.split("|", 1)]
+    if "|" in lines[0]:
+        ver, title = [p.strip() for p in lines[0].split("|", 1)]
         body = "\n".join(lines[1:]).strip() or title
     else:
-        ver = f"v{datetime.now().strftime('%m.%d')}"
-        title = header.strip()
-        body = "\n".join(lines[1:]).strip() or title
-    lid = await db.add_update_log(ver, title, body)
-    await db.log_admin(m.from_user.id, f"Добавил Update Log #{lid}: {ver} {title}")
-    await m.answer(f"✅ Запись <b>{esc(ver)} — {esc(title)}</b> сохранена в /updatelog!")
+        ver, title, body = f"v{datetime.now().strftime('%m.%d')}", lines[0].strip(), "\n".join(lines[1:]).strip() or lines[0].strip()
+    await db.add_update_log(ver, title, body)
+    await m.answer(f"✅ Запись <b>{esc(ver)}</b> добавлена!")
     await render_adm_ulogs(m)
 
 
 @router.callback_query(F.data.startswith("aul:del:"))
 async def cb_aul_del(cb: CallbackQuery):
-    lid = int(cb.data.split(":")[2])
-    await db.delete_update_log(lid)
-    await db.log_admin(cb.from_user.id, f"Удалил Update Log #{lid}")
-    await cb.answer("🗑 Запись удалена!", show_alert=True)
+    await db.delete_update_log(int(cb.data.split(":")[2]))
+    await cb.answer("🗑 Удалено!", show_alert=True)
     await render_adm_ulogs(cb)
 
 
-# --- АДМИН: THANKSGIVING EVENT (+ НАГРАДЫ-ИНФЕКТ И ШАНСЫ ЗА EASY/MED/HARD) ---
+# --- АДМИН: THANKSGIVING EVENT ---
 
 async def render_adm_tg_home(target: Message | CallbackQuery):
     tg_on = GAME_SETTINGS.get("tg_enabled", "1") == "1"
@@ -7646,7 +9539,6 @@ async def render_adm_tg_home(target: Message | CallbackQuery):
     cur_id = cfg_int("tg_currency_id")
     cur_obj = await db.get_currency(cur_id) if cur_id else None
     cur_name = cur_obj["name"] if cur_obj else "Не выбрана"
-
     cr_id = cfg_int("tg_crate_id")
     cr_obj = await db.get_crate(cr_id) if cr_id else None
     cr_label = f"{cr_obj['name']} ({cr_obj['price']} {cur_name})" if cr_obj else "❌ Не выбран"
@@ -7654,60 +9546,28 @@ async def render_adm_tg_home(target: Message | CallbackQuery):
     all_c = {c["id"]: c for c in await db.list_cards()}
 
     def _inf_txt(mk: str) -> str:
-        cid = cfg_int(f"tg_inf_card_{mk}")
-        c = all_c.get(cid)
+        c = all_c.get(cfg_int(f"tg_inf_card_{mk}"))
         ch = fmt_pct(cfg_float(f"tg_inf_chance_{mk}"))
         return f"🦠 {esc(c['name'])} ({ch}%)" if c else "🦠 по убитым врагам"
 
     txt = (
-        f"🦃 <b>РЕДАКТОР THANKSGIVING EVENT</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"• Статус: <b>{'🟢 ВКЛЮЧЁН' if tg_on else '🔴 ВЫКЛЮЧЕН'}</b> | Название: <b>{esc(tg_name)}</b>\n"
+        f"🦃 <b>РЕДАКТОР THANKSGIVING EVENT</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"• Статус: <b>{'🟢 ВКЛ' if tg_on else '🔴 ВЫКЛ'}</b> | <b>{esc(tg_name)}</b>\n"
         f"• Валюта: <b>{esc(cur_name)}</b> | Крейт: <b>{esc(cr_label)}</b>\n"
-        f"• Заражение в ивенте: <b>{'🟢 ВКЛ' if allow_inf else '🔴 ВЫКЛ'}</b>\n\n"
-        f"⚔️ <b>Режимы (враги / отряд / статы / награда / инфект):</b>\n"
-        f"• 🟢 Easy: <b>{len(cfg_id_list('tg_enemies_easy'))}</b> карт | <b>{cfg_int('tg_team_easy')}</b> шт. x<b>{cfg_float('tg_mult_easy')}</b> | <b>{cfg_int('tg_rew_easy_min')}–{cfg_int('tg_rew_easy_max')}</b> 🍗\n   └ {_inf_txt('easy')}\n"
-        f"• 🟡 Med: <b>{len(cfg_id_list('tg_enemies_med'))}</b> карт | <b>{cfg_int('tg_team_med')}</b> шт. x<b>{cfg_float('tg_mult_med')}</b> | <b>{cfg_int('tg_rew_med_min')}–{cfg_int('tg_rew_med_max')}</b> 🍗\n   └ {_inf_txt('med')}\n"
-        f"• 🔴 Hard: <b>{len(cfg_id_list('tg_enemies_hard'))}</b> карт | <b>{cfg_int('tg_team_hard')}</b> шт. x<b>{cfg_float('tg_mult_hard')}</b> | <b>{cfg_int('tg_rew_hard_min')}–{cfg_int('tg_rew_hard_max')}</b> 🍗\n   └ {_inf_txt('hard')}"
+        f"• Заражение: <b>{'🟢 ВКЛ' if allow_inf else '🔴 ВЫКЛ'}</b>\n\n"
+        f"• 🟢 Easy: {len(cfg_id_list('tg_enemies_easy'))} вр. | {cfg_int('tg_team_easy')} шт. x{cfg_float('tg_mult_easy')} | {cfg_int('tg_rew_easy_min')}–{cfg_int('tg_rew_easy_max')} 🍗 | {_inf_txt('easy')}\n"
+        f"• 🟡 Med: {len(cfg_id_list('tg_enemies_med'))} вр. | {cfg_int('tg_team_med')} шт. x{cfg_float('tg_mult_med')} | {cfg_int('tg_rew_med_min')}–{cfg_int('tg_rew_med_max')} 🍗 | {_inf_txt('med')}\n"
+        f"• 🔴 Hard: {len(cfg_id_list('tg_enemies_hard'))} вр. | {cfg_int('tg_team_hard')} шт. x{cfg_float('tg_mult_hard')} | {cfg_int('tg_rew_hard_min')}–{cfg_int('tg_rew_hard_max')} 🍗 | {_inf_txt('hard')}"
     )
-
     rows = [
-        [
-            InlineKeyboardButton(text="🔴 Выключить ивент" if tg_on else "🟢 Включить ивент", callback_data="atg:tgl"),
-            InlineKeyboardButton(text="✏️ Название", callback_data="atg:name"),
-        ],
-        [
-            InlineKeyboardButton(text="👾 Враги Easy", callback_data="atg:en:easy:0"),
-            InlineKeyboardButton(text="👾 Med", callback_data="atg:en:med:0"),
-            InlineKeyboardButton(text="👾 Hard", callback_data="atg:en:hard:0"),
-        ],
-        [
-            InlineKeyboardButton(text="🦠 Инфект Easy", callback_data="atg:infc:easy:0"),
-            InlineKeyboardButton(text="🦠 Med", callback_data="atg:infc:med:0"),
-            InlineKeyboardButton(text="🦠 Hard", callback_data="atg:infc:hard:0"),
-        ],
-        [
-            InlineKeyboardButton(text="🎲 % Easy", callback_data="atg:infch:easy"),
-            InlineKeyboardButton(text="🎲 % Med", callback_data="atg:infch:med"),
-            InlineKeyboardButton(text="🎲 % Hard", callback_data="atg:infch:hard"),
-        ],
-        [
-            InlineKeyboardButton(text="📦 Выбрать крейт", callback_data="atg:cr"),
-            InlineKeyboardButton(text="🪙 Валюта ивента", callback_data="atg:cur"),
-        ],
-        [
-            InlineKeyboardButton(text="🍗 Награда Easy", callback_data="atg:rew:easy"),
-            InlineKeyboardButton(text="🍗 Med", callback_data="atg:rew:med"),
-            InlineKeyboardButton(text="🍗 Hard", callback_data="atg:rew:hard"),
-        ],
-        [
-            InlineKeyboardButton(text="⚖️ Статы ИИ (x)", callback_data="atg:mult"),
-            InlineKeyboardButton(text="👥 Кол-во врагов", callback_data="atg:team"),
-        ],
-        [
-            InlineKeyboardButton(text=f"🦠 Заражение: {'ВКЛ' if allow_inf else 'ВЫКЛ'}", callback_data="atg:inf"),
-            InlineKeyboardButton(text="📢 Анонс игрокам", callback_data="atg:ann"),
-        ],
+        [InlineKeyboardButton(text="🔴 Выключить" if tg_on else "🟢 Включить", callback_data="atg:tgl"), InlineKeyboardButton(text="✏️ Название", callback_data="atg:name")],
+        [InlineKeyboardButton(text="👾 Враги Easy", callback_data="atg:en:easy:0"), InlineKeyboardButton(text="👾 Med", callback_data="atg:en:med:0"), InlineKeyboardButton(text="👾 Hard", callback_data="atg:en:hard:0")],
+        [InlineKeyboardButton(text="🦠 Инфект Easy", callback_data="atg:infc:easy:0"), InlineKeyboardButton(text="🦠 Med", callback_data="atg:infc:med:0"), InlineKeyboardButton(text="🦠 Hard", callback_data="atg:infc:hard:0")],
+        [InlineKeyboardButton(text="🎲 % Easy", callback_data="atg:infch:easy"), InlineKeyboardButton(text="🎲 % Med", callback_data="atg:infch:med"), InlineKeyboardButton(text="🎲 % Hard", callback_data="atg:infch:hard")],
+        [InlineKeyboardButton(text="📦 Крейт", callback_data="atg:cr"), InlineKeyboardButton(text="🪙 Валюта", callback_data="atg:cur")],
+        [InlineKeyboardButton(text="🍗 Нагр. Easy", callback_data="atg:rew:easy"), InlineKeyboardButton(text="🍗 Med", callback_data="atg:rew:med"), InlineKeyboardButton(text="🍗 Hard", callback_data="atg:rew:hard")],
+        [InlineKeyboardButton(text="⚖️ Статы ИИ", callback_data="atg:mult"), InlineKeyboardButton(text="👥 Кол-во", callback_data="atg:team")],
+        [InlineKeyboardButton(text=f"🦠 Заражение: {'ВКЛ' if allow_inf else 'ВЫКЛ'}", callback_data="atg:inf"), InlineKeyboardButton(text="📢 Анонс", callback_data="atg:ann")],
         [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ]
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
@@ -7715,33 +9575,23 @@ async def render_adm_tg_home(target: Message | CallbackQuery):
 
 async def render_adm_tg_enemies(target: Message | CallbackQuery, mode: str, page: int = 0):
     cards = await db.list_cards()
-    key = f"tg_enemies_{mode}"
-    selected = set(cfg_id_list(key))
+    selected = set(cfg_id_list(f"tg_enemies_{mode}"))
     per = 10
     tp = max(1, (len(cards) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    m_label = TG_MODES.get(mode, mode)
-    txt = (
-        f"👾 <b>ВРАГИ ДЛЯ {m_label} (Thanksgiving)</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"Выбрано карт: <b>{len(selected)}</b> (нажимайте на карты ниже, чтобы добавить/убрать)."
-    )
     rows: List[List[InlineKeyboardButton]] = [[
-        InlineKeyboardButton(text="✅ Выбрать всех", callback_data=f"atg:eall:{mode}:{page}"),
+        InlineKeyboardButton(text="✅ Всех", callback_data=f"atg:eall:{mode}:{page}"),
         InlineKeyboardButton(text="🧹 Очистить", callback_data=f"atg:eclr:{mode}:{page}"),
     ]]
     row: List[InlineKeyboardButton] = []
     for c in cards[page * per : (page + 1) * per]:
         mark = "✅ " if c["id"] in selected else "⬜ "
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        row.append(InlineKeyboardButton(text=f"{mark}{r_ico}{c['name'][:13]}", callback_data=f"atg:et:{mode}:{c['id']}:{page}"))
+        row.append(InlineKeyboardButton(text=f"{mark}{get_rarity(c['rarity'])['emoji']}{c['name'][:13]}", callback_data=f"atg:et:{mode}:{c['id']}:{page}"))
         if len(row) == 2:
             rows.append(row)
             row = []
     if row:
         rows.append(row)
-
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"atg:en:{mode}:{page - 1}"))
@@ -7749,7 +9599,7 @@ async def render_adm_tg_enemies(target: Message | CallbackQuery, mode: str, page
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"atg:en:{mode}:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 К Thanksgiving", callback_data="adm:tg")]])
-    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"👾 <b>ВРАГИ {TG_MODES.get(mode, mode)}</b> (выбрано: {len(selected)}):", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_tg_inf_card_picker(target: Message | CallbackQuery, mode: str, page: int = 0):
@@ -7759,12 +9609,10 @@ async def render_adm_tg_inf_card_picker(target: Message | CallbackQuery, mode: s
     per = 8
     tp = max(1, (len(cards) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="🔄 Сбросить (обычный инфект убитых врагов)", callback_data=f"atg:infcs:{mode}:0")]]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="🔄 Сбросить (обычный инфект врагов)", callback_data=f"atg:infcs:{mode}:0")]]
     for c in cards[page * per : (page + 1) * per]:
         mark = "✅ " if c["id"] == cur_cid else ""
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        rows.append([InlineKeyboardButton(text=f"{mark}{r_ico} #{c['id']} {c['name']}", callback_data=f"atg:infcs:{mode}:{c['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{mark}{get_rarity(c['rarity'])['emoji']} #{c['id']} {c['name']}", callback_data=f"atg:infcs:{mode}:{c['id']}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"atg:infc:{mode}:{page - 1}"))
@@ -7772,7 +9620,7 @@ async def render_adm_tg_inf_card_picker(target: Message | CallbackQuery, mode: s
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"atg:infc:{mode}:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 К Thanksgiving", callback_data="adm:tg")]])
-    await render_view(target, f"🦠 <b>ЗАРАЖЁННАЯ НАГРАДА ДЛЯ {TG_MODES.get(mode, mode)} (Thanksgiving)</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🦠 <b>ЗАРАЖЁННАЯ НАГРАДА {TG_MODES.get(mode, mode)}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data == "adm:tg")
@@ -7786,15 +9634,11 @@ async def cb_adm_tg(cb: CallbackQuery):
 
 @router.callback_query(F.data == "atg:tgl")
 async def cb_atg_tgl(cb: CallbackQuery):
-    if not await db.has_perm(cb.from_user.id, "manage_events"):
-        await cb.answer("Нет прав!", show_alert=True)
-        return
     nxt = "0" if GAME_SETTINGS.get("tg_enabled", "1") == "1" else "1"
     await db.set_setting("tg_enabled", nxt)
     if nxt == "0":
         await db.reset_all_event_modes()
-    await db.log_admin(cb.from_user.id, f"Thanksgiving enabled={nxt}")
-    await cb.answer("🟢 Ивент ВКЛЮЧЁН!" if nxt == "1" else "🔴 Ивент ВЫКЛЮЧЕН!", show_alert=True)
+    await cb.answer("🟢 ВКЛ!" if nxt == "1" else "🔴 ВЫКЛ!", show_alert=True)
     await render_adm_tg_home(cb)
 
 
@@ -7802,8 +9646,8 @@ async def cb_atg_tgl(cb: CallbackQuery):
 async def cb_atg_inf(cb: CallbackQuery):
     nxt = "0" if GAME_SETTINGS.get("tg_allow_infect", "1") == "1" else "1"
     await db.set_setting("tg_allow_infect", nxt)
-    await cb.answer("🦠 Заражение ВКЛ!" if nxt == "1" else "🚫 Заражение ВЫКЛ!")
     await render_adm_tg_home(cb)
+    await cb.answer("Обновлено!")
 
 
 @router.callback_query(F.data.startswith("atg:infc:"))
@@ -7817,8 +9661,7 @@ async def cb_atg_infc(cb: CallbackQuery):
 async def cb_atg_infcs(cb: CallbackQuery):
     _, _, mode, cid_s = cb.data.split(":")
     await db.set_setting(f"tg_inf_card_{mode}", cid_s)
-    await db.log_admin(cb.from_user.id, f"Thanksgiving inf_card_{mode}={cid_s}")
-    await cb.answer("✅ Заражённая награда обновлена!", show_alert=True)
+    await cb.answer("✅ Обновлено!", show_alert=True)
     await render_adm_tg_home(cb)
 
 
@@ -7827,8 +9670,7 @@ async def cb_atg_infch(cb: CallbackQuery, state: FSMContext):
     mode = cb.data.split(":")[2]
     await state.set_state(TgAdminFSM.edit_inf_ch)
     await state.update_data(mode=mode)
-    cur = fmt_pct(cfg_float(f"tg_inf_chance_{mode}"))
-    await cb.message.answer(f"🎲 Введите новый базовый шанс инфекта (%) для <b>{TG_MODES.get(mode, mode)}</b> (сейчас: <code>{cur}%</code>):")
+    await cb.message.answer(f"🎲 Введите шанс инфекта (%) для {TG_MODES.get(mode, mode)} (сейчас: <code>{fmt_pct(cfg_float(f'tg_inf_chance_{mode}'))}%</code>):")
     await cb.answer()
 
 
@@ -7841,7 +9683,7 @@ async def fsm_atg_infch(m: Message, state: FSMContext):
         if not (0.0 <= ch <= 100.0):
             raise ValueError
     except ValueError:
-        await m.answer("❌ Введите число от 0 до 100 (напр. <code>3.5%</code>).")
+        await m.answer("❌ От 0 до 100.")
         return
     await db.set_setting(f"tg_inf_chance_{mode}", str(ch))
     await render_adm_tg_home(m)
@@ -7850,16 +9692,15 @@ async def fsm_atg_infch(m: Message, state: FSMContext):
 @router.callback_query(F.data == "atg:name")
 async def cb_atg_name(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.edit_name)
-    await cb.message.answer("✏️ Введите новое название ивента:")
+    await cb.message.answer("✏️ Новое название ивента:")
     await cb.answer()
 
 
 @router.message(TgAdminFSM.edit_name)
 async def fsm_atg_name(m: Message, state: FSMContext):
     await state.clear()
-    nm = (m.text or "").strip()
-    if nm:
-        await db.set_setting("tg_name", nm)
+    if (m.text or "").strip():
+        await db.set_setting("tg_name", m.text.strip())
     await render_adm_tg_home(m)
 
 
@@ -7888,10 +9729,9 @@ async def cb_atg_et(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("atg:eall:"))
 async def cb_atg_eall(cb: CallbackQuery):
     _, _, mode, p = cb.data.split(":")
-    ids = [c["id"] for c in await db.list_cards()]
-    await db.set_setting(f"tg_enemies_{mode}", json.dumps(ids))
+    await db.set_setting(f"tg_enemies_{mode}", json.dumps([c["id"] for c in await db.list_cards()]))
     await render_adm_tg_enemies(cb, mode, int(p))
-    await cb.answer("✅ Выбраны все карты!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("atg:eclr:"))
@@ -7899,7 +9739,7 @@ async def cb_atg_eclr(cb: CallbackQuery):
     _, _, mode, p = cb.data.split(":")
     await db.set_setting(f"tg_enemies_{mode}", "[]")
     await render_adm_tg_enemies(cb, mode, int(p))
-    await cb.answer("🧹 Список очищен!")
+    await cb.answer()
 
 
 @router.callback_query(F.data == "atg:cr")
@@ -7907,10 +9747,7 @@ async def cb_atg_cr(cb: CallbackQuery):
     crates = await db.list_crates()
     cur_tg = cfg_int("tg_crate_id")
     curs = {c["id"]: c["name"] for c in await db.list_currencies()}
-    rows = [
-        [InlineKeyboardButton(text="✨ Создать «🦃 Thanksgiving Crate» (250 🍗)", callback_data="atg:cr_quick")],
-        [InlineKeyboardButton(text="❌ Сбросить выбор крейта", callback_data="atg:crset:0")],
-    ]
+    rows = [[InlineKeyboardButton(text="❌ Сбросить", callback_data="atg:crset:0")]]
     for c in crates:
         mark = "✅ " if c["id"] == cur_tg else ""
         cn = "💰" if c["currency_id"] == 0 else ("💎" if c["currency_id"] == -1 else curs.get(c["currency_id"], "💰"))
@@ -7920,29 +9757,11 @@ async def cb_atg_cr(cb: CallbackQuery):
     await cb.answer()
 
 
-@router.callback_query(F.data == "atg:cr_quick")
-async def cb_atg_cr_quick(cb: CallbackQuery):
-    tg_cur = cfg_int("tg_currency_id")
-    new_id = await db.create_crate(
-        name="🦃 Thanksgiving Crate",
-        desc="Эксклюзивный праздничный крейт за 🍗 Turkey Legs!",
-        currency_id=tg_cur,
-        price=250,
-        cards_map={},
-        photo_id="",
-    )
-    await db.set_setting("tg_crate_id", str(new_id))
-    await db.log_admin(cb.from_user.id, f"Создал Thanksgiving Crate #{new_id}")
-    await cb.answer("✅ Крейт создан за 250! Добавьте в него карты!", show_alert=True)
-    await render_adm_crate_editor(cb, new_id)
-
-
 @router.callback_query(F.data.startswith("atg:crset:"))
 async def cb_atg_crset(cb: CallbackQuery):
-    cid = int(cb.data.split(":")[2])
-    await db.set_setting("tg_crate_id", str(cid))
-    await cb.answer("✅ Ивентовый крейт обновлён!", show_alert=True)
+    await db.set_setting("tg_crate_id", cb.data.split(":")[2])
     await render_adm_tg_home(cb)
+    await cb.answer("✅ Обновлено!")
 
 
 @router.callback_query(F.data == "atg:cur")
@@ -7951,19 +9770,17 @@ async def cb_atg_cur(cb: CallbackQuery):
     cur_tg = cfg_int("tg_currency_id")
     rows = [[InlineKeyboardButton(text=("✅ " if cur_tg == 0 else "") + "💰 Монеты", callback_data="atg:curset:0")]]
     for c in curs:
-        mark = "✅ " if c["id"] == cur_tg else ""
-        rows.append([InlineKeyboardButton(text=f"{mark}{c['name']}", callback_data=f"atg:curset:{c['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{'✅ ' if c['id'] == cur_tg else ''}{c['name']}", callback_data=f"atg:curset:{c['id']}")])
     rows.append([InlineKeyboardButton(text="🔙 К Thanksgiving", callback_data="adm:tg")])
-    await render_view(cb, "🪙 <b>ВЫБОР ВАЛЮТЫ ИВЕНТА</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(cb, "🪙 <b>ВАЛЮТА ИВЕНТА</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
 
 @router.callback_query(F.data.startswith("atg:curset:"))
 async def cb_atg_curset(cb: CallbackQuery):
-    cid = int(cb.data.split(":")[2])
-    await db.set_setting("tg_currency_id", str(cid))
-    await cb.answer("✅ Валюта ивента обновлена!", show_alert=True)
+    await db.set_setting("tg_currency_id", cb.data.split(":")[2])
     await render_adm_tg_home(cb)
+    await cb.answer("✅ Обновлено!")
 
 
 @router.callback_query(F.data.startswith("atg:rew:"))
@@ -7971,8 +9788,7 @@ async def cb_atg_rew(cb: CallbackQuery, state: FSMContext):
     mode = cb.data.split(":")[2]
     await state.set_state(TgAdminFSM.edit_rew)
     await state.update_data(mode=mode)
-    mn, mx = cfg_int(f"tg_rew_{mode}_min"), cfg_int(f"tg_rew_{mode}_max")
-    await cb.message.answer(f"🍗 Награда <b>{TG_MODES.get(mode, mode)}</b> (сейчас: <code>{mn}–{mx}</code>)\nВведите <code>мин макс</code>:")
+    await cb.message.answer(f"🍗 Награда {TG_MODES.get(mode, mode)} — введите <code>мин макс</code>:")
     await cb.answer()
 
 
@@ -7986,7 +9802,7 @@ async def fsm_atg_rew(m: Message, state: FSMContext):
         if mn < 1 or mx < mn:
             raise ValueError
     except (ValueError, IndexError):
-        await m.answer("❌ Пример: <code>15 25</code>")
+        await m.answer("❌ Пример: <code>25 40</code>")
         return
     await db.set_setting(f"tg_rew_{mode}_min", str(mn))
     await db.set_setting(f"tg_rew_{mode}_max", str(mx))
@@ -7996,7 +9812,7 @@ async def fsm_atg_rew(m: Message, state: FSMContext):
 @router.callback_query(F.data == "atg:mult")
 async def cb_atg_mult(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.edit_mult)
-    await cb.message.answer(f"⚖️ Введите множители ИИ <code>Easy Med Hard</code> (сейчас: <code>{cfg_float('tg_mult_easy')} {cfg_float('tg_mult_med')} {cfg_float('tg_mult_hard')}</code>):")
+    await cb.message.answer("⚖️ Введите множители ИИ <code>Easy Med Hard</code>:")
     await cb.answer()
 
 
@@ -8020,7 +9836,7 @@ async def fsm_atg_mult(m: Message, state: FSMContext):
 @router.callback_query(F.data == "atg:team")
 async def cb_atg_team(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.edit_team)
-    await cb.message.answer(f"👥 Введите кол-во врагов (1..4) <code>Easy Med Hard</code> (сейчас: <code>{cfg_int('tg_team_easy')} {cfg_int('tg_team_med')} {cfg_int('tg_team_hard')}</code>):")
+    await cb.message.answer("👥 Введите кол-во врагов (1..4) <code>Easy Med Hard</code>:")
     await cb.answer()
 
 
@@ -8044,30 +9860,17 @@ async def fsm_atg_team(m: Message, state: FSMContext):
 @router.callback_query(F.data == "atg:ann")
 async def cb_atg_ann(cb: CallbackQuery, bot: Bot):
     tg_name = GAME_SETTINGS.get("tg_name", "🦃 Thanksgiving Event")
-    cur_id = cfg_int("tg_currency_id")
-    cur_obj = await db.get_currency(cur_id) if cur_id else None
-    cur_name = cur_obj["name"] if cur_obj else "🍗 Turkey Legs"
-    ann = (
-        f"🦃🎉 <b>СТАРТОВАЛ {esc(tg_name.upper())}!</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"Нажмите <b>«🦃 Ивент»</b> в главном меню (/start)!\n"
-        f"• Сражайтесь в 3 особых режимах (Easy / Medium / Hard) с шансом 🦠 заразить эксклюзивных юнитов!\n"
-        f"• Фармите <b>{esc(cur_name)}</b> и открывайте эксклюзивный ивентовый крейт!"
-    )
     uids = await db.get_active_uids()
     await cb.answer(f"📢 Рассылаю анонс ({len(uids)} игрокам)...", show_alert=True)
-    ok = 0
     for uid in uids:
         try:
-            await bot.send_message(uid, ann)
-            ok += 1
+            await bot.send_message(uid, f"🦃🎉 <b>{esc(tg_name.upper())} АКТИВЕН!</b>\nЖми «🦃 Ивент» в меню (/start)!")
             await asyncio.sleep(0.03)
         except Exception:
             pass
-    await db.log_admin(cb.from_user.id, f"Анонсировал Thanksgiving ({ok}/{len(uids)})")
 
 
-# --- АДМИН: РЕДКОСТИ ---
+# --- АДМИН: РЕДКОСТИ, ДОЧЕРНИЕ БОТЫ, КАРТЫ, ВАЛЮТЫ, КРЕЙТЫ, БУСТЫ, НАСТРОЙКИ ---
 
 async def render_adm_rarities(target: Message | CallbackQuery):
     rars = sorted_rarities(reverse=True)
@@ -8076,7 +9879,7 @@ async def render_adm_rarities(target: Message | CallbackQuery):
         ser = " #️⃣" if r["has_serial"] else ""
         rows.append([InlineKeyboardButton(text=f"{r['emoji']} {r['name']} (W:{r['weight']} | 🦠{fmt_pct(r['infect_chance'])}%{ser})", callback_data=f"arar:ed:{r['key']}")])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
-    await render_view(target, f"🌟 <b>УПРАВЛЕНИЕ РЕДКОСТЯМИ</b> ({len(rars)})", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🌟 <b>РЕДКОСТИ</b> ({len(rars)})", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_rarity_editor(target: Message | CallbackQuery, r_key: str):
@@ -8084,16 +9887,11 @@ async def render_adm_rarity_editor(target: Message | CallbackQuery, r_key: str):
         await render_adm_rarities(target)
         return
     r = RARITIES_CACHE[r_key]
-    txt = (
-        f"🌟 <b>РЕДКОСТЬ: {r['emoji']} {esc(r['name'])}</b> [<code>{r['key']}</code>]\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"• Вес: <b>{r['weight']}</b> | 🦠 Infect: <b>{fmt_pct(r['infect_chance'])}%</b> | #️⃣ Серийники: <b>{'ВКЛ' if r['has_serial'] else 'ВЫКЛ'}</b>"
-    )
+    txt = f"🌟 <b>{r['emoji']} {esc(r['name'])}</b> [<code>{r['key']}</code>]\nВес: <b>{r['weight']}</b> | 🦠 <b>{fmt_pct(r['infect_chance'])}%</b> | #️⃣ <b>{'ВКЛ' if r['has_serial'] else 'ВЫКЛ'}</b>"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Name", callback_data=f"arar:f:{r_key}:name"), InlineKeyboardButton(text="😀 Emoji", callback_data=f"arar:f:{r_key}:emoji")],
         [InlineKeyboardButton(text="⚖️ Weight", callback_data=f"arar:f:{r_key}:weight"), InlineKeyboardButton(text="🦠 Infect %", callback_data=f"arar:f:{r_key}:infect_chance")],
-        [InlineKeyboardButton(text=f"#️⃣ Серийники: {'ВКЛ' if r['has_serial'] else 'ВЫКЛ'}", callback_data=f"arar:ser:{r_key}")],
-        [InlineKeyboardButton(text="🗑 Удалить редкость", callback_data=f"arar:del:{r_key}")],
+        [InlineKeyboardButton(text=f"#️⃣ Серийники: {'ВКЛ' if r['has_serial'] else 'ВЫКЛ'}", callback_data=f"arar:ser:{r_key}"), InlineKeyboardButton(text="🗑 Удалить", callback_data=f"arar:del:{r_key}")],
         [InlineKeyboardButton(text="🔙 К редкостям", callback_data="adm:rar:0")],
     ])
     await render_view(target, txt, kb)
@@ -8111,7 +9909,7 @@ async def cb_adm_rar(cb: CallbackQuery):
 @router.callback_query(F.data == "arar:new")
 async def cb_arar_new(cb: CallbackQuery, state: FSMContext):
     await state.set_state(RarityFSM.create)
-    await cb.message.answer("🌟 Введите через <code>|</code>:\n<code>Name | Emoji | Weight | InfectChance% | Serial(0/1)</code>")
+    await cb.message.answer("🌟 <code>Name | Emoji | Weight | InfectChance% | Serial(0/1)</code>")
     await cb.answer()
 
 
@@ -8124,15 +9922,12 @@ async def fsm_arar_create(m: Message, state: FSMContext):
         emoji = parts[1] if len(parts) > 1 and parts[1] else "✨"
         weight = int(parts[2]) if len(parts) > 2 else (max((r["weight"] for r in RARITIES_CACHE.values()), default=0) + 1)
         inf_ch = parse_float(parts[3]) if len(parts) > 3 else 0.01
-        if not (0.0 <= inf_ch <= 100.0):
-            raise ValueError
         has_ser = 1 if (len(parts) > 4 and parts[4] == "1") else 0
         key = re.sub(r"[^a-z0-9_]", "", name.lower().replace(" ", "_")) or f"rar_{int(time.time())}"
-        if key in RARITIES_CACHE:
-            await m.answer(f"❌ Редкость <code>{key}</code> уже существует!")
-            return
+        if key in RARITIES_CACHE or not (0.0 <= inf_ch <= 100.0):
+            raise ValueError
     except (ValueError, IndexError):
-        await m.answer("❌ Пример: <code>Divine | 🌈 | 10 | 0.125% | 1</code>")
+        await m.answer("❌ Неверный формат.")
         return
     await db.create_rarity(key, name, emoji, weight, inf_ch, has_ser)
     await render_adm_rarities(m)
@@ -8147,10 +9942,9 @@ async def cb_arar_ed(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("arar:ser:"))
 async def cb_arar_ser(cb: CallbackQuery):
     rk = cb.data.split(":")[2]
-    r = get_rarity(rk)
-    await db.update_rarity(rk, has_serial=0 if r["has_serial"] else 1)
+    await db.update_rarity(rk, has_serial=0 if get_rarity(rk)["has_serial"] else 1)
     await render_adm_rarity_editor(cb, rk)
-    await cb.answer("Обновлено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("arar:f:"))
@@ -8158,7 +9952,7 @@ async def cb_arar_f(cb: CallbackQuery, state: FSMContext):
     _, _, rk, fld = cb.data.split(":")
     await state.set_state(RarityFSM.edit_val)
     await state.update_data(rk=rk, fld=fld)
-    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>:")
+    await cb.message.answer(f"Новое значение для <b>{fld}</b>:")
     await cb.answer()
 
 
@@ -8169,14 +9963,7 @@ async def fsm_arar_ed_val(m: Message, state: FSMContext):
     rk, fld = d["rk"], d["fld"]
     try:
         raw = (m.text or "").strip()
-        if fld == "weight":
-            val: Any = int(raw)
-        elif fld == "infect_chance":
-            val = parse_float(raw)
-            if not (0.0 <= val <= 100.0):
-                raise ValueError
-        else:
-            val = raw
+        val: Any = int(raw) if fld == "weight" else (parse_float(raw) if fld == "infect_chance" else raw)
     except ValueError:
         await m.answer("❌ Неверный формат.")
         return
@@ -8188,14 +9975,14 @@ async def fsm_arar_ed_val(m: Message, state: FSMContext):
 async def cb_arar_del(cb: CallbackQuery):
     rk = cb.data.split(":")[2]
     if len(RARITIES_CACHE) <= 1 or any(c["rarity"] == rk for c in await db.list_cards()):
-        await cb.answer("Нельзя удалить: редкость используется или последняя!", show_alert=True)
+        await cb.answer("Редкость используется!", show_alert=True)
         return
     await db.delete_rarity(rk)
     await cb.answer("🗑 Удалено!", show_alert=True)
     await render_adm_rarities(cb)
 
 
-# --- АДМИН: ДОЧЕРНИЕ БОТЫ ---
+# --- ДОЧЕРНИЕ БОТЫ ---
 
 async def render_adm_child_bots(target: Message | CallbackQuery, page: int = 0):
     all_bots = await db.list_child_bots()
@@ -8204,20 +9991,13 @@ async def render_adm_child_bots(target: Message | CallbackQuery, page: int = 0):
     per = 6
     tp = max(1, (len(all_bots) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    txt = (
-        f"🤖 <b>ДОЧЕРНИЕ БОТЫ</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Всего: <b>{len(all_bots)}</b> | 🟢 Работают: <b>{running}</b>\n"
-        f"Привязка (/linkbot): <b>{'🟢 Разрешена' if allow else '🔴 Запрещена'}</b>"
-    )
     rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text="▶️ Запустить все", callback_data="acb:all:start"), InlineKeyboardButton(text="⏹ Остановить все", callback_data="acb:all:stop")],
-        [InlineKeyboardButton(text=f"🔓 Привязка: {'ВКЛ' if allow else 'ВЫКЛ'}", callback_data="acb:tgl_allow")],
+        [InlineKeyboardButton(text="▶️ Запустить все", callback_data="acb:all:start"), InlineKeyboardButton(text="⏹ Стоп все", callback_data="acb:all:stop")],
+        [InlineKeyboardButton(text=f"🔓 /linkbot: {'ВКЛ' if allow else 'ВЫКЛ'}", callback_data="acb:tgl_allow")],
     ]
     for b in all_bots[page * per : (page + 1) * per]:
         st = "🚫" if b["is_banned"] else ("🟢" if child_manager.is_running(b["id"]) else "🔴")
-        uname = f"@{b['username']}" if b["username"] else f"Bot#{b['id']}"
-        rows.append([InlineKeyboardButton(text=f"{st} {uname} | 👤{b['owner_id']} | ⚡{b['updates_count']}", callback_data=f"acb:v:{b['id']}:{page}")])
+        rows.append([InlineKeyboardButton(text=f"{st} @{b['username'] or b['id']} | 👤{b['owner_id']}", callback_data=f"acb:v:{b['id']}:{page}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"adm:cbots:{page - 1}"))
@@ -8225,7 +10005,7 @@ async def render_adm_child_bots(target: Message | CallbackQuery, page: int = 0):
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"adm:cbots:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]])
-    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🤖 <b>ДОЧЕРНИЕ БОТЫ</b> ({len(all_bots)} | 🟢 {running})", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_child_bot_detail(target: Message | CallbackQuery, cb_id: int, page: int):
@@ -8234,15 +10014,10 @@ async def render_adm_child_bot_detail(target: Message | CallbackQuery, cb_id: in
         await render_adm_child_bots(target, page)
         return
     is_run = child_manager.is_running(cb_id)
-    st = "🚫 ЗАБАНЕН" if b["is_banned"] else ("🟢 РАБОТАЕТ" if is_run else "🔴 ОСТАНОВЛЕН")
-    txt = f"🤖 <b>ДОЧЕРНИЙ БОТ #{b['id']}</b>\n• @{esc(b['username'] or '—')} | <b>{st}</b>\n• Владелец: <code>{b['owner_id']}</code> | Апдейтов: <b>{b['updates_count']}</b>"
+    txt = f"🤖 <b>Бот #{b['id']}</b> (@{esc(b['username'] or '—')})\nВладелец: <code>{b['owner_id']}</code> | Апдейтов: <b>{b['updates_count']}</b>"
     rows = [
-        [
-            InlineKeyboardButton(text="⏹ Стоп" if is_run else "▶️ Старт", callback_data=f"acb:{'stop' if is_run else 'start'}:{cb_id}:{page}"),
-            InlineKeyboardButton(text="✅ Разбан" if b["is_banned"] else "🚫 Бан", callback_data=f"acb:ban:{cb_id}:{page}"),
-        ],
-        [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acb:del:{cb_id}:{page}")],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"adm:cbots:{page}")],
+        [InlineKeyboardButton(text="⏹ Стоп" if is_run else "▶️ Старт", callback_data=f"acb:{'stop' if is_run else 'start'}:{cb_id}:{page}"), InlineKeyboardButton(text="✅ Разбан" if b["is_banned"] else "🚫 Бан", callback_data=f"acb:ban:{cb_id}:{page}")],
+        [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acb:del:{cb_id}:{page}"), InlineKeyboardButton(text="🔙 Назад", callback_data=f"adm:cbots:{page}")],
     ]
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -8258,10 +10033,9 @@ async def cb_adm_cbots(cb: CallbackQuery):
 
 @router.callback_query(F.data == "acb:tgl_allow")
 async def cb_acb_allow(cb: CallbackQuery):
-    nxt = "0" if GAME_SETTINGS.get("allow_child_bots", "1") == "1" else "1"
-    await db.set_setting("allow_child_bots", nxt)
+    await db.set_setting("allow_child_bots", "0" if GAME_SETTINGS.get("allow_child_bots", "1") == "1" else "1")
     await render_adm_child_bots(cb, 0)
-    await cb.answer("Обновлено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("acb:all:"))
@@ -8296,8 +10070,8 @@ async def cb_acb_start(cb: CallbackQuery):
 async def cb_acb_stop(cb: CallbackQuery):
     _, _, cid_s, p_s = cb.data.split(":")
     await child_manager.stop_bot(int(cid_s), mark_db_inactive=True)
-    await cb.answer("⏹ Остановлен!")
     await render_adm_child_bot_detail(cb, int(cid_s), int(p_s))
+    await cb.answer("⏹ Остановлен!")
 
 
 @router.callback_query(F.data.startswith("acb:ban:"))
@@ -8305,46 +10079,39 @@ async def cb_acb_ban(cb: CallbackQuery):
     _, _, cid_s, p_s = cb.data.split(":")
     cid = int(cid_s)
     row = await db.get_child_bot(cid)
-    if not row:
-        return
-    nxt = 0 if row["is_banned"] else 1
-    if nxt == 1:
-        await child_manager.stop_bot(cid, mark_db_inactive=True)
-    await db.update_child_bot(cid, is_banned=nxt)
+    if row:
+        nxt = 0 if row["is_banned"] else 1
+        if nxt == 1:
+            await child_manager.stop_bot(cid, mark_db_inactive=True)
+        await db.update_child_bot(cid, is_banned=nxt)
     await render_adm_child_bot_detail(cb, cid, int(p_s))
-    await cb.answer("Готово!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("acb:del:"))
 async def cb_acb_del(cb: CallbackQuery):
     _, _, cid_s, p_s = cb.data.split(":")
-    cid = int(cid_s)
-    await child_manager.stop_bot(cid, mark_db_inactive=False)
-    await db.delete_child_bot(cid)
+    await child_manager.stop_bot(int(cid_s), mark_db_inactive=False)
+    await db.delete_child_bot(int(cid_s))
     await cb.answer("🗑 Удалён!", show_alert=True)
     await render_adm_child_bots(cb, int(p_s))
 
 
-# --- АДМИН: КАРТЫ (КНОПОЧНЫЙ МУЛЬТИВЫБОР КЛАССОВ И РЕДКОСТИ + СТАРТОВЫЙ ЮНИТ) ---
+# --- КАРТЫ (КНОПОЧНЫЕ МУЛЬТИКЛАССЫ / РЕДКОСТЬ + СТАРТОВЫЙ ЮНИТ) ---
 
 async def render_adm_cards(target: Message | CallbackQuery, page: int = 0):
     cards = await db.list_cards()
     per = 6
     tp = max(1, (len(cards) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
     st_id = cfg_int("starter_card_id")
     st_card = await db.get_card(st_id) if st_id > 0 else None
-    st_lbl = f"🎁 Стартовый юнит: {st_card['name']}" if st_card else "🎁 Стартовый юнит: Не выбран"
-
     rows = [
         [InlineKeyboardButton(text="➕ Создать карту", callback_data="ac:new")],
-        [InlineKeyboardButton(text=st_lbl, callback_data="ast:list:0")],
+        [InlineKeyboardButton(text=f"🎁 Стартовый: {st_card['name'] if st_card else 'Нет'}", callback_data="ast:list:0")],
     ]
     for c in cards[page * per : (page + 1) * per]:
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        cls_ico = format_classes_icons(c["class_type"])
-        rows.append([InlineKeyboardButton(text=f"{r_ico}{cls_ico} #{c['id']} {c['name']} (❤️{c['hp']} ⚔️{c['atk']})", callback_data=f"ac:ed:{c['id']}:{page}")])
+        rows.append([InlineKeyboardButton(text=f"{get_rarity(c['rarity'])['emoji']}{format_classes_icons(c['class_type'])} #{c['id']} {c['name']} (❤️{c['hp']} ⚔️{c['atk']})", callback_data=f"ac:ed:{c['id']}:{page}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"adm:cards:{page - 1}"))
@@ -8352,7 +10119,7 @@ async def render_adm_cards(target: Message | CallbackQuery, page: int = 0):
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"adm:cards:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]])
-    await render_view(target, f"🃏 <b>КАРТЫ</b> (Всего: {len(cards)})", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🃏 <b>КАРТЫ</b> ({len(cards)})", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_starter_picker(target: Message | CallbackQuery, page: int = 0):
@@ -8362,15 +10129,11 @@ async def render_adm_starter_picker(target: Message | CallbackQuery, page: int =
     per = 7
     tp = max(1, (len(cards) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    txt = f"🎁 <b>СТАРТОВЫЙ ЮНИТ</b>\nСейчас: <b>{esc(cur_c['name']) if cur_c else 'Не выбран'}</b>"
-    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="❌ Без стартового юнита", callback_data="ast:set:0")]]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="❌ Без стартового", callback_data="ast:set:0")]]
     if cur_c:
-        rows.append([InlineKeyboardButton(text="📨 Выдать всем, у кого 0 карт", callback_data="ast:give_empty")])
+        rows.append([InlineKeyboardButton(text="📨 Выдать всем без карт", callback_data="ast:give_empty")])
     for c in cards[page * per : (page + 1) * per]:
-        r_ico = get_rarity(c["rarity"])["emoji"]
-        mark = "✅ " if c["id"] == st_id else ""
-        rows.append([InlineKeyboardButton(text=f"{mark}{r_ico} #{c['id']} {c['name']}", callback_data=f"ast:set:{c['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{'✅ ' if c['id'] == st_id else ''}{get_rarity(c['rarity'])['emoji']} #{c['id']} {c['name']}", callback_data=f"ast:set:{c['id']}")])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"ast:list:{page - 1}"))
@@ -8378,7 +10141,7 @@ async def render_adm_starter_picker(target: Message | CallbackQuery, page: int =
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"ast:list:{page + 1}"))
     rows.extend([nav, [InlineKeyboardButton(text="🔙 К картам", callback_data="adm:cards:0")]])
-    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🎁 <b>СТАРТОВЫЙ ЮНИТ</b>: {esc(cur_c['name']) if cur_c else 'Нет'}", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data.startswith("ast:list:"))
@@ -8389,18 +10152,15 @@ async def cb_ast_list(cb: CallbackQuery):
 
 @router.callback_query(F.data.startswith("ast:set:"))
 async def cb_ast_set(cb: CallbackQuery):
-    cid = int(cb.data.split(":")[2])
-    await db.set_setting("starter_card_id", str(cid))
-    await cb.answer("✅ Обновлено!", show_alert=True)
+    await db.set_setting("starter_card_id", cb.data.split(":")[2])
     await render_adm_starter_picker(cb, 0)
+    await cb.answer("✅ Обновлено!")
 
 
 @router.callback_query(F.data == "ast:give_empty")
 async def cb_ast_give_empty(cb: CallbackQuery):
     sid = cfg_int("starter_card_id")
-    card = await db.get_card(sid) if sid > 0 else None
-    if not card:
-        await cb.answer("Стартовый юнит не выбран!", show_alert=True)
+    if sid <= 0:
         return
     empty_uids = await db.get_users_without_cards()
     for uid in empty_uids:
@@ -8437,25 +10197,17 @@ async def fsm_ac_fac(cb: CallbackQuery, state: FSMContext):
     fac = cb.data.split(":")[1]
     await state.update_data(faction=fac, hide_from_ai=1 if fac in ("skibidi", "astro", "infected") else 0)
     await state.set_state(CardFSM.rarity)
-    rars = sorted_rarities(reverse=False)
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{r['emoji']} {r['name']} ({fmt_pct(r['infect_chance'])}%)", callback_data=f"acrar:{r['key']}")] for r in rars])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{r['emoji']} {r['name']}", callback_data=f"acrar:{r['key']}")] for r in sorted_rarities()])
     await render_view(cb, "🌟 Выберите Rarity:", kb)
     await cb.answer()
 
 
 async def _render_create_cls_picker(target: Message | CallbackQuery, selected: List[str]):
-    sel_txt = ", ".join(f"{CARD_CLASSES[c][0]} {c}" for c in selected if c in CARD_CLASSES) if selected else "<i>ничего не выбрано</i>"
-    rows: List[List[InlineKeyboardButton]] = []
-    for k, (ico, desc) in CARD_CLASSES.items():
-        mark = "✅ " if k in selected else "⬜ "
-        rows.append([InlineKeyboardButton(text=f"{mark}{ico} {k} — {desc[:28]}", callback_data=f"acc:t:{k}")])
+    sel_txt = ", ".join(selected) if selected else "<i>ничего</i>"
+    rows = [[InlineKeyboardButton(text=f"{'✅ ' if k in selected else '⬜ '}{ico} {k} — {desc[:26]}", callback_data=f"acc:t:{k}")] for k, (ico, desc) in CARD_CLASSES.items()]
     if selected:
         rows.append([InlineKeyboardButton(text=f"➡️ Готово ({len(selected)} кл.)", callback_data="acc:done")])
-    await render_view(
-        target,
-        f"⚔️ <b>Выберите классы карты</b> (можно надеть сразу несколько!):\nВыбрано: <b>{sel_txt}</b>",
-        InlineKeyboardMarkup(inline_keyboard=rows),
-    )
+    await render_view(target, f"⚔️ <b>Выберите классы:</b> {esc(sel_txt)}", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(CardFSM.rarity, F.data.startswith("acrar:"))
@@ -8469,14 +10221,11 @@ async def fsm_ac_rar(cb: CallbackQuery, state: FSMContext):
 @router.callback_query(CardFSM.cls, F.data.startswith("acc:t:"))
 async def fsm_ac_cls_toggle(cb: CallbackQuery, state: FSMContext):
     cls = cb.data.split(":")[2]
-    if cls not in CARD_CLASSES:
-        await cb.answer("Неизвестный класс.")
-        return
     d = await state.get_data()
     sel = list(d.get("cls_list") or [])
     if cls in sel:
         sel.remove(cls)
-    else:
+    elif cls in CARD_CLASSES:
         sel.append(cls)
     await state.update_data(cls_list=sel)
     await _render_create_cls_picker(cb, sel)
@@ -8485,17 +10234,13 @@ async def fsm_ac_cls_toggle(cb: CallbackQuery, state: FSMContext):
 
 @router.callback_query(CardFSM.cls, F.data == "acc:done")
 async def fsm_ac_cls_done(cb: CallbackQuery, state: FSMContext):
-    d = await state.get_data()
-    sel = list(d.get("cls_list") or [])
+    sel = list((await state.get_data()).get("cls_list") or [])
     if not sel:
         await cb.answer("Выберите хотя бы 1 класс!", show_alert=True)
         return
     await state.update_data(class_type=", ".join(sel))
     await state.set_state(CardFSM.stats)
-    await cb.message.answer(
-        f"✅ Выбраны классы: <b>{esc(', '.join(sel))}</b>\n"
-        f"❤️⚔️ Введите <b>HP</b> и <b>ATK</b> через пробел (напр. <code>250 75</code>):"
-    )
+    await cb.message.answer("❤️⚔️ Введите <b>HP</b> и <b>ATK</b> через пробел (напр. <code>250 75</code>):")
     await cb.answer()
 
 
@@ -8508,8 +10253,7 @@ async def fsm_ac_stats(m: Message, state: FSMContext):
         await m.answer("❌ Пример: <code>250 75</code>")
         return
     await state.update_data(hp=hp, atk=atk)
-    d = await state.get_data()
-    if has_class(d.get("class_type", ""), "Booster"):
+    if has_class((await state.get_data()).get("class_type", ""), "Booster"):
         await state.set_state(CardFSM.boost)
         await m.answer("✨ Введите множители <b>ATK</b> и <b>HP</b> баффа (напр. <code>1.25 1.15</code>):")
     else:
@@ -8521,11 +10265,10 @@ async def fsm_ac_stats(m: Message, state: FSMContext):
 async def fsm_ac_boost(m: Message, state: FSMContext):
     p = (m.text or "").split()
     try:
-        bd, bh = parse_float(p[0]), parse_float(p[1])
+        await state.update_data(booster_dmg_mult=parse_float(p[0]), booster_hp_mult=parse_float(p[1]))
     except (ValueError, IndexError):
         await m.answer("❌ Пример: <code>1.25 1.15</code>")
         return
-    await state.update_data(booster_dmg_mult=bd, booster_hp_mult=bh)
     await state.set_state(CardFSM.desc)
     await m.answer("📝 Введите описание (или <code>-</code>):")
 
@@ -8540,13 +10283,11 @@ async def fsm_ac_desc(m: Message, state: FSMContext):
 
 @router.message(CardFSM.photo)
 async def fsm_ac_photo(m: Message, state: FSMContext):
-    pid = m.photo[-1].file_id if m.photo else ""
-    await state.update_data(photo_id=pid)
+    await state.update_data(photo_id=m.photo[-1].file_id if m.photo else "")
     d = await state.get_data()
     cid = await db.create_card(d)
-    await db.log_admin(m.from_user.id, f"Создал карту #{cid} {d['name']} [{d['class_type']}]")
+    await db.log_admin(m.from_user.id, f"Создал карту #{cid} {d['name']}")
     await state.clear()
-    await m.answer(f"✅ Карта <b>{esc(d['name'])}</b> (#{cid}) создана!")
     await render_adm_card_editor(m, cid, 0)
 
 
@@ -8556,51 +10297,35 @@ async def render_adm_card_editor(target: Message | CallbackQuery, cid: int, page
         await render_adm_cards(target, page)
         return
     fake = {**c, "level": 1, "xp": 0, "is_shiny": 0, "is_infected": 0, "serial_number": 0, "sign_type": "none", "signed_by": "", "equip_slot": 0}
-    ai_st = "Скрыта от ИИ" if c["hide_from_ai"] else "Враг в боях ИИ"
-    txt = f"🛠 <b>РЕДАКТОР КАРТЫ #{cid}</b> ({ai_st})\n" + format_card_info(fake)
+    ai_st = "Скрыта от ИИ" if c["hide_from_ai"] else "Враг ИИ"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Имя", callback_data=f"ac:f:{cid}:name:{page}"), InlineKeyboardButton(text="🖼 Фото", callback_data=f"ac:f:{cid}:photo_id:{page}")],
         [InlineKeyboardButton(text="❤️ HP", callback_data=f"ac:f:{cid}:hp:{page}"), InlineKeyboardButton(text="⚔️ ATK", callback_data=f"ac:f:{cid}:atk:{page}")],
-        [InlineKeyboardButton(text="🌟 Rarity (кнопки)", callback_data=f"ac:rarm:{cid}:{page}"), InlineKeyboardButton(text="🎯 Классы (кнопки)", callback_data=f"ac:clsm:{cid}:{page}")],
-        [InlineKeyboardButton(text="📝 Описание", callback_data=f"ac:f:{cid}:description:{page}"), InlineKeyboardButton(text="✨ Buff (ATK HP)", callback_data=f"ac:f:{cid}:boost:{page}")],
+        [InlineKeyboardButton(text="🌟 Rarity", callback_data=f"ac:rarm:{cid}:{page}"), InlineKeyboardButton(text="🎯 Классы", callback_data=f"ac:clsm:{cid}:{page}")],
+        [InlineKeyboardButton(text="📝 Описание", callback_data=f"ac:f:{cid}:description:{page}"), InlineKeyboardButton(text="✨ Buff", callback_data=f"ac:f:{cid}:boost:{page}")],
         [InlineKeyboardButton(text=f"🤖 ИИ: {ai_st}", callback_data=f"ac:ai:{cid}:{page}"), InlineKeyboardButton(text="🗑 Удалить", callback_data=f"ac:del:{cid}:{page}")],
         [InlineKeyboardButton(text="🔙 К картам", callback_data=f"adm:cards:{page}")],
     ])
-    await render_view(target, txt, kb, photo=c.get("photo_id") or None)
+    await render_view(target, f"🛠 <b>КАРТА #{cid}</b> ({ai_st})\n" + format_card_info(fake), kb, photo=c.get("photo_id") or None)
 
 
 async def render_adm_card_cls_picker(target: Message | CallbackQuery, cid: int, page: int):
     c = await db.get_card(cid)
     if not c:
-        await render_adm_cards(target, page)
         return
     sel = parse_card_classes(c["class_type"])
-    txt = (
-        f"🎯 <b>КЛАССЫ КАРТЫ #{cid}: {esc(c['name'])}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"Нажимайте на классы ниже, чтобы <b>надеть или снять</b> их (можно сразу несколько!):\n"
-        f"Сейчас надето: <b>{esc(format_classes_label(sel))}</b>"
-    )
-    rows: List[List[InlineKeyboardButton]] = []
-    for k, (ico, desc) in CARD_CLASSES.items():
-        mark = "✅ " if k in sel else "⬜ "
-        rows.append([InlineKeyboardButton(text=f"{mark}{ico} {k} — {desc[:28]}", callback_data=f"ac:clst:{cid}:{k}:{page}")])
-    rows.append([InlineKeyboardButton(text="✅ Готово — назад к карте", callback_data=f"ac:ed:{cid}:{page}")])
-    await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+    rows = [[InlineKeyboardButton(text=f"{'✅ ' if k in sel else '⬜ '}{ico} {k} — {desc[:26]}", callback_data=f"ac:clst:{cid}:{k}:{page}")] for k, (ico, desc) in CARD_CLASSES.items()]
+    rows.append([InlineKeyboardButton(text="✅ Готово", callback_data=f"ac:ed:{cid}:{page}")])
+    await render_view(target, f"🎯 <b>КЛАССЫ #{cid} {esc(c['name'])}</b>\nНадето: <b>{esc(format_classes_label(sel))}</b>", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_card_rar_picker(target: Message | CallbackQuery, cid: int, page: int):
     c = await db.get_card(cid)
     if not c:
-        await render_adm_cards(target, page)
         return
-    rars = sorted_rarities(reverse=False)
-    rows = [
-        [InlineKeyboardButton(text=f"{'✅ ' if r['key'] == c['rarity'] else ''}{r['emoji']} {r['name']} ({fmt_pct(r['infect_chance'])}%)", callback_data=f"ac:rset:{cid}:{r['key']}:{page}")]
-        for r in rars
-    ]
-    rows.append([InlineKeyboardButton(text="🔙 Назад к карте", callback_data=f"ac:ed:{cid}:{page}")])
-    await render_view(target, f"🌟 <b>Выберите Rarity для #{cid} {esc(c['name'])}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    rows = [[InlineKeyboardButton(text=f"{'✅ ' if r['key'] == c['rarity'] else ''}{r['emoji']} {r['name']}", callback_data=f"ac:rset:{cid}:{r['key']}:{page}")] for r in sorted_rarities()]
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"ac:ed:{cid}:{page}")])
+    await render_view(target, f"🌟 <b>RARITY #{cid} {esc(c['name'])}</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data.startswith("ac:clsm:"))
@@ -8616,21 +10341,18 @@ async def cb_ac_clst(cb: CallbackQuery):
     cid, page = int(cid_s), int(p_s)
     c = await db.get_card(cid)
     if not c or cls_name not in CARD_CLASSES:
-        await cb.answer("Ошибка.", show_alert=True)
         return
     cur = parse_card_classes(c["class_type"])
     if cls_name in cur:
         if len(cur) <= 1:
-            await cb.answer("У карты должен остаться хотя бы 1 класс!", show_alert=True)
+            await cb.answer("Должен остаться хотя бы 1 класс!", show_alert=True)
             return
         cur.remove(cls_name)
     else:
         cur.append(cls_name)
-    new_str = ", ".join(cur)
-    await db.update_card(cid, class_type=new_str)
-    await db.log_admin(cb.from_user.id, f"Карта #{cid} классы -> {new_str}")
+    await db.update_card(cid, class_type=", ".join(cur))
     await render_adm_card_cls_picker(cb, cid, page)
-    await cb.answer(f"Классы: {new_str}")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("ac:rarm:"))
@@ -8643,14 +10365,9 @@ async def cb_ac_rarm(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("ac:rset:"))
 async def cb_ac_rset(cb: CallbackQuery):
     _, _, cid_s, r_key, p_s = cb.data.split(":")
-    cid, page = int(cid_s), int(p_s)
-    if r_key not in RARITIES_CACHE:
-        await cb.answer("Редкость не найдена.", show_alert=True)
-        return
-    await db.update_card(cid, rarity=r_key)
-    await db.log_admin(cb.from_user.id, f"Карта #{cid} редкость -> {r_key}")
-    await render_adm_card_editor(cb, cid, page)
-    await cb.answer(f"✅ Редкость изменена на {get_rarity(r_key)['name']}!")
+    await db.update_card(int(cid_s), rarity=r_key)
+    await render_adm_card_editor(cb, int(cid_s), int(p_s))
+    await cb.answer("✅ Обновлено!")
 
 
 @router.callback_query(F.data.startswith("ac:ed:"))
@@ -8666,7 +10383,7 @@ async def cb_ac_ai(cb: CallbackQuery):
     card = await db.get_card(int(c))
     await db.update_card(int(c), hide_from_ai=0 if card["hide_from_ai"] else 1)
     await render_adm_card_editor(cb, int(c), int(p))
-    await cb.answer("Переключено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("ac:f:"))
@@ -8674,8 +10391,7 @@ async def cb_ac_f(cb: CallbackQuery, state: FSMContext):
     _, _, c, fld, p = cb.data.split(":")
     await state.set_state(CardFSM.edit_val)
     await state.update_data(cid=int(c), fld=fld, page=int(p))
-    hint = " (два числа через пробел, напр. <code>1.25 1.15</code>)" if fld == "boost" else ""
-    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>{hint}:")
+    await cb.message.answer(f"Новое значение для <b>{fld}</b>:")
     await cb.answer()
 
 
@@ -8692,14 +10408,6 @@ async def fsm_ac_ed_val(m: Message, state: FSMContext):
             await db.update_card(cid, booster_dmg_mult=parse_float(parts[0]), booster_hp_mult=parse_float(parts[1]))
         elif fld in ("hp", "atk"):
             await db.update_card(cid, **{fld: int((m.text or "").strip())})
-        elif fld == "rarity":
-            val = (m.text or "").strip().lower()
-            if val not in RARITIES_CACHE:
-                raise ValueError
-            await db.update_card(cid, rarity=val)
-        elif fld == "class_type":
-            parsed = parse_card_classes(m.text or "")
-            await db.update_card(cid, class_type=", ".join(parsed))
         else:
             raw = (m.text or "").strip()
             await db.update_card(cid, **{fld: "" if (fld == "description" and raw == "-") else raw})
@@ -8713,12 +10421,11 @@ async def fsm_ac_ed_val(m: Message, state: FSMContext):
 async def cb_ac_del(cb: CallbackQuery):
     _, _, c, p = cb.data.split(":")
     await db.delete_card(int(c))
-    await db.log_admin(cb.from_user.id, f"Удалил карту #{c}")
     await cb.answer("🗑 Удалено!", show_alert=True)
     await render_adm_cards(cb, int(p))
 
 
-# --- АДМИН: КАСТОМНЫЕ ВАЛЮТЫ ---
+# --- ВАЛЮТЫ, КРЕЙТЫ, БУСТЫ, НАСТРОЙКИ ---
 
 async def render_adm_currencies(target: Message | CallbackQuery):
     curs = await db.list_currencies()
@@ -8727,7 +10434,7 @@ async def render_adm_currencies(target: Message | CallbackQuery):
         dr = f"🟢 {fmt_pct(c['drop_chance'])}% ({c['drop_min']}-{c['drop_max']})" if c["drop_in_battles"] else "🔴 без дропа"
         rows.append([InlineKeyboardButton(text=f"🪙 {c['name']} | {dr}", callback_data=f"acu:ed:{c['id']}")])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
-    await render_view(target, f"🪙 <b>КАСТОМНЫЕ ВАЛЮТЫ</b> ({len(curs)})", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🪙 <b>ВАЛЮТЫ</b> ({len(curs)})", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_currency_editor(target: Message | CallbackQuery, cid: int):
@@ -8735,14 +10442,11 @@ async def render_adm_currency_editor(target: Message | CallbackQuery, cid: int):
     if not c:
         await render_adm_currencies(target)
         return
-    txt = f"🪙 <b>{esc(c['name'])}</b> [ID: {cid}]\nДроп в боях: <b>{'🟢 ВКЛ' if c['drop_in_battles'] else '🔴 ВЫКЛ'}</b>\nШанс: <b>{fmt_pct(c['drop_chance'])}%</b> | Кол-во: <b>{c['drop_min']}–{c['drop_max']}</b>"
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🔴 Выкл дроп" if c["drop_in_battles"] else "🟢 Вкл дроп", callback_data=f"acu:tgl:{cid}")],
-        [InlineKeyboardButton(text="🎲 Настроить шанс/кол-во", callback_data=f"acu:cfg:{cid}")],
-        [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acu:del:{cid}")],
-        [InlineKeyboardButton(text="🔙 К валютам", callback_data="adm:cur")],
+        [InlineKeyboardButton(text="🔴 Выкл дроп" if c["drop_in_battles"] else "🟢 Вкл дроп", callback_data=f"acu:tgl:{cid}"), InlineKeyboardButton(text="🎲 Шанс/кол-во", callback_data=f"acu:cfg:{cid}")],
+        [InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acu:del:{cid}"), InlineKeyboardButton(text="🔙 К валютам", callback_data="adm:cur")],
     ])
-    await render_view(target, txt, kb)
+    await render_view(target, f"🪙 <b>{esc(c['name'])}</b> | Дроп: {'ВКЛ' if c['drop_in_battles'] else 'ВЫКЛ'} ({fmt_pct(c['drop_chance'])}%, {c['drop_min']}–{c['drop_max']})", kb)
 
 
 @router.callback_query(F.data == "adm:cur")
@@ -8757,7 +10461,7 @@ async def cb_adm_cur(cb: CallbackQuery):
 @router.callback_query(F.data == "acu:new")
 async def cb_acu_new(cb: CallbackQuery, state: FSMContext):
     await state.set_state(CurFSM.name)
-    await cb.message.answer("🪙 Введите название новой валюты:")
+    await cb.message.answer("🪙 Название валюты:")
     await cb.answer()
 
 
@@ -8768,7 +10472,7 @@ async def fsm_acu_name(m: Message, state: FSMContext):
         await db.create_currency((m.text or "").strip())
         await render_adm_currencies(m)
     except Exception:
-        await m.answer("❌ Такая валюта уже существует.")
+        await m.answer("❌ Уже существует.")
 
 
 @router.callback_query(F.data.startswith("acu:ed:"))
@@ -8784,14 +10488,14 @@ async def cb_acu_tgl(cb: CallbackQuery):
     if c:
         await db.update_currency(cid, drop_in_battles=0 if c["drop_in_battles"] else 1)
     await render_adm_currency_editor(cb, cid)
-    await cb.answer("Обновлено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("acu:cfg:"))
 async def cb_acu_cfg(cb: CallbackQuery, state: FSMContext):
     await state.set_state(CurFSM.drop_cfg)
     await state.update_data(cid=int(cb.data.split(":")[2]))
-    await cb.message.answer("🎲 Введите <code>шанс% мин макс</code> (напр. <code>2.5% 1 5</code>):")
+    await cb.message.answer("🎲 <code>шанс% мин макс</code>:")
     await cb.answer()
 
 
@@ -8805,7 +10509,7 @@ async def fsm_acu_cfg(m: Message, state: FSMContext):
         if not (0.0 <= ch <= 100.0) or mn < 1 or mx < mn:
             raise ValueError
     except (ValueError, IndexError):
-        await m.answer("❌ Пример: <code>2.5% 1 5</code>")
+        await m.answer("❌ Пример: <code>5% 1 5</code>")
         return
     await db.update_currency(d["cid"], drop_chance=ch, drop_min=mn, drop_max=mx, drop_in_battles=1)
     await render_adm_currency_editor(m, d["cid"])
@@ -8818,8 +10522,6 @@ async def cb_acu_del(cb: CallbackQuery):
     await render_adm_currencies(cb)
 
 
-# --- АДМИН: КРЕЙТЫ (С ПОДДЕРЖКОЙ 💎 GEMS) ---
-
 async def render_adm_crates(target: Message | CallbackQuery):
     crates = await db.list_crates()
     curs = {c["id"]: c["name"] for c in await db.list_currencies()}
@@ -8827,8 +10529,7 @@ async def render_adm_crates(target: Message | CallbackQuery):
     rows = [[InlineKeyboardButton(text="➕ Создать Крейт", callback_data="acr:new")]]
     for c in crates:
         cn = "💰" if c["currency_id"] == 0 else ("💎" if c["currency_id"] == -1 else curs.get(c["currency_id"], "💰"))
-        ev_tag = " 🦃" if c["id"] == tg_cid else ""
-        rows.append([InlineKeyboardButton(text=f"{'🟢' if c['active'] else '🔴'} {c['name']}{ev_tag} ({c['price']} {cn})", callback_data=f"acr:ed:{c['id']}")])
+        rows.append([InlineKeyboardButton(text=f"{'🟢' if c['active'] else '🔴'} {c['name']}{' 🦃' if c['id'] == tg_cid else ''} ({c['price']} {cn})", callback_data=f"acr:ed:{c['id']}")])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
     await render_view(target, f"📦 <b>КРЕЙТЫ</b> ({len(crates)})", InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -8843,28 +10544,15 @@ async def render_adm_crate_editor(target: Message | CallbackQuery, cid: int):
     all_c = {str(x["id"]): x for x in await db.list_cards()}
     cmap = c["cards"]
     tot_w = sum(float(v) for v in cmap.values() if float(v) > 0)
-
-    lines = [
-        f"📦 <b>РЕДАКТОР КРЕЙТА #{cid}: {esc(c['name'])}</b>",
-        "━━━━━━━━━━━━━━━━━━",
-        f"• Статус: <b>{'🟢 Активен' if c['active'] else '🔴 Выключен'}</b> | Цена: <b>{c['price']} {esc(cur_name)}</b>",
-        f"• Описание: <i>{esc(c['description'] or '—')}</i>",
-        "",
-        "🎲 <b>Карты и базовые шансы:</b>",
-    ]
-    if not cmap or tot_w <= 0:
-        lines.append("<i>Пусто — добавьте карты!</i>")
-    else:
-        for k, w in sorted(cmap.items(), key=lambda kv: float(kv[1]), reverse=True):
-            co = all_c.get(str(k))
-            r_ico = get_rarity(co["rarity"])["emoji"] if co else "❓"
-            lines.append(f"• {r_ico} <b>{esc(co['name']) if co else k}</b> — {fmt_pct(w)} ({fmt_pct(float(w) / tot_w * 100)}%)")
-
+    lines = [f"📦 <b>КРЕЙТ #{cid}: {esc(c['name'])}</b>", f"Статус: {'🟢' if c['active'] else '🔴'} | Цена: <b>{c['price']} {esc(cur_name)}</b>", ""]
+    for k, w in sorted(cmap.items(), key=lambda kv: float(kv[1]), reverse=True):
+        co = all_c.get(str(k))
+        lines.append(f"• {get_rarity(co['rarity'])['emoji'] if co else '❓'} <b>{esc(co['name']) if co else k}</b> — {fmt_pct(w)} ({fmt_pct(float(w) / tot_w * 100)}%)")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✏️ Название", callback_data=f"acre:f:{cid}:name"), InlineKeyboardButton(text="📝 Описание", callback_data=f"acre:f:{cid}:description")],
         [InlineKeyboardButton(text="💵 Цена", callback_data=f"acre:f:{cid}:price"), InlineKeyboardButton(text="🪙 Валюта", callback_data=f"acre:cur:{cid}")],
         [InlineKeyboardButton(text="🖼 Фото", callback_data=f"acre:f:{cid}:photo_id"), InlineKeyboardButton(text="🎲 Карты и шансы", callback_data=f"acre:cards:{cid}:0")],
-        [InlineKeyboardButton(text="🔴 Выключить" if c["active"] else "🟢 Включить", callback_data=f"acr:tgl:{cid}"), InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acr:del:{cid}")],
+        [InlineKeyboardButton(text="🔴 Выкл" if c["active"] else "🟢 Вкл", callback_data=f"acr:tgl:{cid}"), InlineKeyboardButton(text="🗑 Удалить", callback_data=f"acr:del:{cid}")],
         [InlineKeyboardButton(text="🔙 К крейтам", callback_data="adm:cr")],
     ])
     await render_view(target, "\n".join(lines), kb, photo=c.get("photo_id") or None)
@@ -8873,7 +10561,6 @@ async def render_adm_crate_editor(target: Message | CallbackQuery, cid: int):
 async def render_adm_crate_cards(target: Message | CallbackQuery, cid: int, page: int = 0):
     c = await db.get_crate(cid)
     if not c:
-        await render_adm_crates(target)
         return
     all_c = {str(x["id"]): x for x in await db.list_cards()}
     items = sorted(c["cards"].items(), key=lambda kv: float(kv[1]), reverse=True)
@@ -8881,14 +10568,12 @@ async def render_adm_crate_cards(target: Message | CallbackQuery, cid: int, page
     per = 7
     tp = max(1, (len(items) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Добавить карту в крейт", callback_data=f"acre:cadd:{cid}:0")]]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Добавить карту", callback_data=f"acre:cadd:{cid}:0")]]
     for k, w in items[page * per : (page + 1) * per]:
         co = all_c.get(str(k))
-        r_ico = get_rarity(co["rarity"])["emoji"] if co else "❓"
         pct = (float(w) / tot_w * 100.0) if tot_w > 0 else 0.0
         rows.append([
-            InlineKeyboardButton(text=f"{r_ico} {(co['name'] if co else k)[:14]} | {fmt_pct(w)} ({fmt_pct(pct)}%)", callback_data=f"acre:cw:{cid}:{k}"),
+            InlineKeyboardButton(text=f"{get_rarity(co['rarity'])['emoji'] if co else '❓'} {(co['name'] if co else k)[:14]} | {fmt_pct(w)} ({fmt_pct(pct)}%)", callback_data=f"acre:cw:{cid}:{k}"),
             InlineKeyboardButton(text="🗑", callback_data=f"acre:cdel:{cid}:{k}:{page}"),
         ])
     nav = []
@@ -8939,12 +10624,9 @@ async def cb_adm_cr(cb: CallbackQuery):
 
 @router.callback_query(F.data == "acr:new")
 async def cb_acr_new(cb: CallbackQuery, state: FSMContext):
-    if not await db.list_cards():
-        await cb.answer("Сначала создайте хотя бы 1 карту!", show_alert=True)
-        return
     await state.set_state(CrateFSM.name)
     await state.update_data(cards={}, bpage=0)
-    await cb.message.answer("📦 Введите <b>название</b> крейта:")
+    await cb.message.answer("📦 Название крейта:")
     await cb.answer()
 
 
@@ -8953,9 +10635,7 @@ async def fsm_acr_name(m: Message, state: FSMContext):
     await state.update_data(name=(m.text or "").strip())
     await state.set_state(CrateFSM.curr)
     curs = await db.list_currencies()
-    rows = [
-        [InlineKeyboardButton(text="💰 Монеты", callback_data="acrc:0"), InlineKeyboardButton(text="💎 Gems", callback_data="acrc:-1")]
-    ] + [[InlineKeyboardButton(text=c["name"], callback_data=f"acrc:{c['id']}")] for c in curs]
+    rows = [[InlineKeyboardButton(text="💰 Монеты", callback_data="acrc:0"), InlineKeyboardButton(text="💎 Gems", callback_data="acrc:-1")]] + [[InlineKeyboardButton(text=c["name"], callback_data=f"acrc:{c['id']}")] for c in curs]
     await m.answer("🪙 Валюта крейта:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -8963,7 +10643,7 @@ async def fsm_acr_name(m: Message, state: FSMContext):
 async def fsm_acr_cur(cb: CallbackQuery, state: FSMContext):
     await state.update_data(currency_id=int(cb.data.split(":")[1]))
     await state.set_state(CrateFSM.price)
-    await cb.message.answer("💵 Введите <code>цена | описание</code>:")
+    await cb.message.answer("💵 <code>цена | описание</code>:")
     await cb.answer()
 
 
@@ -8977,7 +10657,7 @@ async def fsm_acr_price(m: Message, state: FSMContext):
         return
     await state.update_data(price=pr, desc=p[1].strip() if len(p) > 1 else "")
     await state.set_state(CrateFSM.photo)
-    await m.answer("🖼 Отправьте фото крейта (или <code>-</code>):")
+    await m.answer("🖼 Фото крейта (или <code>-</code>):")
 
 
 @router.message(CrateFSM.photo)
@@ -8992,12 +10672,9 @@ async def _show_cr_builder(target: Message | CallbackQuery, state: FSMContext, p
     await state.update_data(bpage=page)
     cmap = d.get("cards", {})
     all_c = await db.list_cards()
-    by_id = {str(x["id"]): x for x in all_c}
     per = 10
     tp = max(1, (len(all_c) + per - 1) // per)
     page = max(0, min(page, tp - 1))
-
-    lines = [f"📦 <b>Состав «{esc(d['name'])}»</b>:"] + [f"• {esc(by_id[k]['name']) if k in by_id else k} — <b>{fmt_pct(w)}</b>" for k, w in cmap.items()]
     rows, row = [], []
     for c in all_c[page * per : (page + 1) * per]:
         mark = "✅ " if str(c["id"]) in cmap else ""
@@ -9017,7 +10694,7 @@ async def _show_cr_builder(target: Message | CallbackQuery, state: FSMContext, p
     if cmap:
         rows.append([InlineKeyboardButton(text="💾 Сохранить Крейт", callback_data="acrb:save")])
     await state.set_state(CrateFSM.builder)
-    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"📦 <b>Состав «{esc(d['name'])}»</b> (выбрано {len(cmap)}):", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(CrateFSM.builder, F.data.startswith("acrb:p:"))
@@ -9030,7 +10707,7 @@ async def cb_acrb_p(cb: CallbackQuery, state: FSMContext):
 async def cb_acrb_c(cb: CallbackQuery, state: FSMContext):
     await state.update_data(sel_c=cb.data.split(":")[2])
     await state.set_state(CrateFSM.weight)
-    await cb.message.answer("⚖️ Введите вес / шанс (напр. <code>20</code>, <code>2.5%</code>, <code>0.3%</code>):")
+    await cb.message.answer("⚖️ Вес / шанс:")
     await cb.answer()
 
 
@@ -9041,7 +10718,7 @@ async def fsm_acrb_w(m: Message, state: FSMContext):
         if w <= 0:
             raise ValueError
     except ValueError:
-        await m.answer("❌ Положительное число.")
+        await m.answer("❌ Число > 0.")
         return
     d = await state.get_data()
     cm = dict(d.get("cards", {}))
@@ -9055,8 +10732,8 @@ async def cb_acrb_save(cb: CallbackQuery, state: FSMContext):
     d = await state.get_data()
     cid = await db.create_crate(d["name"], d["desc"], d["currency_id"], d["price"], d["cards"], d["photo_id"])
     await state.clear()
-    await cb.answer("✅ Крейт создан!", show_alert=True)
     await render_adm_crate_editor(cb, cid)
+    await cb.answer("✅ Создан!")
 
 
 @router.callback_query(F.data.startswith("acr:ed:"))
@@ -9072,7 +10749,7 @@ async def cb_acr_tgl(cb: CallbackQuery):
     if c:
         await db.update_crate(cid, active=0 if c["active"] else 1)
     await render_adm_crate_editor(cb, cid)
-    await cb.answer("Готово!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("acr:del:"))
@@ -9090,7 +10767,7 @@ async def cb_acre_f(cb: CallbackQuery, state: FSMContext):
     _, _, cid_s, fld = cb.data.split(":")
     await state.set_state(CrateFSM.edit_field)
     await state.update_data(cid=int(cid_s), fld=fld)
-    await cb.message.answer(f"Введите новое значение для <b>{fld}</b>:")
+    await cb.message.answer(f"Новое значение для <b>{fld}</b>:")
     await cb.answer()
 
 
@@ -9118,11 +10795,9 @@ async def fsm_acre_f_save(m: Message, state: FSMContext):
 async def cb_acre_cur(cb: CallbackQuery):
     cid = int(cb.data.split(":")[2])
     curs = await db.list_currencies()
-    rows = [
-        [InlineKeyboardButton(text="💰 Монеты", callback_data=f"acre:setcur:{cid}:0"), InlineKeyboardButton(text="💎 Gems", callback_data=f"acre:setcur:{cid}:-1")]
-    ] + [[InlineKeyboardButton(text=cur["name"], callback_data=f"acre:setcur:{cid}:{cur['id']}")] for cur in curs]
+    rows = [[InlineKeyboardButton(text="💰 Монеты", callback_data=f"acre:setcur:{cid}:0"), InlineKeyboardButton(text="💎 Gems", callback_data=f"acre:setcur:{cid}:-1")]] + [[InlineKeyboardButton(text=cur["name"], callback_data=f"acre:setcur:{cid}:{cur['id']}")] for cur in curs]
     rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"acr:ed:{cid}")])
-    await render_view(cb, "🪙 Выберите валюту:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(cb, "🪙 Валюта:", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
 
@@ -9131,7 +10806,7 @@ async def cb_acre_setcur(cb: CallbackQuery):
     _, _, cid_s, cur_s = cb.data.split(":")
     await db.update_crate(int(cid_s), currency_id=int(cur_s))
     await render_adm_crate_editor(cb, int(cid_s))
-    await cb.answer("✅ Обновлено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("acre:cards:"))
@@ -9153,7 +10828,7 @@ async def cb_acre_cw(cb: CallbackQuery, state: FSMContext):
     _, _, cid_s, card_s = cb.data.split(":")
     await state.set_state(CrateFSM.edit_weight)
     await state.update_data(cid=int(cid_s), card_id=str(card_s))
-    await cb.message.answer("⚖️ Введите новый вес/шанс (<code>0</code> — убрать):")
+    await cb.message.answer("⚖️ Вес/шанс (<code>0</code> — убрать):")
     await cb.answer()
 
 
@@ -9167,7 +10842,7 @@ async def fsm_acre_cw_save(m: Message, state: FSMContext):
         if w < 0:
             raise ValueError
     except ValueError:
-        await m.answer("❌ Число >= 0.")
+        await m.answer("❌ >= 0.")
         return
     c = await db.get_crate(cid)
     if not c:
@@ -9190,25 +10865,19 @@ async def cb_acre_cdel(cb: CallbackQuery):
         cmap.pop(card_s, None)
         await db.update_crate(int(cid_s), cards=cmap)
     await render_adm_crate_cards(cb, int(cid_s), int(p_s))
-    await cb.answer("🗑 Убрано!")
+    await cb.answer()
 
 
-# --- АДМИН: БУСТЫ (LUCK НЕ ВЛИЯЕТ НА SHINY) ---
+# --- БУСТЫ И 42 НАСТРОЙКИ БАЛАНСА ---
 
 async def render_adm_events(target: Message | CallbackQuery):
     lm, ls, cm, cs = get_active_events()
-    txt = (
-        f"🎉 <b>ГЛОБАЛЬНЫЕ БУСТЫ (LUCK / COINS)</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"🍀 Ивент Удачи: <b>x{lm}</b> ({ls // 60} мин. ост.)\n"
-        f"   └ <i>0.3% при x2 = 0.6%. На ✨ Shiny НЕ влияет!</i>\n"
-        f"💰 Ивент Монет: <b>x{cm}</b> ({cs // 60} мин. ост.)"
-    )
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🍀 Запустить Luck", callback_data="aev:luck"), InlineKeyboardButton(text="💰 Запустить Coins", callback_data="aev:coin")],
         [InlineKeyboardButton(text="🛑 Остановить бусты", callback_data="aev:stop")],
         [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ])
-    await render_view(target, txt, kb)
+    await render_view(target, f"🎉 <b>БУСТЫ</b>\n🍀 Luck: <b>x{lm}</b> ({ls // 60}м)\n💰 Coins: <b>x{cm}</b> ({cs // 60}м)", kb)
 
 
 @router.callback_query(F.data == "adm:ev")
@@ -9224,15 +10893,15 @@ async def cb_adm_ev(cb: CallbackQuery):
 async def cb_aev_stop(cb: CallbackQuery):
     await db.set_setting("luck_event_end", "0")
     await db.set_setting("coin_event_end", "0")
-    await cb.answer("🛑 Остановлено!", show_alert=True)
     await render_adm_events(cb)
+    await cb.answer("🛑 Остановлено!")
 
 
 @router.callback_query(F.data.in_({"aev:luck", "aev:coin"}))
 async def cb_aev_start(cb: CallbackQuery, state: FSMContext):
     await state.set_state(AdminFSM.ev_cfg)
     await state.update_data(ev_type=cb.data.split(":")[1])
-    await cb.message.answer("🎉 Введите <code>множитель минуты</code> (напр. <code>2 60</code>):")
+    await cb.message.answer("🎉 <code>множитель минуты</code> (напр. <code>2 60</code>):")
     await cb.answer()
 
 
@@ -9252,13 +10921,12 @@ async def fsm_aev_save(m: Message, state: FSMContext, bot: Bot):
     if d["ev_type"] == "luck":
         await db.set_setting("luck_event_mult", str(mult))
         await db.set_setting("luck_event_end", end_ts)
-        ann = f"🍀 <b>ГЛОБАЛЬНЫЙ ИВЕНТ УДАЧИ x{mult}!</b>\nШансы на редкие карты в крейтах (0.3% ➔ {fmt_pct(0.3 * mult)}%) и заражение увеличены на <b>{mins} мин.</b>!"
+        ann = f"🍀 <b>ГЛОБАЛЬНЫЙ БУСТ УДАЧИ x{mult}</b> на {mins} мин.!"
     else:
         await db.set_setting("coin_event_mult", str(mult))
         await db.set_setting("coin_event_end", end_ts)
-        ann = f"💰 <b>ГЛОБАЛЬНЫЙ ИВЕНТ МОНЕТ x{mult}!</b>\nВсе награды монетами увеличены на <b>{mins} мин.</b>!"
-    await db.log_admin(m.from_user.id, f"Запустил буст {d['ev_type']} x{mult} на {mins}м")
-    await m.answer("✅ Буст запущен! Рассылаю уведомление...")
+        ann = f"💰 <b>ГЛОБАЛЬНЫЙ БУСТ МОНЕТ x{mult}</b> на {mins} мин.!"
+    await m.answer("✅ Буст запущен!")
     for uid in await db.get_active_uids():
         try:
             await bot.send_message(uid, ann)
@@ -9266,8 +10934,6 @@ async def fsm_aev_save(m: Message, state: FSMContext, bot: Bot):
         except Exception:
             pass
 
-
-# --- АДМИН: 37 НАСТРОЕК БАЛАНСА, БОСС, ИГРОКИ (+GEMS), РАССЫЛКА, ПРАВА ---
 
 async def render_adm_settings(target: Message | CallbackQuery, page: int = 0):
     keys = list(SETTING_META.keys())
@@ -9283,10 +10949,10 @@ async def render_adm_settings(target: Message | CallbackQuery, page: int = 0):
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"adm:set:{page + 1}"))
     rows.extend([
         nav,
-        [InlineKeyboardButton(text="🔄 Сбросить баланс к казуальному", callback_data="aset_reset")],
+        [InlineKeyboardButton(text="🔄 Сбросить к стандарту v3.2", callback_data="aset_reset")],
         [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ])
-    await render_view(target, f"🎛 <b>НАСТРОЙКИ БАЛАНСА ({len(keys)} параметров)</b>\n<i>Страница {page + 1}/{tp}</i>", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"🎛 <b>НАСТРОЙКИ БАЛАНСА ({len(keys)} параметров)</b> — стр. {page + 1}/{tp}", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data.startswith("adm:set:"))
@@ -9301,7 +10967,6 @@ async def cb_adm_set(cb: CallbackQuery):
 @router.callback_query(F.data == "aset_reset")
 async def cb_aset_reset(cb: CallbackQuery):
     if not await db.has_perm(cb.from_user.id, "manage_settings"):
-        await cb.answer("Нет прав!", show_alert=True)
         return
     for k in SETTING_META:
         await db.set_setting(k, DEFAULT_SETTINGS[k])
@@ -9330,63 +10995,13 @@ async def fsm_aset(m: Message, state: FSMContext):
         if not (mn <= num <= mx):
             raise ValueError
     except ValueError:
-        await m.answer(f"❌ Число от {mn} до {mx}.")
+        await m.answer(f"❌ От {mn} до {mx}.")
         return
     await db.set_setting(k, str(num))
     await render_adm_settings(m, p)
 
 
-@router.callback_query(F.data == "adm:wb")
-async def cb_adm_wb(cb: CallbackQuery):
-    if not await db.has_perm(cb.from_user.id, "manage_bosses"):
-        await cb.answer("Нет прав!", show_alert=True)
-        return
-    wb = await db.get_world_boss()
-    cards = sorted(await db.list_cards(), key=lambda c: get_rarity(c["rarity"])["weight"], reverse=True)[:10]
-    rows = []
-    if wb:
-        rows.append([InlineKeyboardButton(text="🛑 Остановить Босса", callback_data="awb:stop")])
-    for c in cards:
-        rows.append([InlineKeyboardButton(text=f"🌍 Запустить: {c['name']}", callback_data=f"awb:sp:{c['id']}")])
-    rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
-    st = f"Активен: <b>{esc(wb['name'])}</b> ({wb['current_hp']}/{wb['max_hp']} HP)" if wb else "Нет активного."
-    await render_view(cb, f"🌍 <b>МИРОВОЙ БОСС</b>\n{st}", InlineKeyboardMarkup(inline_keyboard=rows))
-    await cb.answer()
-
-
-@router.callback_query(F.data == "awb:stop")
-async def cb_awb_stop(cb: CallbackQuery):
-    await db.stop_world_boss()
-    await cb.answer("🛑 Остановлен!", show_alert=True)
-    await cb_adm_wb(cb)
-
-
-@router.callback_query(F.data.startswith("awb:sp:"))
-async def cb_awb_sp(cb: CallbackQuery, state: FSMContext):
-    await state.set_state(AdminFSM.wb_hp)
-    await state.update_data(cid=int(cb.data.split(":")[2]))
-    await cb.message.answer("❤️ Введите HP Мирового Босса (напр. <code>25000</code>):")
-    await cb.answer()
-
-
-@router.message(AdminFSM.wb_hp)
-async def fsm_awb_hp(m: Message, state: FSMContext, bot: Bot):
-    d = await state.get_data()
-    await state.clear()
-    try:
-        hp = max(100, int((m.text or "").strip()))
-    except ValueError:
-        await m.answer("❌ Введите число.")
-        return
-    c = await db.get_card(d["cid"])
-    await db.spawn_world_boss(c["id"], hp)
-    await m.answer(f"🌍 Мировой Босс <b>{esc(c['name'])}</b> ({hp} HP) запущен!")
-    for uid in await db.get_active_uids():
-        try:
-            await bot.send_message(uid, f"🚨🌍 <b>ПОЯВИЛСЯ МИРОВОЙ БОСС: {esc(c['name'])}!</b>\n❤️ HP: <b>{hp}</b>\nЗаходи в «🌐 Мультиплеер → 🌍 Мировой Босс»!")
-        except Exception:
-            pass
-
+# --- АДМИН: ИГРОКИ (+ ВЫДАЧА 🎫 ГЕЙМПАССОВ И 💎 GEMS) ---
 
 @router.callback_query(F.data == "adm:users")
 async def cb_adm_u(cb: CallbackQuery, state: FSMContext):
@@ -9407,21 +11022,48 @@ async def fsm_adm_u(m: Message, state: FSMContext):
 
 async def render_adm_user_card(target: Message | CallbackQuery, t_uid: int):
     u = await db.get_user(t_uid)
-    txt = await build_profile_text(u, False) + f"\n\n🚫 Бан: <b>{'ДА' if u['is_banned'] else 'НЕТ'}</b> | 🦃 В ивенте: <b>{'ДА' if u.get('in_event_mode') else 'НЕТ'}</b>"
+    txt = await build_profile_text(u, False) + f"\n\n🚫 Бан: <b>{'ДА' if u['is_banned'] else 'НЕТ'}</b>"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💰 +/- Монеты", callback_data=f"au:c:{t_uid}"), InlineKeyboardButton(text="💎 +/- Gems", callback_data=f"au:g:{t_uid}")],
         [InlineKeyboardButton(text="🏆 +/- Кубки", callback_data=f"au:tr:{t_uid}"), InlineKeyboardButton(text="🪙 Валюта", callback_data=f"au:cur:{t_uid}")],
-        [InlineKeyboardButton(text="🎁 Выдать Карту", callback_data=f"au:gc:{t_uid}:0"), InlineKeyboardButton(text="🦠 +5 Обыч. / 💎 Элит.", callback_data=f"au:p:elite:{t_uid}")],
-        [InlineKeyboardButton(text="✅ Разбан" if u["is_banned"] else "🚫 Бан", callback_data=f"au:ban:{t_uid}"), InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
+        [InlineKeyboardButton(text="🎁 Выдать Карту", callback_data=f"au:gc:{t_uid}:0"), InlineKeyboardButton(text="🎫 Выдать Геймпасс", callback_data=f"au:gp:{t_uid}")],
+        [InlineKeyboardButton(text="🦠 +5 Паразитов", callback_data=f"au:p:elite:{t_uid}"), InlineKeyboardButton(text="✅ Разбан" if u["is_banned"] else "🚫 Бан", callback_data=f"au:ban:{t_uid}")],
+        [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ])
     await render_view(target, txt, kb)
+
+
+@router.callback_query(F.data.startswith("au:gp:"))
+async def cb_au_gp(cb: CallbackQuery):
+    t = int(cb.data.split(":")[2])
+    rows = [[InlineKeyboardButton(text=f"🎫 Выдать ваучер {title}", callback_data=f"au:gpdo:{t}:{pk}")] for pk, (title, _, _) in GAMEPASSES.items()]
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"au:view:{t}")])
+    await render_view(cb, f"🎫 Выдать ваучер Геймпасса игроку <code>{t}</code>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("au:gpdo:"))
+async def cb_au_gpdo(cb: CallbackQuery):
+    _, _, t_s, pk = cb.data.split(":")
+    t = int(t_s)
+    if pk in GAMEPASSES:
+        await db.give_voucher(t, pk)
+        await db.log_admin(cb.from_user.id, f"Выдал ваучер {pk} игроку {t}")
+        await cb.answer(f"✅ Выдан ваучер {GAMEPASSES[pk][0]}!", show_alert=True)
+    await render_adm_user_card(cb, t)
+
+
+@router.callback_query(F.data.startswith("au:view:"))
+async def cb_au_view(cb: CallbackQuery):
+    await render_adm_user_card(cb, int(cb.data.split(":")[2]))
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("au:c:"))
 async def cb_auc(cb: CallbackQuery, state: FSMContext):
     await state.set_state(AdminFSM.u_coins)
     await state.update_data(t=int(cb.data.split(":")[2]))
-    await cb.message.answer("💰 Введите сумму монет (отрицательное — списать):")
+    await cb.message.answer("💰 Сумма монет (+/-):")
     await cb.answer()
 
 
@@ -9430,11 +11072,10 @@ async def fsm_auc(m: Message, state: FSMContext):
     t = (await state.get_data())["t"]
     await state.clear()
     try:
-        d = int((m.text or "").strip())
+        await db.add_coins(t, int((m.text or "").strip()))
     except ValueError:
         await m.answer("❌ Число.")
         return
-    await db.add_coins(t, d)
     await render_adm_user_card(m, t)
 
 
@@ -9442,7 +11083,7 @@ async def fsm_auc(m: Message, state: FSMContext):
 async def cb_aug(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.edit_gems)
     await state.update_data(t=int(cb.data.split(":")[2]))
-    await cb.message.answer("💎 Введите сумму Gems (отрицательное — списать):")
+    await cb.message.answer("💎 Сумма Gems (+/-):")
     await cb.answer()
 
 
@@ -9451,11 +11092,10 @@ async def fsm_aug(m: Message, state: FSMContext):
     t = (await state.get_data())["t"]
     await state.clear()
     try:
-        d = int((m.text or "").strip())
+        await db.add_gems(t, int((m.text or "").strip()))
     except ValueError:
         await m.answer("❌ Число.")
         return
-    await db.add_gems(t, d)
     await render_adm_user_card(m, t)
 
 
@@ -9463,7 +11103,7 @@ async def fsm_aug(m: Message, state: FSMContext):
 async def cb_autr(cb: CallbackQuery, state: FSMContext):
     await state.set_state(TgAdminFSM.edit_trophies)
     await state.update_data(t=int(cb.data.split(":")[2]))
-    await cb.message.answer("🏆 Введите изменение кубков (напр. <code>500</code> или <code>-200</code>):")
+    await cb.message.answer("🏆 Изменение кубков (+/-):")
     await cb.answer()
 
 
@@ -9472,11 +11112,10 @@ async def fsm_autr(m: Message, state: FSMContext):
     t = (await state.get_data())["t"]
     await state.clear()
     try:
-        d = int((m.text or "").strip())
+        await db.add_trophies(t, int((m.text or "").strip()))
     except ValueError:
         await m.answer("❌ Число.")
         return
-    await db.add_trophies(t, d)
     await render_adm_user_card(m, t)
 
 
@@ -9484,12 +11123,9 @@ async def fsm_autr(m: Message, state: FSMContext):
 async def cb_au_cur(cb: CallbackQuery):
     t = int(cb.data.split(":")[2])
     curs = await db.list_currencies()
-    if not curs:
-        await cb.answer("Сначала создайте валюту!", show_alert=True)
-        return
     rows = [[InlineKeyboardButton(text=c["name"], callback_data=f"au:cs:{t}:{c['id']}")] for c in curs]
-    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data="adm:home")])
-    await render_view(cb, "Выберите валюту:", InlineKeyboardMarkup(inline_keyboard=rows))
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"au:view:{t}")])
+    await render_view(cb, "Валюта:", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
 
@@ -9498,7 +11134,7 @@ async def cb_au_cs(cb: CallbackQuery, state: FSMContext):
     _, _, t, cid = cb.data.split(":")
     await state.set_state(CurFSM.give_amt)
     await state.update_data(t=int(t), cid=int(cid))
-    await cb.message.answer("🔢 Сколько выдать (отрицательное — списать)?")
+    await cb.message.answer("🔢 Сколько выдать (+/-)?")
     await cb.answer()
 
 
@@ -9507,11 +11143,10 @@ async def fsm_au_cs(m: Message, state: FSMContext):
     d = await state.get_data()
     await state.clear()
     try:
-        amt = int((m.text or "").strip())
+        await db.add_user_currency(d["t"], d["cid"], int((m.text or "").strip()))
     except ValueError:
         await m.answer("❌ Число.")
         return
-    await db.add_user_currency(d["t"], d["cid"], amt)
     await render_adm_user_card(m, d["t"])
 
 
@@ -9520,7 +11155,7 @@ async def cb_aup(cb: CallbackQuery):
     _, _, pk, t = cb.data.split(":")
     await db.add_parasite(int(t), "common", 5)
     await db.add_parasite(int(t), pk, 5)
-    await cb.answer("✅ +5 паразитов выдано!", show_alert=True)
+    await cb.answer("✅ +5 паразитов!", show_alert=True)
     await render_adm_user_card(cb, int(t))
 
 
@@ -9533,18 +11168,14 @@ async def cb_auban(cb: CallbackQuery):
     u = await db.get_user(t)
     await db.update_user(t, is_banned=0 if u["is_banned"] else 1)
     await render_adm_user_card(cb, t)
-    await cb.answer("Готово!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("au:gc:"))
 async def cb_augc(cb: CallbackQuery):
     parts = cb.data.split(":")
-    t = int(parts[2])
-    page = int(parts[3]) if len(parts) > 3 else 0
+    t, page = int(parts[2]), (int(parts[3]) if len(parts) > 3 else 0)
     cards = await db.list_cards()
-    if not cards:
-        await cb.answer("Нет карт!", show_alert=True)
-        return
     per = 10
     tp = max(1, (len(cards) + per - 1) // per)
     page = max(0, min(page, tp - 1))
@@ -9555,8 +11186,8 @@ async def cb_augc(cb: CallbackQuery):
     nav.append(InlineKeyboardButton(text=f"{page + 1}/{tp}", callback_data="noop"))
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"au:gc:{t}:{page + 1}"))
-    rows.extend([nav, [InlineKeyboardButton(text="🔙 Назад", callback_data="adm:home")]])
-    await render_view(cb, f"🎁 Выдать карту игроку <code>{t}</code>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    rows.extend([nav, [InlineKeyboardButton(text="🔙 Назад", callback_data=f"au:view:{t}")]])
+    await render_view(cb, f"🎁 Выдать карту <code>{t}</code>:", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
 
@@ -9568,13 +11199,15 @@ async def cb_augdo(cb: CallbackQuery):
     await render_adm_user_card(cb, int(t))
 
 
+# --- РАССЫЛКА, АДМИНЫ, ПАРТНЁРЫ, ТЕХРАБОТЫ, ЛОГИ ---
+
 @router.callback_query(F.data == "adm:bcast")
 async def cb_bcast(cb: CallbackQuery, state: FSMContext):
     if not await db.has_perm(cb.from_user.id, "broadcast"):
         await cb.answer("Нет прав!", show_alert=True)
         return
     await state.set_state(AdminFSM.bcast)
-    await cb.message.answer("📢 Отправьте сообщение для рассылки всем игрокам:")
+    await cb.message.answer("📢 Отправьте сообщение для рассылки:")
     await cb.answer()
 
 
@@ -9599,13 +11232,13 @@ async def render_admins(target: Message | CallbackQuery):
     for a in adms:
         rows.append([InlineKeyboardButton(text=f"👮 {a['full_name'] or a['user_id']} ({a['user_id']})", callback_data=f"aa:ed:{a['user_id']}")])
     rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
-    await render_view(target, f"👮 <b>АДМИНЫ</b> (Владелец: <code>{OWNER_ID}</code>)", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"👮 <b>АДМИНЫ</b> (Owner: <code>{OWNER_ID}</code>)", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_perms(target: Message | CallbackQuery, tid: int):
     p = await db.get_admin_perms(tid)
     rows = [[InlineKeyboardButton(text=f"{'✅' if p.get(k) else '❌'} {lbl}", callback_data=f"aa:t:{tid}:{k}")] for k, lbl in ADMIN_PERMS.items()]
-    rows.extend([[InlineKeyboardButton(text="🗑 Снять админа", callback_data=f"aa:d:{tid}")], [InlineKeyboardButton(text="🔙 К списку", callback_data="adm:admins")]])
+    rows.extend([[InlineKeyboardButton(text="🗑 Снять", callback_data=f"aa:d:{tid}")], [InlineKeyboardButton(text="🔙 К списку", callback_data="adm:admins")]])
     await render_view(target, f"👮 <b>Права <code>{tid}</code></b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -9621,7 +11254,7 @@ async def cb_admins(cb: CallbackQuery):
 @router.callback_query(F.data == "aa:add")
 async def cb_aa_add(cb: CallbackQuery, state: FSMContext):
     await state.set_state(AdminFSM.add_adm)
-    await cb.message.answer("👮 Введите ID или @username нового админа:")
+    await cb.message.answer("👮 ID или @username:")
     await cb.answer()
 
 
@@ -9648,7 +11281,7 @@ async def cb_aa_t(cb: CallbackQuery):
     _, _, t, k = cb.data.split(":")
     await db.toggle_admin_perm(int(t), k)
     await render_adm_perms(cb, int(t))
-    await cb.answer("Обновлено!")
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("aa:d:"))
@@ -9664,10 +11297,9 @@ async def cb_adm_sgn(cb: CallbackQuery):
         await cb.answer("Нет прав!", show_alert=True)
         return
     sgns = await db.list_signers()
-    rows = [[InlineKeyboardButton(text="➕ Добавить Партнёра (+5% ATK/HP)", callback_data="asg:add")]]
-    for s in sgns:
-        rows.append([InlineKeyboardButton(text=f"❌ {s['full_name'] or s['user_id']}", callback_data=f"asg:d:{s['user_id']}")])
-    rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
+    rows = [[InlineKeyboardButton(text="➕ Добавить Партнёра", callback_data="asg:add")]] + [
+        [InlineKeyboardButton(text=f"❌ {s['full_name'] or s['user_id']}", callback_data=f"asg:d:{s['user_id']}")] for s in sgns
+    ] + [[InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]]
     await render_view(cb, "🤝 <b>ПАРТНЁРЫ-СИГНЕРЫ</b> (+5% ATK/HP):", InlineKeyboardMarkup(inline_keyboard=rows))
     await cb.answer()
 
@@ -9675,7 +11307,7 @@ async def cb_adm_sgn(cb: CallbackQuery):
 @router.callback_query(F.data == "asg:add")
 async def cb_asg_add(cb: CallbackQuery, state: FSMContext):
     await state.set_state(AdminFSM.add_sgn)
-    await cb.message.answer("🤝 Введите ID или @username Партнёра:")
+    await cb.message.answer("🤝 ID или @username Партнёра:")
     await cb.answer()
 
 
@@ -9729,10 +11361,7 @@ PENDING_DB_UPLOADS: Dict[str, Dict[str, Any]] = {}
 
 
 def _is_db_document(m: Message) -> bool:
-    return bool(
-        m.document
-        and (m.document.file_name or "").lower().endswith((".db", ".sqlite", ".sqlite3"))
-    )
+    return bool(m.document and (m.document.file_name or "").lower().endswith((".db", ".sqlite", ".sqlite3")))
 
 
 async def _inspect_sqlite_stats(path: str) -> Dict[str, int]:
@@ -9740,10 +11369,7 @@ async def _inspect_sqlite_stats(path: str) -> Dict[str, int]:
     if not os.path.exists(path):
         return res
     async with aiosqlite.connect(path) as conn:
-        tables = {
-            r[0]
-            for r in await (await conn.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()
-        }
+        tables = {r[0] for r in await (await conn.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
         for tbl in res:
             if tbl in tables:
                 row = await (await conn.execute(f"SELECT COUNT(*) FROM {tbl}")).fetchone()
@@ -9764,7 +11390,6 @@ async def _backup_prev_if_valuable() -> None:
 
 
 async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
-    """Вливает только игровой контент (редкости, валюты, карты, крейты, новые настройки), не трогая игроков и ботов."""
     stats = {"rarities": 0, "cards_upd": 0, "cards_add": 0, "crates": 0}
     async with aiosqlite.connect(src_path) as src, aiosqlite.connect(DB_PATH) as dst:
         src.row_factory = aiosqlite.Row
@@ -9800,32 +11425,15 @@ async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
                     cid = int(ex["id"])
                     photo_keep = ex["photo_id"] if ex["photo_id"] else (c["photo_id"] or "")
                     await dst.execute(
-                        """
-                        UPDATE cards
-                        SET faction = ?, rarity = ?, class_type = ?, hp = ?, atk = ?,
-                            booster_dmg_mult = ?, booster_hp_mult = ?, hide_from_ai = ?, description = ?, photo_id = ?
-                        WHERE id = ?
-                        """,
-                        (
-                            c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
-                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
-                            c["description"], photo_keep, cid,
-                        ),
+                        "UPDATE cards SET faction=?, rarity=?, class_type=?, hp=?, atk=?, booster_dmg_mult=?, booster_hp_mult=?, hide_from_ai=?, description=?, photo_id=? WHERE id=?",
+                        (c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"], c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"], c["description"], photo_keep, cid),
                     )
                     card_id_map[int(c["id"])] = cid
                     stats["cards_upd"] += 1
                 else:
                     ins = await dst.execute(
-                        """
-                        INSERT INTO cards
-                            (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
-                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
-                            c["description"], c["photo_id"] or "",
-                        ),
+                        "INSERT INTO cards (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"], c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"], c["description"], c["photo_id"] or ""),
                     )
                     card_id_map[int(c["id"])] = int(ins.lastrowid)
                     stats["cards_add"] += 1
@@ -9836,19 +11444,11 @@ async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
                     raw_map = json.loads(cr["cards_json"] or "{}")
                 except Exception:
                     raw_map = {}
-                remapped: Dict[str, float] = {}
-                for k, w in raw_map.items():
-                    if str(k).isdigit() and int(k) in card_id_map:
-                        remapped[str(card_id_map[int(k)])] = float(w)
-                    else:
-                        remapped[str(k)] = float(w)
+                remapped = {str(card_id_map[int(k)]) if (str(k).isdigit() and int(k) in card_id_map) else str(k): float(w) for k, w in raw_map.items()}
                 new_cur_id = cur_id_map.get(int(cr["currency_id"] or 0), 0)
-                ex = await (await dst.execute("SELECT id, photo_id FROM crates WHERE LOWER(name) = LOWER(?) LIMIT 1", (cr["name"],))).fetchone()
+                ex = await (await dst.execute("SELECT id FROM crates WHERE LOWER(name) = LOWER(?) LIMIT 1", (cr["name"],))).fetchone()
                 if ex:
-                    await dst.execute(
-                        "UPDATE crates SET cards_json = ?, active = ? WHERE id = ?",
-                        (json.dumps(remapped, ensure_ascii=False), cr["active"], ex["id"]),
-                    )
+                    await dst.execute("UPDATE crates SET cards_json = ?, active = ? WHERE id = ?", (json.dumps(remapped, ensure_ascii=False), cr["active"], ex["id"]))
                 else:
                     await dst.execute(
                         "INSERT INTO crates (name, description, currency_id, price, cards_json, photo_id, active) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -9867,7 +11467,6 @@ async def _merge_content_into_current_db(src_path: str) -> Dict[str, int]:
 
 
 async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
-    """Восстанавливает всех игроков, инвентарь, прогресс, рынок, админов и дочерних ботов, сохраняя текущий контент."""
     await child_manager.stop_all(mark_db_inactive=False)
     await _backup_prev_if_valuable()
 
@@ -9906,16 +11505,8 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
                     card_id_map[int(c["id"])] = int(ex["id"])
                 else:
                     ins = await dst.execute(
-                        """
-                        INSERT INTO cards
-                            (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"],
-                            c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"],
-                            c["description"], c["photo_id"] or "",
-                        ),
+                        "INSERT INTO cards (name, faction, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult, hide_from_ai, description, photo_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (c["name"], c["faction"], c["rarity"], c["class_type"], c["hp"], c["atk"], c["booster_dmg_mult"], c["booster_hp_mult"], c["hide_from_ai"], c["description"], c["photo_id"] or ""),
                     )
                     card_id_map[int(c["id"])] = int(ins.lastrowid)
 
@@ -9933,7 +11524,11 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
                     cur_id_map[int(c["id"])] = int(ins.lastrowid)
 
         dst_tables = {r[0] for r in await (await dst.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
-        for tbl in ("market", "inventory", "user_discovered", "user_currencies", "user_quests", "users", "child_bots", "admins", "signers"):
+        for tbl in (
+            "plaza_booths", "trade_board", "market", "gamepass_vouchers", "user_active_passes",
+            "promo_uses", "inventory", "user_discovered", "user_currencies", "user_quests",
+            "users", "child_bots", "admins", "signers",
+        ):
             if tbl in dst_tables:
                 await dst.execute(f"DELETE FROM {tbl}")
 
@@ -9942,6 +11537,10 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
         await copy_table_common_cols("admins")
         await copy_table_common_cols("signers")
         await copy_table_common_cols("user_quests")
+        await copy_table_common_cols("gamepass_vouchers")
+        await copy_table_common_cols("user_active_passes")
+        await copy_table_common_cols("promo_uses")
+        await copy_table_common_cols("trade_board")
 
         def _rm_card(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             cid = int(d["card_id"])
@@ -9958,6 +11557,7 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
         inv_cnt = await copy_table_common_cols("inventory", _rm_card)
         await copy_table_common_cols("user_discovered", _rm_card)
         await copy_table_common_cols("user_currencies", _rm_cur)
+        await copy_table_common_cols("plaza_booths")
         await copy_table_common_cols("market")
 
         await dst.commit()
@@ -9984,7 +11584,7 @@ async def _replace_db_file(src_path: str, keep_src: bool = False) -> None:
             os.replace(src_path, DB_PATH)
             return
         except OSError as exc:
-            logger.warning("os.replace failed (%s), falling back to SQLite backup API", exc)
+            logger.warning("os.replace failed (%s), using SQLite backup API", exc)
 
     async with aiosqlite.connect(src_path) as src, aiosqlite.connect(DB_PATH) as dst:
         await src.backup(dst)
@@ -9998,27 +11598,21 @@ async def _replace_db_file(src_path: str, keep_src: bool = False) -> None:
 async def _perform_rollback(target: Message | CallbackQuery) -> None:
     prev_path = f"{DB_PATH}.prev_bak"
     if not os.path.exists(prev_path):
-        await render_view(target, "❌ Страховочный файл <code>.prev_bak</code> на сервере не найден.")
+        await render_view(target, "❌ Файл <code>.prev_bak</code> на сервере не найден.")
         return
-
     try:
         async with aiosqlite.connect(prev_path) as chk:
             res = await (await chk.execute("PRAGMA integrity_check")).fetchone()
             if not res or res[0] != "ok":
                 await render_view(target, f"❌ Файл <code>.prev_bak</code> повреждён: <code>{esc(res)}</code>")
                 return
-
         await _replace_db_file(prev_path, keep_src=True)
         await db.init()
         started_cb = await child_manager.start_all_active()
         st = await db.get_stats()
         await render_view(
             target,
-            f"⏪✅ <b>БД УСПЕШНО ОТКАЧЕНА ИЗ .prev_bak!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
-            f"🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>\n"
-            f"🤖 Дочерних ботов запущено: <b>{started_cb}/{st['child_bots']}</b>",
+            f"⏪✅ <b>БД ОТКАЧЕНА ИЗ .prev_bak!</b>\n👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b> | 🤖 Ботов: <b>{started_cb}/{st['child_bots']}</b>",
             InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")]]),
         )
     except Exception as exc:
@@ -10041,22 +11635,16 @@ async def cb_adm_rbak(cb: CallbackQuery):
         return
     prev_path = f"{DB_PATH}.prev_bak"
     if not os.path.exists(prev_path):
-        await cb.answer("Файл .prev_bak на сервере не найден!", show_alert=True)
+        await cb.answer("Файл .prev_bak не найден!", show_alert=True)
         return
     pst = await _inspect_sqlite_stats(prev_path)
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⏪ Да, откатить БД к .prev_bak", callback_data="adm:rbak_go")],
+        [InlineKeyboardButton(text="⏪ Да, откатить БД", callback_data="adm:rbak_go")],
         [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ])
     await render_view(
         cb,
-        f"⏪ <b>ОТКАТ БД К .prev_bak</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"Внутри <code>.prev_bak</code>:\n"
-        f"• 👥 Игроков: <b>{pst['users']}</b> | 🎒 Инвентарь: <b>{pst['inventory']}</b>\n"
-        f"• 🤖 Дочерних ботов: <b>{pst['child_bots']}</b>\n"
-        f"• 🃏 Карт: <b>{pst['cards']}</b> | 📦 Крейтов: <b>{pst['crates']}</b>\n\n"
-        f"Восстановить эту копию?",
+        f"⏪ <b>ОТКАТ К .prev_bak</b>\nИгроков: <b>{pst['users']}</b> | Инвентарь: <b>{pst['inventory']}</b> | Ботов: <b>{pst['child_bots']}</b>",
         kb,
     )
     await cb.answer()
@@ -10065,9 +11653,8 @@ async def cb_adm_rbak(cb: CallbackQuery):
 @router.callback_query(F.data == "adm:rbak_go")
 async def cb_adm_rbak_go(cb: CallbackQuery):
     if cb.from_user.id != OWNER_ID:
-        await cb.answer("Только для Владельца!", show_alert=True)
         return
-    await cb.answer("⏳ Откатываю БД...")
+    await cb.answer("⏳ Откатываю...")
     await _perform_rollback(cb)
 
 
@@ -10080,8 +11667,8 @@ async def cb_bak(cb: CallbackQuery):
     try:
         await db.backup_to_file(tmp_bak)
         await cb.message.answer_document(
-            FSInputFile(tmp_bak, filename="skibidi_cards_backup.db"),
-            caption="💾 <b>Чистый онлайн-бэкап БД Skibidi Verse v3.1.</b>\nОтправьте этот <code>.db</code> файл боту (только Владелец), чтобы восстановить или объединить данные.",
+            FSInputFile(tmp_bak, filename="skibidi_cards_v32_backup.db"),
+            caption="💾 <b>Чистый онлайн-бэкап БД Skibidi Verse v3.2.</b>",
         )
         await cb.answer("Бэкап отправлен!")
     except Exception as exc:
@@ -10102,24 +11689,18 @@ async def handle_db_upload(m: Message, bot: Bot, state: FSMContext):
         return
 
     await state.clear()
-    wait_msg = await m.answer("⏳ Скачиваю и проверяю загруженную базу данных...")
+    wait_msg = await m.answer("⏳ Скачиваю и проверяю базу данных...")
     os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     tmp_in = f"{DB_PATH}.incoming_{int(time.time())}_{uuid.uuid4().hex[:6]}"
 
     try:
         f = await bot.get_file(m.document.file_id)
         await bot.download_file(f.file_path, tmp_in)
-        if not os.path.exists(tmp_in) or os.path.getsize(tmp_in) < 16:
-            await wait_msg.edit_text("❌ Не удалось скачать файл.")
-            return
-
         with open(tmp_in, "rb") as fp:
-            header = fp.read(16)
-        if header != b"SQLite format 3\x00":
-            os.remove(tmp_in)
-            await wait_msg.edit_text("❌ Файл не является корректной базой SQLite 3!")
-            return
-
+            if fp.read(16) != b"SQLite format 3\x00":
+                os.remove(tmp_in)
+                await wait_msg.edit_text("❌ Файл не является SQLite 3!")
+                return
         async with aiosqlite.connect(tmp_in) as chk:
             res = await (await chk.execute("PRAGMA integrity_check")).fetchone()
             if not res or res[0] != "ok":
@@ -10129,101 +11710,51 @@ async def handle_db_upload(m: Message, bot: Bot, state: FSMContext):
 
         in_st = await _inspect_sqlite_stats(tmp_in)
         cur_st = await _inspect_sqlite_stats(DB_PATH)
-
-        now = time.time()
-        for old_k, old_v in list(PENDING_DB_UPLOADS.items()):
-            if now - old_v.get("ts", 0) > 1800:
-                PENDING_DB_UPLOADS.pop(old_k, None)
-                old_p = old_v.get("path", "")
-                if old_p and os.path.exists(old_p):
-                    try:
-                        os.remove(old_p)
-                    except Exception:
-                        pass
-
         tok = uuid.uuid4().hex[:8]
-        PENDING_DB_UPLOADS[tok] = {
-            "path": tmp_in,
-            "fname": m.document.file_name or "database.db",
-            "ts": now,
-            "in_st": in_st,
-        }
+        PENDING_DB_UPLOADS[tok] = {"path": tmp_in, "ts": time.time()}
 
-        warn = ""
-        if cur_st["users"] > 0 and in_st["users"] == 0:
-            warn = "\n⚠️ <b>ВНИМАНИЕ: в загруженном файле 0 игроков!</b> Нажмите «🧩 Влить только контент».\n"
-        elif cur_st["users"] > in_st["users"]:
-            warn = f"\n⚠️ <b>Внимание:</b> в файле меньше игроков (<b>{in_st['users']}</b>), чем сейчас в боте (<b>{cur_st['users']}</b>)!\n"
-
-        full_lbl = (
-            "⚠️ Полная замена БД (СОТРЁТ игроков!)"
-            if (cur_st["users"] > 0 and in_st["users"] == 0)
-            else "✅ Полная замена БД (применить целиком)"
-        )
         rows = [
-            [InlineKeyboardButton(text=full_lbl, callback_data=f"dbup:full:{tok}")],
-            [InlineKeyboardButton(text="🧩 Влить ТОЛЬКО контент (карты/редкости/крейты)", callback_data=f"dbup:content:{tok}")],
+            [InlineKeyboardButton(text="✅ Полная замена БД", callback_data=f"dbup:full:{tok}")],
+            [InlineKeyboardButton(text="🧩 Влить ТОЛЬКО контент (карты/крейты)", callback_data=f"dbup:content:{tok}")],
         ]
         if in_st["users"] > 0 or in_st["child_bots"] > 0:
-            rows.append([InlineKeyboardButton(text="👥 Вернуть ТОЛЬКО игроков и дочерних ботов", callback_data=f"dbup:players:{tok}")])
+            rows.append([InlineKeyboardButton(text="👥 Вернуть ТОЛЬКО игроков и ботов", callback_data=f"dbup:players:{tok}")])
         rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data=f"dbup:cancel:{tok}")])
 
         txt = (
-            f"📥 <b>ЗАГРУЖЕНА БД:</b> <code>{esc(m.document.file_name or 'database.db')}</code>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"📦 <b>В новом файле:</b>\n"
-            f"• 👥 Игроков: <b>{in_st['users']}</b> | 🎒 Инвентарь: <b>{in_st['inventory']}</b> | 🤖 Ботов: <b>{in_st['child_bots']}</b>\n"
-            f"• 🃏 Карт: <b>{in_st['cards']}</b> | 🌟 Редкостей: <b>{in_st['rarities']}</b> | 📦 Крейтов: <b>{in_st['crates']}</b>\n\n"
-            f"💾 <b>Сейчас в боте:</b>\n"
-            f"• 👥 Игроков: <b>{cur_st['users']}</b> | 🎒 Инвентарь: <b>{cur_st['inventory']}</b> | 🤖 Ботов: <b>{cur_st['child_bots']}</b>\n"
-            f"• 🃏 Карт: <b>{cur_st['cards']}</b> | 🌟 Редкостей: <b>{cur_st['rarities']}</b> | 📦 Крейтов: <b>{cur_st['crates']}</b>\n"
-            f"{warn}\n"
-            f"👇 <b>Выберите, как применить этот файл:</b>"
+            f"📥 <b>ЗАГРУЖЕНА БД:</b> <code>{esc(m.document.file_name or 'db')}</code>\n━━━━━━━━━━━━━━━━━━\n"
+            f"📦 Новый файл: 👥 <b>{in_st['users']}</b> | 🎒 <b>{in_st['inventory']}</b> | 🃏 <b>{in_st['cards']}</b> | 🤖 <b>{in_st['child_bots']}</b>\n"
+            f"💾 В боте сейчас: 👥 <b>{cur_st['users']}</b> | 🎒 <b>{cur_st['inventory']}</b> | 🃏 <b>{cur_st['cards']}</b> | 🤖 <b>{cur_st['child_bots']}</b>\n\n"
+            f"👇 Выберите режим применения:"
         )
         await wait_msg.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     except Exception as exc:
-        logger.exception("DB upload check failed: %s", exc)
         if os.path.exists(tmp_in):
             try:
                 os.remove(tmp_in)
             except Exception:
                 pass
-        await wait_msg.edit_text(f"❌ Ошибка при проверке БД: <code>{esc(str(exc)[:250])}</code>")
+        await wait_msg.edit_text(f"❌ Ошибка: <code>{esc(str(exc)[:220])}</code>")
 
 
 @db_upload_router.callback_query(StateFilter("*"), F.data.startswith("dbup:"))
 async def cb_dbup(cb: CallbackQuery):
     if cb.from_user.id != OWNER_ID:
-        await cb.answer("Только для Владельца!", show_alert=True)
         return
-
-    parts = cb.data.split(":")
-    if len(parts) < 3:
-        await cb.answer("Некорректные данные кнопки.", show_alert=True)
-        return
-    action, tok = parts[1], parts[2]
-
+    _, action, tok = cb.data.split(":")
     info = PENDING_DB_UPLOADS.pop(tok, None)
     if not info:
-        await cb.answer("⏳ Сессия загрузки истекла — отправьте .db файл боту ещё раз.", show_alert=True)
+        await cb.answer("⏳ Сессия истекла — отправьте файл заново.", show_alert=True)
         return
-
     src_path = info.get("path", "")
     if action == "cancel":
         if src_path and os.path.exists(src_path):
-            try:
-                os.remove(src_path)
-            except Exception:
-                pass
-        await cb.answer("Отменено.")
-        await render_view(cb, "❌ Загрузка базы данных отменена.")
+            os.remove(src_path)
+        await render_view(cb, "❌ Загрузка БД отменена.")
+        await cb.answer()
         return
 
-    if not src_path or not os.path.exists(src_path):
-        await cb.answer("❌ Временный файл не найден — отправьте .db файл ещё раз.", show_alert=True)
-        return
-
-    await cb.answer("⏳ Применяю базу данных...")
+    await cb.answer("⏳ Применяю БД...")
     try:
         if action == "full":
             await _replace_db_file(src_path, keep_src=False)
@@ -10232,40 +11763,20 @@ async def cb_dbup(cb: CallbackQuery):
             st = await db.get_stats()
             await render_view(
                 cb,
-                f"✅ <b>БАЗА ДАННЫХ ПОЛНОСТЬЮ ЗАМЕНЕНА И ОБНОВЛЕНА ДО v3.1!</b>\n"
-                f"━━━━━━━━━━━━━━━━━━\n"
-                f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b> | 🏢 Врагов HQ: <b>{st['hq_enemies']}</b>\n"
-                f"🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b> | 🪙 Валют: <b>{st['currencies']}</b>\n"
-                f"📰 Логов: <b>{st['update_logs']}</b> | 🤖 Дочерних ботов: <b>{started_cb}/{st['child_bots']}</b>\n\n"
-                f"<i>⏪ Прошлая БД сохранена в <code>.prev_bak</code> (откат: /rollback_db).</i>",
+                f"✅ <b>БД ЗАМЕНЕНА И ОБНОВЛЕНА ДО v3.2!</b>\n"
+                f"👥 Игроков: <b>{st['users']}</b> | 🃏 Карт: <b>{st['cards']}</b> | 🏢 HQ: <b>{st['hq_enemies']}</b>\n"
+                f"📦 Крейтов: <b>{st['crates']}</b> | 🤖 Ботов: <b>{started_cb}/{st['child_bots']}</b>",
             )
         elif action == "content":
             await _backup_prev_if_valuable()
             res = await _merge_content_into_current_db(src_path)
-            st = await db.get_stats()
-            await render_view(
-                cb,
-                f"🧩✅ <b>КОНТЕНТ УСПЕШНО ВЛИТ В ТЕКУЩУЮ БД!</b>\n"
-                f"━━━━━━━━━━━━━━━━━━\n"
-                f"• 🌟 Редкостей обработано: <b>{res['rarities']}</b>\n"
-                f"• 🃏 Карт добавлено: <b>{res['cards_add']}</b> | обновлено: <b>{res['cards_upd']}</b>\n"
-                f"• 📦 Крейтов обработано: <b>{res['crates']}</b>\n\n"
-                f"🛡 <b>Все текущие игроки ({st['users']}) и дочерние боты ({st['child_bots']}) не тронуты!</b>",
-            )
+            await render_view(cb, f"🧩✅ Контент влит! Карт +{res['cards_add']} / обн. {res['cards_upd']} | Крейтов: {res['crates']}")
         elif action == "players":
             res = await _merge_players_from_db(src_path)
-            st = await db.get_stats()
-            await render_view(
-                cb,
-                f"👥✅ <b>ИГРОКИ И ДОЧЕРНИЕ БОТЫ ВОССТАНОВЛЕНЫ!</b>\n"
-                f"━━━━━━━━━━━━━━━━━━\n"
-                f"• 👥 Игроков: <b>{res['users']}</b> | 🎒 Инвентарь: <b>{res['inventory']}</b>\n"
-                f"• 🤖 Дочерних ботов запущено: <b>{res['started_cb']}/{res['child_bots']}</b>\n"
-                f"• 🃏 Карт: <b>{st['cards']}</b> | 🌟 Редкостей: <b>{st['rarities']}</b> | 📦 Крейтов: <b>{st['crates']}</b>",
-            )
+            await render_view(cb, f"👥✅ Игроки восстановлены: <b>{res['users']}</b> | Инвентарь: <b>{res['inventory']}</b> | Ботов: <b>{res['started_cb']}/{res['child_bots']}</b>")
     except Exception as exc:
-        logger.exception("DB apply (%s) failed: %s", action, exc)
-        await render_view(cb, f"❌ Ошибка применения БД: <code>{esc(str(exc)[:250])}</code>")
+        logger.exception("DB apply error: %s", exc)
+        await render_view(cb, f"❌ Ошибка: <code>{esc(str(exc)[:220])}</code>")
     finally:
         if src_path and os.path.exists(src_path):
             try:
@@ -10280,7 +11791,7 @@ async def cb_noop(cb: CallbackQuery):
 
 
 # ==============================================================================
-# 11. ЗАПУСК ГЛАВНОГО И ДОЧЕРНИХ БОТОВ
+# 11. ФОНОВЫЕ ЗАДАЧИ (АВТОБЭКАП + ТАЙМЕР ПОБЕГА МИРОВОГО БОССА) И ЗАПУСК БОТА
 # ==============================================================================
 
 async def auto_backup_task(bot: Bot) -> None:
@@ -10289,7 +11800,7 @@ async def auto_backup_task(bot: Bot) -> None:
         tmp_bak = f"{DB_PATH}.auto_{int(time.time())}.db"
         try:
             await db.backup_to_file(tmp_bak)
-            await bot.send_document(OWNER_ID, FSInputFile(tmp_bak, filename="skibidi_cards_auto_backup.db"), caption="🕒 Автобэкап БД v3.1 (12ч).")
+            await bot.send_document(OWNER_ID, FSInputFile(tmp_bak, filename="skibidi_cards_v32_auto_backup.db"), caption="🕒 Автобэкап БД v3.2 (12ч).")
         except Exception as exc:
             logger.warning("Backup error: %s", exc)
         finally:
@@ -10298,6 +11809,39 @@ async def auto_backup_task(bot: Bot) -> None:
                     os.remove(tmp_bak)
                 except Exception:
                     pass
+
+
+async def wb_expiry_watcher_task(bot: Bot) -> None:
+    """Раз в минуту проверяет таймер побега Мирового Босса и раздаёт утешительные монеты при побеге."""
+    while True:
+        await asyncio.sleep(60)
+        try:
+            wb = await db.get_world_boss()
+            if wb and wb.get("expires_at") and int(time.time()) >= int(wb["expires_at"]):
+                top = await db.get_wb_top(wb["id"], 200)
+                top1 = top[0] if top else None
+                await db.finalize_world_boss(
+                    wb["id"],
+                    "escaped",
+                    top1["user_id"] if top1 else 0,
+                    (top1["full_name"] or str(top1["user_id"])) if top1 else "—",
+                    top1["damage"] if top1 else 0.0,
+                )
+                for p in top:
+                    p_uid = p["user_id"]
+                    cons_coins = max(50, min(500, int(p["damage"] / 25)))
+                    await db.add_coins(p_uid, cons_coins)
+                    try:
+                        await bot.send_message(
+                            p_uid,
+                            f"⏳💨 <b>МИРОВОЙ БОСС {esc(wb['name'])} СБЕЖАЛ!</b>\n"
+                            f"Время вышло. За ваш вклад в бою начислено утешительное вознаграждение: <b>+{cons_coins:,} 💰</b>!",
+                        )
+                    except Exception:
+                        pass
+                logger.info("⏳ Мировой Босс #%s (%s) сбежал по таймеру.", wb["id"], wb["name"])
+        except Exception as exc:
+            logger.warning("WB expiry watcher error: %s", exc)
 
 
 async def main() -> None:
@@ -10312,16 +11856,16 @@ async def main() -> None:
     mw = AccessMiddleware()
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
-    # Приоритетный роутер для .db-файлов и /rollback_db подключается первым
     dp.include_router(db_upload_router)
     dp.include_router(router)
 
     await bot.set_my_commands(BOT_COMMANDS_LIST)
     asyncio.create_task(auto_backup_task(bot))
+    asyncio.create_task(wb_expiry_watcher_task(bot))
 
     started_children = await child_manager.start_all_active()
     me = await bot.get_me()
-    logger.info("🚀 Главный бот @%s (v3.1) запущен! Владелец: %s | Дочерних ботов запущено: %s", me.username, OWNER_ID, started_children)
+    logger.info("🚀 Главный бот @%s (v3.2) запущен! Владелец: %s | Дочерних ботов запущено: %s", me.username, OWNER_ID, started_children)
 
     await bot.delete_webhook(drop_pending_updates=True)
     try:
