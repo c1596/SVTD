@@ -127,6 +127,7 @@ else:
 CHILD_DBS_DIR = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "child_dbs")
 
 MAX_DECK_SIZE = 4
+MAX_ACTIVE_MODS = 4
 MAX_BOOSTERS_IN_DECK = 2
 MAX_CARD_LEVEL = 50
 DAILY_COOLDOWN = 86400
@@ -6446,39 +6447,47 @@ async def fsm_prof_search(m: Message, state: FSMContext):
 
 
 async def render_mods(target: Message | CallbackQuery, uid: int, back_cb: str = "prof:ref"):
+    """Меню выбора модификаторов боя (максимум MAX_ACTIVE_MODS = 4 одновременно)."""
     u = await db.get_user(uid)
+    active_cnt = sum(1 for k in BATTLE_MODS if u.get(k))
     cap_on = is_capture_enabled()
     cm = sum(v[1] for k, v in BATTLE_MODS.items() if u.get(k))
+    tm = sum(v[2] for k, v in BATTLE_MODS.items() if u.get(k))
     im = sum(v[3] for k, v in BATTLE_MODS.items() if u.get(k)) if cap_on else 0
     xm = sum(v[4].get("xp", 0.0) for k, v in BATTLE_MODS.items() if u.get(k))
     gm = sum(v[4].get("gem_ch", 0.0) for k, v in BATTLE_MODS.items() if u.get(k))
-    active_cnt = sum(1 for k in BATTLE_MODS if u.get(k))
 
-    extras = []
-    if cap_on and im:
-        extras.append(f"{get_capture_meta()['emoji']} +{im}%")
-    if gm:
-        extras.append(f"💎 +{int(gm)}%")
-    if xm:
-        extras.append(f"⭐ +{int(xm * 100)}% XP")
-    ex_s = (" | " + " | ".join(extras)) if extras else ""
+    stats_parts = [
+        f"💰 Монеты <b>{max(0.2, 1.0 + cm):.2f}x</b>",
+        f"🏆 Кубки <b>{max(0.5, 1.0 + tm):.2f}x</b>",
+    ]
+    if cap_on:
+        stats_parts.append(f"{get_capture_meta()['emoji']} <b>+{im}%</b>")
+    if xm > 0:
+        stats_parts.append(f"⭐ XP <b>+{int(round(xm * 100))}%</b>")
+    if gm > 0:
+        stats_parts.append(f"💎 <b>+{fmt_pct(gm)}%</b>")
 
     txt = (
-        f"🧪 <b>МОДИФИКАТОРЫ БОЯ (обычная арена — {active_cnt}/{len(BATTLE_MODS)})</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"🔴 <b>8 дебаффов</b> — усложняют бой и дают жирные бонусы к наградам.\n"
-        f"🟢 <b>4 баффа</b> — облегчают бой или ускоряют прокачку, но режут монеты.\n"
-        f"<i>⚠️ В локациях HQ и Ивенте модификаторы отключены.</i>\n\n"
-        f"📊 Итог: Монеты <b>{max(0.2, 1.0 + cm):.2f}x</b>{ex_s}"
+        f"🧪 <b>МОДИФИКАТОРЫ БОЯ (обычная арена)</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"Надето: <b>{active_cnt} / {MAX_ACTIVE_MODS}</b> <i>(максимум {MAX_ACTIVE_MODS} одновременно)</i>\n"
+        f"🔴 Дебаффы усложняют бой, но повышают награды.\n"
+        f"🟢 Баффы упрощают бой, но снижают монеты.\n"
+        f"<i>⚠️ В локациях (HQ) и Ивенте модификаторы отключены.</i>\n\n"
+        f"📊 Итог: " + " | ".join(stats_parts)
     )
-    rows = []
-    for k, v in BATTLE_MODS.items():
-        lbl = v[0] if cap_on else re.sub(r",\s*\+\d+%🦠", "", v[0])
-        rows.append([InlineKeyboardButton(text=f"{'✅' if u.get(k) else '❌'} {lbl}", callback_data=f"mod:{k}:{back_cb}")])
-    rows.append([
-        InlineKeyboardButton(text="🧹 Сбросить все", callback_data=f"mod:reset:{back_cb}"),
-        InlineKeyboardButton(text="🔙 Назад", callback_data=back_cb),
-    ])
+    rows = [
+        [InlineKeyboardButton(text=f"{'✅' if u.get(k) else '❌'} {v[0]}", callback_data=f"mod:{k}:{back_cb}")]
+        for k, v in BATTLE_MODS.items()
+    ]
+    ctrl: List[InlineKeyboardButton] = []
+    if active_cnt > 0:
+        ctrl.append(InlineKeyboardButton(text="🧹 Сбросить все", callback_data=f"mod:clear:{back_cb}"))
+    ctrl.append(InlineKeyboardButton(text="🔙 Назад", callback_data=back_cb))
+    rows.append(ctrl)
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+
 
 
 @router.callback_query(F.data == "prof:mods")
@@ -6489,19 +6498,32 @@ async def cb_prof_mods(cb: CallbackQuery):
 
 @router.callback_query(F.data.startswith("mod:"))
 async def cb_mod_toggle(cb: CallbackQuery):
+    """Переключает модификатор боя с жёстким лимитом MAX_ACTIVE_MODS = 4."""
     _, k, back = cb.data.split(":", 2)
-    if k == "reset":
-        await db.update_user(cb.from_user.id, **{mk: 0 for mk in BATTLE_MODS})
-        await render_mods(cb, cb.from_user.id, back)
+    uid = cb.from_user.id
+    if k in ("clear", "reset"):
+        await db.update_user(uid, **{mk: 0 for mk in BATTLE_MODS})
+        await render_mods(cb, uid, back)
         await cb.answer("🧹 Все модификаторы сброшены!")
         return
     if k not in BATTLE_MODS:
-        await cb.answer()
+        await cb.answer("Неизвестный модификатор.")
         return
-    u = await db.get_user(cb.from_user.id)
-    await db.update_user(cb.from_user.id, **{k: 0 if u.get(k) else 1})
-    await render_mods(cb, cb.from_user.id, back)
+    u = await db.get_user(uid)
+    if not u.get(k):
+        active_cnt = sum(1 for mk in BATTLE_MODS if u.get(mk))
+        if active_cnt >= MAX_ACTIVE_MODS:
+            await cb.answer(
+                f"❌ Можно надеть максимум {MAX_ACTIVE_MODS} модификатора! Сначала снимите один из активных.",
+                show_alert=True,
+            )
+            return
+        await db.update_user(uid, **{k: 1})
+    else:
+        await db.update_user(uid, **{k: 0})
+    await render_mods(cb, uid, back)
     await cb.answer()
+
 
 
 
@@ -8379,9 +8401,9 @@ async def render_battle_hub(target: Message | CallbackQuery, uid: int):
     rank_inf_part = f" | {cm['emoji']} +{r_inf}%" if cap_on else ""
     par_pity_lines = (
         f"{cm['emoji']} {esc(cm['item'])} на бой: <b>{p_label}</b>\n"
-        f"🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🧪 Модов: <b>{active_mods_cnt}</b> ({cm['emoji']}+{mod_inf}%)\n"
+        f"🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🧪 Модов: <b>{active_mods_cnt}/{MAX_ACTIVE_MODS}</b> ({cm['emoji']}+{mod_inf}%)\n"
         if cap_on
-        else f"🧪 Активных модификаторов: <b>{active_mods_cnt}/{len(BATTLE_MODS)}</b>\n"
+        else f"🧪 Активных модификаторов: <b>{active_mods_cnt}/{MAX_ACTIVE_MODS}</b>\n"
     )
     has_zones = bool(get_hq_zones(active_only=True))
     tail_hint = "👇 Выберите сложность отряда (или переключитесь на локацию сверху):" if has_zones else "👇 Выберите сложность отряда:"
@@ -8399,7 +8421,7 @@ async def render_battle_hub(target: Message | CallbackQuery, uid: int):
     for k, (name, _, sc, _, ib) in DIFFICULTIES.items():
         b_lbl = f"{name} (💰x{sc} | {cm['emoji']}+{ib}%)" if cap_on else f"{name} (💰x{sc})"
         rows.append([InlineKeyboardButton(text=b_lbl, callback_data=f"btl:go:{k}")])
-    btl_ctrl = [InlineKeyboardButton(text=f"🧪 Модификаторы ({active_mods_cnt}/12)", callback_data="btl:mods")]
+    btl_ctrl = [InlineKeyboardButton(text=f"🧪 Модификаторы ({active_mods_cnt}/{MAX_ACTIVE_MODS})", callback_data="btl:mods")]
     if cap_on:
         btl_ctrl.insert(0, InlineKeyboardButton(text=f"{cm['emoji']} {cm['item']}", callback_data="btl:par"))
     rows.append(btl_ctrl)
@@ -8787,7 +8809,14 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             if u[PARASITES[armed][1]] - 1 <= 0:
                 await db.update_user(uid, armed_parasite="none")
 
-        mods = {k: u.get(k, 0) for k in BATTLE_MODS}
+        mods: Dict[str, int] = {}
+        _m_cnt = 0
+        for _mk in BATTLE_MODS:
+            if u.get(_mk, 0) and _m_cnt < MAX_ACTIVE_MODS:
+                mods[_mk] = 1
+                _m_cnt += 1
+            else:
+                mods[_mk] = 0
         mod_coin_d = sum(v[1] for k, v in BATTLE_MODS.items() if mods.get(k))
         mod_tr_d = sum(v[2] for k, v in BATTLE_MODS.items() if mods.get(k))
         mod_inf_b = sum(v[3] for k, v in BATTLE_MODS.items() if mods.get(k)) if is_capture_enabled() else 0
