@@ -1005,11 +1005,32 @@ def calc_infect_chance(base: float, bonus_pct: float, infect_mult: float = 1.0) 
     return min(95.0, round(float(base) * (1.0 + float(bonus_pct) / 100.0) * float(infect_mult), 6))
 
 
+def calc_crate_luck(event_luck: float, tree_luck: float, gp_lucky: Any = 1.0) -> float:
+    """
+    Аддитивный расчёт удачи для крейтов:
+    1.0 + (Ивент - 1.0) + (Дерево - 1.0) + (Double Lucky - 1.0).
+    Пример: Дерево x1.5 (+0.5) + 🎫 Double Lucky x2 (+1.0) = ровно x2.5!
+    """
+    gp_val = 2.0 if gp_lucky is True else (1.0 if gp_lucky is False else float(gp_lucky))
+    bonus = (
+        max(0.0, float(event_luck) - 1.0)
+        + max(0.0, float(tree_luck) - 1.0)
+        + max(0.0, gp_val - 1.0)
+    )
+    return round(1.0 + bonus, 4)
+
+
 def calc_crate_probs(
     cards_map: Dict[str, Any],
     all_cards_by_id: Dict[str, Dict[str, Any]],
     luck_mult: float = 1.0,
 ) -> List[Tuple[Dict[str, Any], float]]:
+    """
+    Точный расчёт шансов крейта с приоритетом от самых редких карт вниз:
+    Ethereal (0.1%) * 2.5 = ровно 0.25%, Mythic (0.7%) * 2.5 = ровно 1.75% и т.д.
+    Если суммарный шанс редких тиров превышает 95%, урезается только нижний
+    редкий тир, а самые редкие карты сохраняют свой точный множитель.
+    """
     raw: List[Tuple[Dict[str, Any], float]] = []
     tot_w = 0.0
     for k, w in cards_map.items():
@@ -1039,18 +1060,39 @@ def calc_crate_probs(
     if not rare_items or not common_items:
         return base_entries
 
-    boosted_rare = [(co, p * luck_mult) for co, p in rare_items]
-    rare_sum = sum(p for _, p in boosted_rare)
+    # Группируем по (вес_редкости DESC, базовый_шанс ASC) — топовые карты получают точный xLuck первыми
+    groups: Dict[Tuple[int, float], List[Tuple[Dict[str, Any], float]]] = {}
+    for co, p in rare_items:
+        rw = int(get_rarity(co["rarity"])["weight"])
+        groups.setdefault((rw, round(p, 6)), []).append((co, p))
 
-    if rare_sum > 95.0:
-        scale = 95.0 / rare_sum
-        boosted_rare = [(co, p * scale) for co, p in boosted_rare]
-        rare_sum = 95.0
+    max_rare_budget = 95.0
+    used_budget = 0.0
+    boosted_rare: List[Tuple[Dict[str, Any], float]] = []
 
-    rem_for_common = max(0.0, 100.0 - rare_sum)
+    for gk in sorted(groups.keys(), key=lambda x: (-x[0], x[1])):
+        entries = groups[gk]
+        want_sum = sum(p * luck_mult for _, p in entries)
+        rem_budget = max(0.0, max_rare_budget - used_budget)
+        if rem_budget <= 0.0:
+            for co, _ in entries:
+                boosted_rare.append((co, 0.0))
+        elif want_sum <= rem_budget + 1e-9:
+            for co, p in entries:
+                val = round(p * luck_mult, 6)
+                boosted_rare.append((co, val))
+                used_budget += val
+        else:
+            scale = rem_budget / want_sum
+            for co, p in entries:
+                val = round(p * luck_mult * scale, 6)
+                boosted_rare.append((co, val))
+                used_budget += val
+
+    rem_for_common = max(0.0, 100.0 - used_budget)
     common_base_sum = sum(p for _, p in common_items)
     adjusted_common = [
-        (co, (p / common_base_sum) * rem_for_common if common_base_sum > 0 else 0.0)
+        (co, round((p / common_base_sum) * rem_for_common, 6) if common_base_sum > 0 else 0.0)
         for co, p in common_items
     ]
     return boosted_rare + adjusted_common
@@ -5321,7 +5363,7 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
     gp_lucky = 2.0 if has_lucky2 else 1.0
     _, _, _, _, r_inf = get_rank_info(u["trophies"])
     l_mult, _, _, _ = get_active_events()
-    eff_crate_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
+    eff_crate_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky)
     eff_inf_mult = round(l_mult * tb["infect"], 4)
 
     all_c_by_id = {str(c["id"]): c for c in all_cards}
@@ -6794,7 +6836,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     cur_name = cur_obj["name"] if cur_obj else "🍗 Turkey Legs"
     cur_bal = await db.get_user_currency_bal(uid, tg_cur_id)
     l_mult, l_sec, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
+    eff_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky)
 
     cr = await db.get_crate(tg_cid) if tg_cid > 0 else None
     if not cr or not cr["active"]:
@@ -6830,7 +6872,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
             src_parts.append(f"дерево x{tb['luck']}")
         if has_lucky2:
             src_parts.append("🎫 Double Lucky x2")
-        lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' × '.join(src_parts)})")
+        lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' + '.join(src_parts)})")
     if as_ids:
         lines.append(f"💵 <b>Автопродажа включена</b> для <b>{len(as_ids)}</b> юнит. <i>(✨ Shiny сохраняются)</i>")
     lines.extend(["━━━━━━━━━━━━━━━━━━", "🎲 <b>Шансы выпадения:</b>"])
@@ -6877,7 +6919,7 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
     curs = {c["id"]: c["name"] for c in await db.list_currencies()}
     u_curs = await db.get_user_currencies(uid)
     l_mult, _, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
+    eff_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky)
 
     cp, cb_ = cfg_int("p_common_price"), cfg_float("p_common_bonus")
     up, ub = cfg_int("p_upgraded_price"), cfg_float("p_upgraded_bonus")
@@ -6974,7 +7016,7 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
     bal = await db.get_user_currency_bal(uid, cr["currency_id"])
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, l_sec, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
+    eff_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky)
     as_ids = get_user_crate_autosell(u, cid)
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
@@ -6994,7 +7036,7 @@ async def render_crate_info_view(target: Message | CallbackQuery, uid: int, cid:
             src_parts.append(f"дерево x{tb['luck']}")
         if has_lucky2:
             src_parts.append("🎫 Double Lucky x2")
-        lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' × '.join(src_parts)})")
+        lines.append(f"🍀 <b>Общий Luck: x{eff_luck}</b> ({' + '.join(src_parts)})")
     if as_ids:
         lines.append(f"💵 <b>Автопродажа включена</b> для <b>{len(as_ids)}</b> юнит. <i>(✨ Shiny всегда сохраняются!)</i>")
     lines.extend(["━━━━━━━━━━━━━━━━━━", "🎲 <b>Шансы выпадения:</b>"])
@@ -7198,7 +7240,7 @@ async def cb_cr_open(cb: CallbackQuery):
     as_ids = get_user_crate_autosell(u, cid)
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, _, _, _ = get_active_events()
-    eff_luck = round(l_mult * tb["luck"] * gp_lucky, 4)
+    eff_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky)
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
     if not probs:
