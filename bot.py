@@ -205,48 +205,70 @@ def get_unit_sell_price(rarity_key: str) -> int:
 # key -> {name, tier, emoji, chance, desc, effects...}
 
 TRAITS: Dict[str, Dict[str, Any]] = {
-    # --- Common (46.0%) ---
-    "brawler_1":     {"name": "Brawler I",     "tier": "common",    "emoji": "⚪️", "chance": 9.0, "desc": "+8% ATK", "atk_pct": 8},
-    "vitality_1":    {"name": "Vitality I",    "tier": "common",    "emoji": "⚪️", "chance": 9.0, "desc": "+10% HP", "hp_pct": 10},
-    "balanced_1":    {"name": "Balanced I",    "tier": "common",    "emoji": "⚪️", "chance": 8.0, "desc": "+5% ATK и +6% HP", "atk_pct": 5, "hp_pct": 6},
-    "scholar":       {"name": "Scholar",       "tier": "common",    "emoji": "⚪️", "chance": 7.0, "desc": "+35% XP после боя", "xp_pct": 35},
-    "brawler_2":     {"name": "Brawler II",    "tier": "common",    "emoji": "⚪️", "chance": 6.5, "desc": "+14% ATK", "atk_pct": 14},
-    "vitality_2":    {"name": "Vitality II",   "tier": "common",    "emoji": "⚪️", "chance": 6.5, "desc": "+18% HP", "hp_pct": 18},
-    # --- Uncommon (24.5%) ---
-    "sharp":         {"name": "Sharp",         "tier": "uncommon",  "emoji": "🟢", "chance": 5.5, "desc": "+12% крит (x1.5)", "crit_ch": 12, "crit_mult": 1.5},
-    "armored":       {"name": "Armored",       "tier": "uncommon",  "emoji": "🟢", "chance": 5.2, "desc": "-12% входящего урона", "dmg_red": 12},
-    "thorns":        {"name": "Thorns",        "tier": "uncommon",  "emoji": "🟢", "chance": 4.8, "desc": "Отражает 15% урона", "thorns_pct": 15},
-    "pyro":          {"name": "Pyro",          "tier": "uncommon",  "emoji": "🟢", "chance": 4.6, "desc": "+15% шанс поджечь цель", "burn_ch": 15},
-    "regenerator":   {"name": "Regenerator",   "tier": "uncommon",  "emoji": "🟢", "chance": 4.4, "desc": "Реген 5% HP/ход (+15% хил)", "regen_pct": 5, "heal_pct": 15},
-    # --- Rare (16.0%) ---
-    "vampiric":      {"name": "Vampiric",      "tier": "rare",      "emoji": "🔵", "chance": 3.6, "desc": "Вампиризм 18% от урона", "lifesteal": 18},
-    "agile":         {"name": "Agile",         "tier": "rare",      "emoji": "🔵", "chance": 3.4, "desc": "+15% уклонение", "dodge_pct": 15},
-    "executioner":   {"name": "Executioner",   "tier": "rare",      "emoji": "🔵", "chance": 3.2, "desc": "+30% урона по целям <40% HP", "exec_pct": 30},
-    "berserker":     {"name": "Berserker",     "tier": "rare",      "emoji": "🔵", "chance": 3.0, "desc": "До +35% ATK при потере HP", "berserk_pct": 35},
-    "shieldbreaker": {"name": "Shieldbreaker", "tier": "rare",      "emoji": "🔵", "chance": 2.8, "desc": "+35% по щиту Босса, пробивает броню", "shield_pct": 35, "pierce": True},
+    # --- Common (44.5%) ---
+    "brawler_1":     {"name": "Brawler I",     "tier": "common",    "emoji": "⚪️", "chance": 7.5, "desc": "+8% ATK", "atk_pct": 8},
+    "vitality_1":    {"name": "Vitality I",    "tier": "common",    "emoji": "⚪️", "chance": 7.5, "desc": "+10% HP", "hp_pct": 10},
+    "balanced_1":    {"name": "Balanced I",    "tier": "common",    "emoji": "⚪️", "chance": 6.8, "desc": "+5% ATK и +6% HP", "atk_pct": 5, "hp_pct": 6},
+    "scholar":       {"name": "Scholar",       "tier": "common",    "emoji": "⚪️", "chance": 6.0, "desc": "+35% XP после боя", "xp_pct": 35},
+    "brawler_2":     {"name": "Brawler II",    "tier": "common",    "emoji": "⚪️", "chance": 5.5, "desc": "+14% ATK", "atk_pct": 14},
+    "vitality_2":    {"name": "Vitality II",   "tier": "common",    "emoji": "⚪️", "chance": 5.5, "desc": "+18% HP", "hp_pct": 18},
+    "sturdy":        {"name": "Sturdy",        "tier": "common",    "emoji": "⚪️", "chance": 5.7, "desc": "+12% HP и -5% вх. урона", "hp_pct": 12, "dmg_red": 5},
+    # --- Uncommon (24.0%) ---
+    "sharp":         {"name": "Sharp",         "tier": "uncommon",  "emoji": "🟢", "chance": 4.5, "desc": "+12% крит (x1.5)", "crit_ch": 12, "crit_mult": 1.5},
+    "armored":       {"name": "Armored",       "tier": "uncommon",  "emoji": "🟢", "chance": 4.2, "desc": "-12% входящего урона", "dmg_red": 12},
+    "thorns":        {"name": "Thorns",        "tier": "uncommon",  "emoji": "🟢", "chance": 3.8, "desc": "Отражает 15% урона", "thorns_pct": 15},
+    "pyro":          {"name": "Pyro",          "tier": "uncommon",  "emoji": "🟢", "chance": 3.8, "desc": "+15% шанс поджечь цель", "burn_ch": 15},
+    "regenerator":   {"name": "Regenerator",   "tier": "uncommon",  "emoji": "🟢", "chance": 3.7, "desc": "Реген 5% HP/ход (+15% хил)", "regen_pct": 5, "heal_pct": 15},
+    "fury":          {"name": "Fury",          "tier": "uncommon",  "emoji": "🟢", "chance": 4.0, "desc": "+10% ATK и +8% крит (x1.5)", "atk_pct": 10, "crit_ch": 8, "crit_mult": 1.5},
+    # --- Rare (16.7%) ---
+    "vampiric":      {"name": "Vampiric",      "tier": "rare",      "emoji": "🔵", "chance": 2.8, "desc": "Вампиризм 18% от урона", "lifesteal": 18},
+    "agile":         {"name": "Agile",         "tier": "rare",      "emoji": "🔵", "chance": 2.6, "desc": "+15% уклонение", "dodge_pct": 15},
+    "executioner":   {"name": "Executioner",   "tier": "rare",      "emoji": "🔵", "chance": 2.4, "desc": "+30% урона по целям <40% HP", "exec_pct": 30},
+    "berserker":     {"name": "Berserker",     "tier": "rare",      "emoji": "🔵", "chance": 2.3, "desc": "До +35% ATK при потере HP", "berserk_pct": 35},
+    "shieldbreaker": {"name": "Shieldbreaker", "tier": "rare",      "emoji": "🔵", "chance": 2.1, "desc": "+35% по щиту Босса, пробивает броню", "shield_pct": 35, "pierce": True},
+    "sniper":        {"name": "Sniper",        "tier": "rare",      "emoji": "🔵", "chance": 2.3, "desc": "+20% ATK, игнорирует 50% уклонения", "atk_pct": 20, "dodge_ignore": 50},
+    "leech":         {"name": "Leech",         "tier": "rare",      "emoji": "🔵", "chance": 2.2, "desc": "+10% HP, 15% вампиризм и 10% отражение", "hp_pct": 10, "lifesteal": 15, "thorns_pct": 10},
     # --- Epic (8.4%) ---
-    "deadly":        {"name": "Deadly",        "tier": "epic",      "emoji": "🟣", "chance": 2.0, "desc": "+25% крит (x1.65)", "crit_ch": 25, "crit_mult": 1.65},
-    "titan_slayer":  {"name": "Titan Slayer",  "tier": "epic",      "emoji": "🟣", "chance": 1.8, "desc": "+40% по Боссу и Мификам+", "boss_pct": 40},
-    "fortress":      {"name": "Fortress",      "tier": "epic",      "emoji": "🟣", "chance": 1.7, "desc": "+25% HP и -15% вх. урона", "hp_pct": 25, "dmg_red": 15},
-    "tactician":     {"name": "Tactician",     "tier": "epic",      "emoji": "🟣", "chance": 1.5, "desc": "+25% CP в Клан-Войне и +15% ATK", "cp_pct": 25, "atk_pct": 15},
-    "phoenix":       {"name": "Phoenix",       "tier": "epic",      "emoji": "🟣", "chance": 1.4, "desc": "Возрождается 1 раз за бой (30% HP)", "revive_pct": 30},
-    # --- Legendary (3.3%) ---
-    "golden":        {"name": "Golden",        "tier": "legendary", "emoji": "🟡", "chance": 1.3, "desc": "+25% 💰 монет за победу", "coins_pct": 25},
-    "swift_strike":  {"name": "Swift Strike",  "tier": "legendary", "emoji": "🟡", "chance": 1.1, "desc": "25% шанс доп. атаки за ход", "extra_hit": 25},
-    "commander":     {"name": "Commander",     "tier": "legendary", "emoji": "🟡", "chance": 0.9, "desc": "Аура +10% ATK/HP всей колоде", "aura_pct": 10},
-    # --- Mythic (1.7%) ---
-    "plague":        {"name": "Plague",        "tier": "mythic",    "emoji": "🔴", "chance": 0.7, "desc": "+20% к заражению и +15% ATK", "infect_pct": 20, "atk_pct": 15},
-    "crystal_miner": {"name": "Crystal Miner", "tier": "mythic",    "emoji": "🔴", "chance": 0.6, "desc": "+10% шанс 💎 Gems и +2 💎", "gem_ch": 10, "gem_flat": 2},
-    "reaper":        {"name": "Reaper",        "tier": "mythic",    "emoji": "🔴", "chance": 0.4, "desc": "+30% ATK, +15% крит, казнь <20% HP", "atk_pct": 30, "crit_ch": 15, "crit_mult": 1.5, "reap_pct": 20},
-    # --- Ethereal (0.1%) ---
+    "deadly":        {"name": "Deadly",        "tier": "epic",      "emoji": "🟣", "chance": 1.7, "desc": "+25% крит (x1.65)", "crit_ch": 25, "crit_mult": 1.65},
+    "titan_slayer":  {"name": "Titan Slayer",  "tier": "epic",      "emoji": "🟣", "chance": 1.5, "desc": "+40% по Боссу и Мификам+", "boss_pct": 40},
+    "fortress":      {"name": "Fortress",      "tier": "epic",      "emoji": "🟣", "chance": 1.4, "desc": "+25% HP и -15% вх. урона", "hp_pct": 25, "dmg_red": 15},
+    "tactician":     {"name": "Tactician",     "tier": "epic",      "emoji": "🟣", "chance": 1.3, "desc": "+35% CP в Клан-Войне, +20% ATK и +10% HP", "cp_pct": 35, "atk_pct": 20, "hp_pct": 10},
+    "phoenix":       {"name": "Phoenix",       "tier": "epic",      "emoji": "🟣", "chance": 1.2, "desc": "Возрождается 1 раз (45% HP) и +15% ATK", "revive_pct": 45, "revive_atk_pct": 15},
+    "guardian":      {"name": "Guardian",      "tier": "epic",      "emoji": "🟣", "chance": 1.3, "desc": "+20% HP, аура -8% вх. урона всей команде", "hp_pct": 20, "team_dmg_red": 8},
+    # --- Legendary (4.0%) ---
+    "golden":        {"name": "Golden",        "tier": "legendary", "emoji": "🟡", "chance": 1.2, "desc": "+35% 💰 монет, +15% ATK и +15% HP", "coins_pct": 35, "atk_pct": 15, "hp_pct": 15},
+    "swift_strike":  {"name": "Swift Strike",  "tier": "legendary", "emoji": "🟡", "chance": 1.0, "desc": "30% шанс доп. атаки и +12% ATK", "extra_hit": 30, "atk_pct": 12},
+    "commander":     {"name": "Commander",     "tier": "legendary", "emoji": "🟡", "chance": 0.9, "desc": "Аура +14% ATK и +14% HP всей колоде", "aura_pct": 14},
+    "bloodlust":     {"name": "Bloodlust",     "tier": "legendary", "emoji": "🟡", "chance": 0.9, "desc": "+22% ATK, 25% вампиризм, +10% ATK за килл", "atk_pct": 22, "lifesteal": 25, "kill_atk_pct": 10},
+    # --- Mythic (2.2%) ---
+    "plague":        {"name": "Plague",        "tier": "mythic",    "emoji": "🔴", "chance": 0.7, "desc": "+45% зараж., +30% ATK, +20% HP, 25% 🧬 метка", "infect_pct": 45, "atk_pct": 30, "hp_pct": 20, "plague_mark_ch": 25},
+    "crystal_miner": {"name": "Crystal Miner", "tier": "mythic",    "emoji": "🔴", "chance": 0.6, "desc": "+20% шанс 💎, +4 💎, +25% ATK и +25% HP", "gem_ch": 20, "gem_flat": 4, "atk_pct": 25, "hp_pct": 25},
+    "chronos":       {"name": "Chronos",       "tier": "mythic",    "emoji": "🔴", "chance": 0.5, "desc": "+32% ATK, +28% HP, 35% доп. удар, -15% КД Босса", "atk_pct": 32, "hp_pct": 28, "extra_hit": 35, "boss_cd_red": 15},
+    "reaper":        {"name": "Reaper",        "tier": "mythic",    "emoji": "🔴", "chance": 0.4, "desc": "+40% ATK, +20% крит x1.65, казнь <25%, +15% хил/килл", "atk_pct": 40, "crit_ch": 20, "crit_mult": 1.65, "reap_pct": 25, "kill_heal_pct": 15},
+    # --- Ethereal (0.2%) ---
     "overlord":      {
         "name": "Overlord", "tier": "ethereal", "emoji": "🌀", "chance": 0.1,
         "desc": "+60% ATK/HP, +30% крит x1.75, 30% доп. удар, -15% вх. урон, +20% 💰",
         "atk_pct": 60, "hp_pct": 60, "crit_ch": 30, "crit_mult": 1.75,
         "extra_hit": 30, "dmg_red": 15, "coins_pct": 20,
     },
+    "celestial":     {
+        "name": "Celestial", "tier": "ethereal", "emoji": "🌀", "chance": 0.1,
+        "desc": "+50% ATK/HP, аура +20% ATK/HP, возрождение 50% HP, +35% 💰/💎/🦠",
+        "atk_pct": 50, "hp_pct": 50, "aura_pct": 20, "revive_pct": 50,
+        "coins_pct": 35, "gem_ch": 35, "infect_pct": 35,
+    },
 }
 
+TRAIT_TIER_RANK: Dict[str, int] = {
+    "common": 1, "uncommon": 2, "rare": 3, "epic": 4, "legendary": 5, "mythic": 6, "ethereal": 7,
+}
+TRAIT_STOP_OPTIONS: List[Tuple[str, str]] = [
+    ("epic", "🟣 Epic+"),
+    ("legendary", "🟡 Legendary+"),
+    ("mythic", "🔴 Mythic+"),
+    ("ethereal", "🌀 Ethereal"),
+]
 RARE_TRAIT_TIERS: Set[str] = {"legendary", "mythic", "ethereal"}
 _TRAIT_KEYS_LIST: List[str] = list(TRAITS.keys())
 _TRAIT_WEIGHTS_LIST: List[float] = [float(TRAITS[k]["chance"]) for k in _TRAIT_KEYS_LIST]
@@ -256,14 +278,36 @@ def get_trait(key: Optional[str]) -> Optional[Dict[str, Any]]:
     return TRAITS.get(str(key or ""))
 
 
-def roll_random_trait() -> str:
-    return random.choices(_TRAIT_KEYS_LIST, weights=_TRAIT_WEIGHTS_LIST, k=1)[0]
+def get_trait_probs(trait_luck: float = 1.0) -> Dict[str, float]:
+    """Честный расчёт шансов трейтов с учётом ветки Дерева Trait Luck (x1.1–x1.5)."""
+    luck = max(1.0, float(trait_luck))
+    if luck <= 1.0:
+        return {k: float(v["chance"]) for k, v in TRAITS.items()}
+    rare_sum = sum(float(v["chance"]) * luck for v in TRAITS.values() if v["tier"] != "common")
+    common_base = sum(float(v["chance"]) for v in TRAITS.values() if v["tier"] == "common")
+    rem_common = max(5.0, 100.0 - rare_sum)
+    scale_rare = (100.0 - rem_common) / rare_sum if rare_sum > 95.0 else 1.0
+    out: Dict[str, float] = {}
+    for k, v in TRAITS.items():
+        ch = float(v["chance"])
+        if v["tier"] != "common":
+            out[k] = round(ch * luck * scale_rare, 4)
+        else:
+            out[k] = round((ch / common_base) * rem_common if common_base > 0 else 0.0, 4)
+    return out
+
+
+def roll_random_trait(trait_luck: float = 1.0) -> str:
+    if trait_luck <= 1.0:
+        return random.choices(_TRAIT_KEYS_LIST, weights=_TRAIT_WEIGHTS_LIST, k=1)[0]
+    probs = get_trait_probs(trait_luck)
+    weights = [probs[k] for k in _TRAIT_KEYS_LIST]
+    return random.choices(_TRAIT_KEYS_LIST, weights=weights, k=1)[0]
 
 
 def fmt_trait_short(key: Optional[str]) -> str:
     t = get_trait(key)
     return f"{t['emoji']} {t['name']}" if t else "Нет"
-
 
 # ==============================================================================
 # 1.2 КЛАНЫ: 8 АПГРЕЙДОВ (LVL 1–10), 4 БУСТА И НАГРАДЫ КЛАНОВЫХ ВОЙН (БЕЗ ЗНАЧКА)
@@ -374,28 +418,44 @@ def calc_clan_bonuses(clan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 # ==============================================================================
 
 UPGRADE_TREE_NODES: Dict[str, Dict[str, Any]] = {
-    "start":  {"title": "Start",       "desc": "Открыть Дерево навыков (Бесплатно)",          "cost": 0,    "req": None,     "pos": (0.0, 0.0),    "branch": "start",   "color": (255, 188, 52), "rim": (215, 222, 232), "icon": "start",   "val": 1.0},
-    "act_1":  {"title": "2x Slot #1",  "desc": "Юнит в Слоте #1 делает 2 действия за ход",    "cost": 800,  "req": "start",  "pos": (0.0, -1.18),  "branch": "actions", "color": (158, 66, 235), "rim": (205, 125, 255), "icon": "actions", "val": 2},
-    "act_2":  {"title": "3x Slot #1",  "desc": "Юнит в Слоте #1 делает 3 действия за ход",    "cost": 2000, "req": "act_1",  "pos": (0.0, -2.36),  "branch": "actions", "color": (132, 42, 222), "rim": (222, 145, 255), "icon": "actions", "val": 3},
-    "luck_1": {"title": "x1.1 Luck",   "desc": "x1.1 Удача в крейтах (не влияет на Shiny)",   "cost": 100,  "req": "start",  "pos": (-1.15, -0.52),"branch": "luck",    "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",    "val": 1.1},
-    "luck_2": {"title": "x1.2 Luck",   "desc": "x1.2 Удача в крейтах (не влияет на Shiny)",   "cost": 200,  "req": "luck_1", "pos": (-2.25, -1.18),"branch": "luck",    "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",    "val": 1.2},
-    "luck_3": {"title": "x1.3 Luck",   "desc": "x1.3 Удача в крейтах (не влияет на Shiny)",   "cost": 400,  "req": "luck_2", "pos": (-3.35, -0.52),"branch": "luck",    "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",    "val": 1.3},
-    "luck_4": {"title": "x1.4 Luck",   "desc": "x1.4 Удача в крейтах (не влияет на Shiny)",   "cost": 700,  "req": "luck_3", "pos": (-4.45, -1.18),"branch": "luck",    "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",    "val": 1.4},
-    "luck_5": {"title": "x1.5 Luck",   "desc": "x1.5 Удача в крейтах (не влияет на Shiny)",   "cost": 1200, "req": "luck_4", "pos": (-5.55, -0.52),"branch": "luck",    "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",    "val": 1.5},
-    "inf_1":  {"title": "x1.1 Infect", "desc": "x1.1 Шанс заражения врагов в бою",            "cost": 100,  "req": "start",  "pos": (-1.15, 0.72), "branch": "infect",  "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",  "val": 1.1},
-    "inf_2":  {"title": "x1.2 Infect", "desc": "x1.2 Шанс заражения врагов в бою",            "cost": 200,  "req": "inf_1",  "pos": (-2.25, 1.38), "branch": "infect",  "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",  "val": 1.2},
-    "inf_3":  {"title": "x1.3 Infect", "desc": "x1.3 Шанс заражения врагов в бою",            "cost": 400,  "req": "inf_2",  "pos": (-3.35, 0.72), "branch": "infect",  "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",  "val": 1.3},
-    "inf_4":  {"title": "x1.4 Infect", "desc": "x1.4 Шанс заражения врагов в бою",            "cost": 700,  "req": "inf_3",  "pos": (-4.45, 1.38), "branch": "infect",  "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",  "val": 1.4},
-    "inf_5":  {"title": "x1.5 Infect", "desc": "x1.5 Шанс заражения врагов в бою",            "cost": 1200, "req": "inf_4",  "pos": (-5.55, 0.72), "branch": "infect",  "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",  "val": 1.5},
-    "coin_1": {"title": "x1.1 Coins",  "desc": "x1.1 Монет за бои и ежедневку",               "cost": 100,  "req": "start",  "pos": (1.15, -0.52), "branch": "coins",   "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",   "val": 1.1},
-    "coin_2": {"title": "x1.2 Coins",  "desc": "x1.2 Монет за бои и ежедневку",               "cost": 200,  "req": "coin_1", "pos": (2.25, -1.18), "branch": "coins",   "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",   "val": 1.2},
-    "coin_3": {"title": "x1.3 Coins",  "desc": "x1.3 Монет за бои и ежедневку",               "cost": 400,  "req": "coin_2", "pos": (3.35, -0.52), "branch": "coins",   "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",   "val": 1.3},
-    "coin_4": {"title": "x1.4 Coins",  "desc": "x1.4 Монет за бои и ежедневку",               "cost": 700,  "req": "coin_3", "pos": (4.45, -1.18), "branch": "coins",   "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",   "val": 1.4},
-    "coin_5": {"title": "x1.5 Coins",  "desc": "x1.5 Монет за бои и ежедневку",               "cost": 1200, "req": "coin_4", "pos": (5.55, -0.52), "branch": "coins",   "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",   "val": 1.5},
-    "spd_1":  {"title": "x1.25 Speed", "desc": "x1.25 Скорость раундов и КД Мирового Босса",  "cost": 200,  "req": "start",  "pos": (1.15, 0.72),  "branch": "speed",   "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",   "val": 1.25},
-    "spd_2":  {"title": "x1.5 Speed",  "desc": "x1.5 Скорость раундов и КД Мирового Босса",   "cost": 500,  "req": "spd_1",  "pos": (2.25, 1.38),  "branch": "speed",   "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",   "val": 1.5},
-    "spd_3":  {"title": "x1.75 Speed", "desc": "x1.75 Скорость раундов и КД Мирового Босса",  "cost": 1100, "req": "spd_2",  "pos": (3.35, 0.72),  "branch": "speed",   "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",   "val": 1.75},
-    "spd_4":  {"title": "x2 Speed",    "desc": "x2 Скорость раундов и КД Мирового Босса",     "cost": 2000, "req": "spd_3",  "pos": (4.45, 1.38),  "branch": "speed",   "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",   "val": 2.0},
+    "start":   {"title": "Start",        "desc": "Открыть Дерево навыков (Бесплатно)",          "cost": 0,    "req": None,      "pos": (0.0, 0.0),     "branch": "start",      "color": (255, 188, 52), "rim": (215, 222, 232), "icon": "start",      "val": 1.0},
+    "act_1":   {"title": "2x Slot #1",   "desc": "Юнит в Слоте #1 делает 2 действия за ход",    "cost": 800,  "req": "start",   "pos": (0.0, -1.18),   "branch": "actions",    "color": (158, 66, 235), "rim": (205, 125, 255), "icon": "actions",    "val": 2},
+    "act_2":   {"title": "3x Slot #1",   "desc": "Юнит в Слоте #1 делает 3 действия за ход",    "cost": 2000, "req": "act_1",   "pos": (0.0, -2.36),   "branch": "actions",    "color": (132, 42, 222), "rim": (222, 145, 255), "icon": "actions",    "val": 3},
+    # Верхняя левая (Зелёная): Crate Luck
+    "luck_1":  {"title": "x1.1 Luck",    "desc": "x1.1 Удача в крейтах (не влияет на Shiny)",   "cost": 100,  "req": "start",   "pos": (-1.15, -0.52), "branch": "luck",       "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",       "val": 1.1},
+    "luck_2":  {"title": "x1.2 Luck",    "desc": "x1.2 Удача в крейтах (не влияет на Shiny)",   "cost": 200,  "req": "luck_1",  "pos": (-2.25, -1.18), "branch": "luck",       "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",       "val": 1.2},
+    "luck_3":  {"title": "x1.3 Luck",    "desc": "x1.3 Удача в крейтах (не влияет на Shiny)",   "cost": 400,  "req": "luck_2",  "pos": (-3.35, -0.52), "branch": "luck",       "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",       "val": 1.3},
+    "luck_4":  {"title": "x1.4 Luck",    "desc": "x1.4 Удача в крейтах (не влияет на Shiny)",   "cost": 700,  "req": "luck_3",  "pos": (-4.45, -1.18), "branch": "luck",       "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",       "val": 1.4},
+    "luck_5":  {"title": "x1.5 Luck",    "desc": "x1.5 Удача в крейтах (не влияет на Shiny)",   "cost": 1200, "req": "luck_4",  "pos": (-5.55, -0.52), "branch": "luck",       "color": (58, 205, 58),  "rim": (132, 248, 102), "icon": "luck",       "val": 1.5},
+    # Средняя левая (Оранжевая): Infect / Capture Luck
+    "inf_1":   {"title": "x1.1 Infect",  "desc": "x1.1 Шанс захвата/заражения врагов в бою",    "cost": 100,  "req": "start",   "pos": (-1.15, 0.72),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.1},
+    "inf_2":   {"title": "x1.2 Infect",  "desc": "x1.2 Шанс захвата/заражения врагов в бою",    "cost": 200,  "req": "inf_1",   "pos": (-2.25, 1.38),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.2},
+    "inf_3":   {"title": "x1.3 Infect",  "desc": "x1.3 Шанс захвата/заражения врагов в бою",    "cost": 400,  "req": "inf_2",   "pos": (-3.35, 0.72),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.3},
+    "inf_4":   {"title": "x1.4 Infect",  "desc": "x1.4 Шанс захвата/заражения врагов в бою",    "cost": 700,  "req": "inf_3",   "pos": (-4.45, 1.38),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.4},
+    "inf_5":   {"title": "x1.5 Infect",  "desc": "x1.5 Шанс захвата/заражения врагов в бою",    "cost": 1200, "req": "inf_4",   "pos": (-5.55, 0.72),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.5},
+    # Нижняя левая (Бирюзовая — NEW v4.0.1): Trait Luck
+    "tluck_1": {"title": "x1.1 Traits",  "desc": "x1.1 Шанс редких Трейтов (от Uncommon до Ethereal)", "cost": 120,  "req": "start",   "pos": (-1.15, 1.96), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.1},
+    "tluck_2": {"title": "x1.2 Traits",  "desc": "x1.2 Шанс редких Трейтов",                    "cost": 250,  "req": "tluck_1", "pos": (-2.25, 2.62), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.2},
+    "tluck_3": {"title": "x1.3 Traits",  "desc": "x1.3 Шанс редких Трейтов",                    "cost": 450,  "req": "tluck_2", "pos": (-3.35, 1.96), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.3},
+    "tluck_4": {"title": "x1.4 Traits",  "desc": "x1.4 Шанс редких Трейтов",                    "cost": 800,  "req": "tluck_3", "pos": (-4.45, 2.62), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.4},
+    "tluck_5": {"title": "x1.5 Traits",  "desc": "x1.5 Шанс редких Трейтов (0.1% -> 0.15%!)",   "cost": 1400, "req": "tluck_4", "pos": (-5.55, 1.96), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.5},
+    # Верхняя правая (Золотая): Coins
+    "coin_1":  {"title": "x1.1 Coins",   "desc": "x1.1 Монет за бои и ежедневку",               "cost": 100,  "req": "start",   "pos": (1.15, -0.52),  "branch": "coins",      "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",      "val": 1.1},
+    "coin_2":  {"title": "x1.2 Coins",   "desc": "x1.2 Монет за бои и ежедневку",               "cost": 200,  "req": "coin_1",  "pos": (2.25, -1.18),  "branch": "coins",      "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",      "val": 1.2},
+    "coin_3":  {"title": "x1.3 Coins",   "desc": "x1.3 Монет за бои и ежедневку",               "cost": 400,  "req": "coin_2",  "pos": (3.35, -0.52),  "branch": "coins",      "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",      "val": 1.3},
+    "coin_4":  {"title": "x1.4 Coins",   "desc": "x1.4 Монет за бои и ежедневку",               "cost": 700,  "req": "coin_3",  "pos": (4.45, -1.18),  "branch": "coins",      "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",      "val": 1.4},
+    "coin_5":  {"title": "x1.5 Coins",   "desc": "x1.5 Монет за бои и ежедневку",               "cost": 1200, "req": "coin_4",  "pos": (5.55, -0.52),  "branch": "coins",      "color": (240, 208, 35), "rim": (255, 240, 115), "icon": "coins",      "val": 1.5},
+    # Средняя правая (Красная): Speed
+    "spd_1":   {"title": "x1.25 Speed",  "desc": "x1.25 Скорость раундов и КД Мирового Босса",  "cost": 200,  "req": "start",   "pos": (1.15, 0.72),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 1.25},
+    "spd_2":   {"title": "x1.5 Speed",   "desc": "x1.5 Скорость раундов и КД Мирового Босса",   "cost": 500,  "req": "spd_1",   "pos": (2.25, 1.38),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 1.5},
+    "spd_3":   {"title": "x1.75 Speed",  "desc": "x1.75 Скорость раундов и КД Мирового Босса",  "cost": 1100, "req": "spd_2",   "pos": (3.35, 0.72),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 1.75},
+    "spd_4":   {"title": "x2 Speed",     "desc": "x2 Скорость раундов и КД Мирового Босса",     "cost": 2000, "req": "spd_3",   "pos": (4.45, 1.38),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 2.0},
+    # Нижняя правая (Малиновая — NEW v4.0.1): Squad Power (+ATK/+HP всей колоде)
+    "pwr_1":   {"title": "+3% Power",    "desc": "+3% ATK и +3% HP всем юнитам колоды",         "cost": 150,  "req": "start",   "pos": (1.15, 1.96),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.03},
+    "pwr_2":   {"title": "+6% Power",    "desc": "+6% ATK и +6% HP всем юнитам колоды",         "cost": 300,  "req": "pwr_1",   "pos": (2.25, 2.62),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.06},
+    "pwr_3":   {"title": "+9% Power",    "desc": "+9% ATK и +9% HP всем юнитам колоды",         "cost": 550,  "req": "pwr_2",   "pos": (3.35, 1.96),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.09},
+    "pwr_4":   {"title": "+12% Power",   "desc": "+12% ATK и +12% HP всем юнитам колоды",       "cost": 950,  "req": "pwr_3",   "pos": (4.45, 2.62),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.12},
+    "pwr_5":   {"title": "+15% Power",   "desc": "+15% ATK и +15% HP всем юнитам колоды",       "cost": 1600, "req": "pwr_4",   "pos": (5.55, 1.96),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.15},
 }
 
 DAILY_QUESTS: List[Tuple[str, str, str, int, int, int]] = [
@@ -461,6 +521,15 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
         "• 🕵️‍♂️ Появился Странствующий Торговец (раз в день на 10 минут): 2 случайных крейта со скидкой 50% с открытием пачками, паки токенов/паразитов, обмен монет, скидочный Геймпасс и редкий лимитированный юнит со стоком на весь сервер!\n"
         "• 💀 Повышена сложность боёв на высоких рангах (5 000+ 🏆): более серьёзные и тактичные противники, повышенный доход монет и x2 очков Клановой Войны.\n"
         "• 🤖 Полностью переработан /linkbot: теперь каждый игрок может создать своего собственного бота с нуля — со своей изолированной базой данных и настройкой названия и меню!",
+    ),
+    (
+        "v4.0.1",
+        "🧬 36 Трейтов + крутка x5/x10, 🧪 12 Модификаторов, 🌳 32 узла Дерева и Конструктор /linkbot",
+        "• 🧬 Ребаланс и расширение Трейтов (28 ➔ 36): усилены Tactician, Phoenix, Golden, Swift Strike, Commander, Plague, Crystal Miner и Reaper! Добавлены 8 новых трейтов: Sturdy, Fury, Sniper, Leech, Guardian, Bloodlust, Chronos (0.5%) и второй Ethereal — 🌀 Celestial (0.1%)!\n"
+        "• 🎲 Массовая крутка трейтов x5 / x10 с умным Авто-стопом: при выпадении редкого трейта крутка мгновенно останавливается, а оставшиеся токены или гемы не списываются!\n"
+        "• 🧪 Расширены модификаторы боя (5 ➔ 12): +5 хардкорных дебаффов с жирными наградами (Крит врагов, Вампиризм, Проклятие, Огненная арена, Стеклянная пушка) и +2 тактических баффа (Броня отряда, Тренировка +50% XP) + кнопка сброса.\n"
+        "• 🌳 Обновлено Дерево навыков (22 ➔ 32 узла): добавлены 2 новые ветки — 🧬 Trait Luck (x1.1–x1.5 к шансам редких трейтов) и ⚔️ Squad Power (+3%–+15% ATK/HP всей колоде)!\n"
+        "• 🤖 Глобальный реворк /linkbot: чистый шаблон под любую тематику, свои фракции/ранги/стороны боя, отключаемая и переименовываемая механика захвата и свободное создание/удаление мап (локаций)!",
     ),
 ]
 
@@ -535,6 +604,16 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "brand_welcome": "",
     "brand_placeholder": "Меню Skibidi Verse v4.0...",
     "brand_buttons_json": "{}",
+    "factions_json": "{}",
+    "rank_leagues_json": "[]",
+    "battle_player_side": "",
+    "battle_enemy_side": "",
+    "capture_enabled": "1",
+    "capture_name": "Заражение",
+    "capture_emoji": "🦠",
+    "capture_item_name": "Паразит",
+    "capture_status_label": "Infected",
+    "hq_zones_seeded": "0",
     # Кланы, Трейты, Торговец и скрытый 5k+ эндгейм
     "clan_create_coins": "5000",
     "clan_create_gems": "250",
@@ -813,13 +892,51 @@ DIFFICULTIES: Dict[str, Tuple[str, str, float, int, int]] = {
 
 TG_MODES: Dict[str, str] = {"easy": "🟢 Easy", "med": "🟡 Medium", "hard": "🔴 Hard"}
 
-BATTLE_MODS: Dict[str, Tuple[str, float, float, int]] = {
-    "mod_enemy_hp": ("🔴 1.5x HP врагов (+30%💰/🏆, +8%🦠)", 0.30, 0.30, 8),
-    "mod_enemy_stats": ("🔴 1.25x Статы ИИ (+25%💰/🏆, +6%🦠)", 0.25, 0.25, 6),
-    "mod_enemy_regen": ("🔴 Реген врагов 5%/ход (+30%💰/🏆, +8%🦠)", 0.30, 0.30, 8),
-    "mod_player_hp": ("🟢 1.3x HP вашей колоды (-30%💰)", -0.30, 0.0, 0),
-    "mod_player_crit": ("🟢 +20% Крит игрока (-25%💰)", -0.25, 0.0, 0),
+# 12 модификаторов боя:
+# key -> (label, coin_delta, trophy_delta, infect_bonus, extra_dict)
+BATTLE_MODS: Dict[str, Tuple[str, float, float, int, Dict[str, float]]] = {
+    "mod_enemy_hp":     ("🔴 1.5x HP врагов (+30%💰/🏆, +8%🦠)",            0.30, 0.30, 8, {}),
+    "mod_enemy_stats":  ("🔴 1.25x Статы ИИ (+25%💰/🏆, +6%🦠)",            0.25, 0.25, 6, {}),
+    "mod_enemy_regen":  ("🔴 Реген врагов 5%/ход (+30%💰/🏆, +8%🦠)",       0.30, 0.30, 8, {}),
+    "mod_enemy_crit":   ("🔴 💥 Крит врагов 25% x1.5 (+25%💰/🏆, +6%🦠)",   0.25, 0.25, 6, {}),
+    "mod_enemy_vamp":   ("🔴 🩸 Вампиризм врагов 20% (+30%💰/🏆, +8%🦠)",   0.30, 0.30, 8, {}),
+    "mod_curse_heal":   ("🔴 ☠️ Проклятие: хил -50% (+25%💰/🏆, +6%💎)",    0.25, 0.25, 0, {"gem_ch": 6.0}),
+    "mod_fire_arena":   ("🔴 🔥 Огненная арена 4%/ход (+30%💰, +25%⭐XP)",  0.30, 0.00, 0, {"xp": 0.25}),
+    "mod_glass_cannon": ("🔴 ⚡ Стекл. пушка: урон x1.6 (+35%💰,+8%🦠,+20%XP)", 0.35, 0.00, 8, {"xp": 0.20}),
+    "mod_player_hp":    ("🟢 1.3x HP вашей колоды (-30%💰)",               -0.30, 0.00, 0, {}),
+    "mod_player_crit":  ("🟢 +20% Крит игрока (-25%💰)",                   -0.25, 0.00, 0, {}),
+    "mod_player_armor": ("🟢 🛡 Броня отряда -20% ур. (-25%💰)",           -0.25, 0.00, 0, {}),
+    "mod_training_xp":  ("🟢 ⭐ Тренировка +50% XP (-20%💰)",              -0.20, 0.00, 0, {"xp": 0.50}),
 }
+
+CLEAN_FACTIONS: Dict[str, str] = {
+    "heroes": "⚔️ Герои",
+    "dark": "🌑 Тьма",
+    "defenders": "🛡 Защитники",
+    "special": "✨ Особые",
+}
+
+SKIBIDI_RANK_LEAGUES: List[str] = [
+    "🚽 Skibidi Rookie",
+    "🪖 Skibidi Trooper",
+    "🦾 Skibidi Mutant",
+    "🧪 Skibidi Scientist",
+    "🕶 G-Squad",
+    "👑 G-Toilet",
+    "🌌 Astro Skibidi",
+    "🌌 Astro Skibidi",
+]
+
+CLEAN_RANK_LEAGUES: List[str] = [
+    "🌱 Новичок",
+    "⚔️ Боец",
+    "🛡 Ветеран",
+    "🔥 Мастер",
+    "💎 Элита",
+    "👑 Чемпион",
+    "⚡ Титан",
+    "🌌 Легенда",
+]
 
 ADMIN_PERMS: Dict[str, str] = {
     "manage_cards": "🃏 Карты (создание/редактор/удаление/старт)",
@@ -848,11 +965,14 @@ class BotRuntimeContext:
     owner_id: int
     is_child: bool = False
     child_db_id: int = 0
+    template: str = "skibidi"
+    hq_zones: List[Dict[str, Any]] = field(default_factory=list)
     settings: Dict[str, str] = field(default_factory=lambda: dict(DEFAULT_SETTINGS))
     rarities: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     active_battles: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     users_in_battle: Set[int] = field(default_factory=set)
     user_battle_locks: Dict[int, asyncio.Lock] = field(default_factory=dict)
+    user_trait_locks: Dict[int, asyncio.Lock] = field(default_factory=dict)
     user_last_battle_ts: Dict[int, float] = field(default_factory=dict)
     active_trades: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     wb_hit_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -994,19 +1114,100 @@ def get_active_events() -> Tuple[float, int, float, int]:
     return l_mult, max(0, l_end - now), c_mult, max(0, c_end - now)
 
 
+def get_factions() -> Dict[str, str]:
+    """Возвращает кастомные фракции текущего бота (или дефолтные)."""
+    raw = cfg_str("factions_json")
+    if raw and raw != "{}":
+        try:
+            d = json.loads(raw)
+            if isinstance(d, dict) and d:
+                return {str(k): str(v) for k, v in d.items()}
+        except Exception:
+            pass
+    return dict(CLEAN_FACTIONS if (get_ctx().is_child and get_ctx().template == "clean") else FACTIONS)
+
+
+def is_capture_enabled() -> bool:
+    """Проверяет, включена ли механика захвата/заражения в текущем боте."""
+    return cfg_str("capture_enabled") != "0"
+
+
+def get_capture_meta() -> Dict[str, str]:
+    """Возвращает настроенные названия механики захвата под тематику бота."""
+    return {
+        "name": cfg_str("capture_name") or "Заражение",
+        "emoji": cfg_str("capture_emoji") or "🦠",
+        "item": cfg_str("capture_item_name") or "Паразит",
+        "status": cfg_str("capture_status_label") or "Infected",
+    }
+
+
+def get_battle_sides() -> Tuple[str, str]:
+    p_side = cfg_str("battle_player_side")
+    e_side = cfg_str("battle_enemy_side")
+    if not p_side:
+        p_side = "Ваша команда" if (get_ctx().is_child and get_ctx().template == "clean") else "Skibidi"
+    if not e_side:
+        e_side = "Противники" if (get_ctx().is_child and get_ctx().template == "clean") else "Alliance"
+    return p_side, e_side
+
+
+def get_rank_leagues() -> List[str]:
+    raw = cfg_str("rank_leagues_json")
+    if raw and raw != "[]":
+        try:
+            arr = json.loads(raw)
+            if isinstance(arr, list) and len(arr) >= 7:
+                return [str(x) for x in arr[:8]]
+        except Exception:
+            pass
+    return list(CLEAN_RANK_LEAGUES if (get_ctx().is_child and get_ctx().template == "clean") else SKIBIDI_RANK_LEAGUES)
+
+
+def get_hq_zones(active_only: bool = False) -> List[Dict[str, Any]]:
+    zones = list(get_ctx().hq_zones)
+    return [z for z in zones if z.get("active", 1)] if active_only else zones
+
+
+def get_hq_zone(zone_key: str) -> Optional[Dict[str, Any]]:
+    for z in get_ctx().hq_zones:
+        if z["zone_key"] == zone_key:
+            return z
+    return None
+
+
 def get_rank_info(trophies: int) -> Tuple[int, str, float, float, int]:
-    res = (0, SKIBIDI_RANKS[0][0], SKIBIDI_RANKS[0][2], SKIBIDI_RANKS[0][3], SKIBIDI_RANKS[0][4])
-    for idx, (name, req, dm, rm, ib) in enumerate(SKIBIDI_RANKS):
+    leagues = get_rank_leagues()
+    roman_4 = ("I", "II", "III", "IV")
+    roman_7 = ("I", "II", "III", "IV", "V", "VI", "VII")
+    res_idx = 0
+    for idx, (_, req, _, _, _) in enumerate(SKIBIDI_RANKS):
         if trophies >= req:
-            res = (idx, name, dm, rm, ib)
+            res_idx = idx
         else:
             break
-    return res
+    _, _, dm, rm, ib = SKIBIDI_RANKS[res_idx]
+    if res_idx < 24:
+        lg = leagues[res_idx // 4]
+        rn = f"{lg} {roman_4[res_idx % 4]}"
+    else:
+        lg = leagues[6] if len(leagues) > 6 else leagues[-1]
+        rn = f"{lg} {roman_7[min(6, res_idx - 24)]}"
+    return (res_idx, rn, dm, rm, ib)
 
 
 def get_parasite_info(p_key: str) -> Tuple[str, str, int, float]:
-    name, col = PARASITES[p_key]
+    cm = get_capture_meta()
+    item_word = cm["item"]
+    emo = cm["emoji"]
+    labels = {
+        "common": (f"{emo} Обычный ({item_word})", "p_common"),
+        "upgraded": (f"☣️ Улучшенный ({item_word})", "p_upgraded"),
+        "elite": (f"💎 Элитный ({item_word})", "p_elite"),
+    }
+    name, col = labels.get(p_key, PARASITES[p_key])
     return name, col, cfg_int(f"p_{p_key}_price"), cfg_float(f"p_{p_key}_bonus")
+
 
 
 def get_user_unlocked_nodes(u: Optional[Dict[str, Any]]) -> Set[str]:
@@ -1023,8 +1224,9 @@ def get_user_unlocked_nodes(u: Optional[Dict[str, Any]]) -> Set[str]:
 
 def get_user_tree_bonuses(u: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     unlocked = get_user_unlocked_nodes(u)
-    luck = infect = coins = speed = 1.0
+    luck = infect = coins = speed = trait_luck = squad_power = 1.0
     slot1_actions = 1
+    cap_on = is_capture_enabled()
     for nk in unlocked:
         nd = UPGRADE_TREE_NODES.get(nk)
         if not nd:
@@ -1032,7 +1234,7 @@ def get_user_tree_bonuses(u: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         br, val = nd["branch"], nd["val"]
         if br == "luck":
             luck = max(luck, float(val))
-        elif br == "infect":
+        elif br == "infect" and cap_on:
             infect = max(infect, float(val))
         elif br == "coins":
             coins = max(coins, float(val))
@@ -1040,11 +1242,31 @@ def get_user_tree_bonuses(u: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             speed = max(speed, float(val))
         elif br == "actions":
             slot1_actions = max(slot1_actions, int(val))
-    return {"luck": luck, "infect": infect, "coins": coins, "speed": speed, "slot1_actions": slot1_actions, "unlocked": unlocked}
+        elif br == "trait_luck":
+            trait_luck = max(trait_luck, float(val))
+        elif br == "power":
+            squad_power = max(squad_power, float(val))
+    return {
+        "luck": luck,
+        "infect": infect,
+        "coins": coins,
+        "speed": speed,
+        "slot1_actions": slot1_actions,
+        "trait_luck": trait_luck,
+        "squad_power": squad_power,
+        "unlocked": unlocked,
+    }
+
+
+def _visible_tree_nodes() -> Dict[str, Dict[str, Any]]:
+    cap_on = is_capture_enabled()
+    return {k: v for k, v in UPGRADE_TREE_NODES.items() if cap_on or v["branch"] != "infect"}
 
 
 def get_available_tree_nodes(unlocked: Set[str]) -> List[str]:
-    return [nk for nk, nd in UPGRADE_TREE_NODES.items() if nk not in unlocked and (nd["req"] is None or nd["req"] in unlocked)]
+    vis = _visible_tree_nodes()
+    return [nk for nk, nd in vis.items() if nk not in unlocked and (nd["req"] is None or nd["req"] in unlocked)]
+
 
 
 def get_user_crate_autosell(u: Optional[Dict[str, Any]], crate_id: int) -> Set[int]:
@@ -1226,27 +1448,40 @@ def _draw_branch_emblem(draw: ImageDraw.ImageDraw, cx: float, cy: float, icon: s
         return tuple(max(20, int(c * 0.42)) for c in rgb) if dim else rgb
 
     if icon == "start":
-        draw.rounded_rectangle([cx - 24, cy - 22, cx + 24, cy + 22], radius=10, fill=tone((255, 195, 55)), outline=tone((150, 85, 10)), width=3)
-        draw.ellipse([cx - 14, cy - 10, cx - 3, cy + 3], fill=(255, 255, 255))
-        draw.ellipse([cx + 3, cy - 10, cx + 14, cy + 3], fill=(255, 255, 255))
-        draw.ellipse([cx - 10, cy - 6, cx - 5, cy + 1], fill=(20, 20, 35))
-        draw.ellipse([cx + 5, cy - 6, cx + 10, cy + 1], fill=(20, 20, 35))
-        draw.arc([cx - 8, cy + 4, cx + 8, cy + 14], start=15, end=165, fill=(40, 25, 10), width=3)
+        draw.rounded_rectangle([cx - 22, cy - 20, cx + 22, cy + 20], radius=10, fill=tone((255, 195, 55)), outline=tone((150, 85, 10)), width=3)
+        draw.ellipse([cx - 13, cy - 9, cx - 3, cy + 3], fill=(255, 255, 255))
+        draw.ellipse([cx + 3, cy - 9, cx + 13, cy + 3], fill=(255, 255, 255))
+        draw.ellipse([cx - 9, cy - 5, cx - 5, cy + 1], fill=(20, 20, 35))
+        draw.ellipse([cx + 5, cy - 5, cx + 9, cy + 1], fill=(20, 20, 35))
+        draw.arc([cx - 7, cy + 4, cx + 7, cy + 13], start=15, end=165, fill=(40, 25, 10), width=3)
     elif icon == "luck":
-        draw.arc([cx - 20, cy - 18, cx + 20, cy + 22], start=330, end=210, fill=tone((235, 175, 25)), width=9)
-        draw.arc([cx - 20, cy - 18, cx + 20, cy + 22], start=330, end=210, fill=tone((255, 225, 95)), width=4)
+        draw.arc([cx - 18, cy - 16, cx + 18, cy + 20], start=330, end=210, fill=tone((235, 175, 25)), width=8)
+        draw.arc([cx - 18, cy - 16, cx + 18, cy + 20], start=330, end=210, fill=tone((255, 225, 95)), width=4)
     elif icon == "coins":
-        draw.ellipse([cx - 22, cy - 22, cx + 22, cy + 22], fill=tone((255, 205, 35)), outline=tone((150, 105, 10)), width=3)
-        _draw_text_outlined(draw, (cx, cy + 1), "$", _get_font(22), tone((255, 245, 170)), stroke=1)
+        draw.ellipse([cx - 20, cy - 20, cx + 20, cy + 20], fill=tone((255, 205, 35)), outline=tone((150, 105, 10)), width=3)
+        _draw_text_outlined(draw, (cx, cy + 1), "$", _get_font(20), tone((255, 245, 170)), stroke=1)
     elif icon == "infect":
-        draw.ellipse([cx - 19, cy - 15, cx + 19, cy + 19], fill=tone((48, 48, 56)), outline=tone((20, 20, 25)), width=3)
-        for ox, oy in ((-8, -4), (8, -4), (0, 6), (-12, 8), (12, 8)):
+        draw.ellipse([cx - 18, cy - 14, cx + 18, cy + 18], fill=tone((48, 48, 56)), outline=tone((20, 20, 25)), width=3)
+        for ox, oy in ((-7, -3), (7, -3), (0, 6), (-11, 7), (11, 7)):
             draw.ellipse([cx + ox - 4, cy + oy - 4, cx + ox + 4, cy + oy + 4], fill=tone((235, 35, 35)))
     elif icon == "speed":
-        draw.polygon([(cx + 4, cy - 24), (cx - 14, cy + 2), (cx - 1, cy + 2), (cx - 6, cy + 24), (cx + 15, cy - 3), (cx + 1, cy - 3)], fill=tone((65, 205, 255)), outline=tone((15, 60, 120)))
+        draw.polygon([(cx + 4, cy - 22), (cx - 13, cy + 2), (cx - 1, cy + 2), (cx - 6, cy + 22), (cx + 14, cy - 3), (cx + 1, cy - 3)], fill=tone((65, 205, 255)), outline=tone((15, 60, 120)))
     elif icon == "actions":
-        draw.polygon([(cx - 18, cy + 16), (cx + 12, cy - 18), (cx + 18, cy - 12), (cx - 12, cy + 20)], fill=tone((220, 235, 255)), outline=tone((40, 20, 80)))
-        draw.polygon([(cx + 18, cy + 16), (cx - 12, cy - 18), (cx - 18, cy - 12), (cx + 12, cy + 20)], fill=tone((145, 220, 255)), outline=tone((40, 20, 80)))
+        draw.polygon([(cx - 16, cy + 15), (cx + 11, cy - 17), (cx + 17, cy - 11), (cx - 11, cy + 19)], fill=tone((220, 235, 255)), outline=tone((40, 20, 80)))
+        draw.polygon([(cx + 16, cy + 15), (cx - 11, cy - 17), (cx - 17, cy - 11), (cx + 11, cy + 19)], fill=tone((145, 220, 255)), outline=tone((40, 20, 80)))
+    elif icon == "trait_luck":
+        # ДНК-спираль (Бирюзовая ветка Trait Luck)
+        pts_a = [(cx - 12, cy - 18), (cx + 12, cy - 6), (cx - 12, cy + 6), (cx + 12, cy + 18)]
+        pts_b = [(cx + 12, cy - 18), (cx - 12, cy - 6), (cx + 12, cy + 6), (cx - 12, cy + 18)]
+        draw.line(pts_a, fill=tone((220, 255, 255)), width=5)
+        draw.line(pts_b, fill=tone((100, 235, 255)), width=5)
+        for py in (-12, 0, 12):
+            draw.line([(cx - 8, cy + py), (cx + 8, cy + py)], fill=tone((255, 235, 130)), width=3)
+    elif icon == "power":
+        # Боевой щит со звездой (Малиновая ветка Squad Power)
+        shield = [(cx, cy - 21), (cx + 17, cy - 12), (cx + 14, cy + 8), (cx, cy + 21), (cx - 14, cy + 8), (cx - 17, cy - 12)]
+        draw.polygon(shield, fill=tone((255, 110, 175)), outline=tone((80, 12, 48)))
+        draw.polygon([(cx, cy - 11), (cx + 4, cy - 2), (cx + 12, cy - 2), (cx + 5, cy + 4), (cx + 8, cy + 12), (cx, cy + 7), (cx - 8, cy + 12), (cx - 5, cy + 4), (cx - 12, cy - 2), (cx - 4, cy - 2)], fill=tone((255, 240, 150)))
 
 
 def _draw_padlock(draw: ImageDraw.ImageDraw, cx: float, cy: float) -> None:
@@ -1261,7 +1496,8 @@ def _draw_gem_icon(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float = 1
 
 
 def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
-    w, h = 1420, 740
+    """Генерирует обновлённую PNG-картинку Дерева навыков (32 узла, 7 веток, БЕЗ нижней вывески!)."""
+    w, h = 1420, 800
     img = Image.new("RGB", (w, h), (235, 160, 26))
     draw = ImageDraw.Draw(img)
     for y in range(0, h, 4):
@@ -1271,16 +1507,17 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
         for gy in range(30, h, 110):
             draw.polygon(_hex_points(gx, gy, 24), outline=(218, 146, 20))
 
-    unlocked = get_user_unlocked_nodes(u)
+    vis_nodes = _visible_tree_nodes()
+    unlocked = get_user_unlocked_nodes(u) & set(vis_nodes.keys())
     available = set(get_available_tree_nodes(unlocked))
-    ox, oy, sx, sy, hex_r = 710.0, 445.0, 110.0, 104.0, 56.0
+    ox, oy, sx, sy, hex_r = 710.0, 415.0, 110.0, 104.0, 52.0
 
     def nxy(nk: str) -> Tuple[float, float]:
-        gx, gy = UPGRADE_TREE_NODES[nk]["pos"]
+        gx, gy = vis_nodes[nk]["pos"]
         return (ox + gx * sx, oy + gy * sy)
 
-    for nk, nd in UPGRADE_TREE_NODES.items():
-        if not nd["req"]:
+    for nk, nd in vis_nodes.items():
+        if not nd["req"] or nd["req"] not in vis_nodes:
             continue
         x1, y1 = nxy(nd["req"])
         x2, y2 = nxy(nk)
@@ -1288,9 +1525,9 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
         draw.line([(x1, y1), (x2, y2)], fill=(35, 22, 10), width=lw + 4)
         draw.line([(x1, y1), (x2, y2)], fill=col, width=lw)
 
-    f_title, f_cost, f_hdr, f_bal, f_sub = _get_font(17), _get_font(15), _get_font(28), _get_font(22), _get_font(16)
+    f_title, f_cost, f_hdr, f_bal, f_sub = _get_font(16), _get_font(14), _get_font(28), _get_font(22), _get_font(16)
     _draw_text_outlined(draw, (32, 34), "UPGRADE TREE", f_hdr, (255, 255, 255), anchor="lm", stroke=3)
-    _draw_text_outlined(draw, (32, 66), f"Unlocked: {len(unlocked)} / {len(UPGRADE_TREE_NODES)}", f_sub, (255, 244, 195), anchor="lm", stroke=2)
+    _draw_text_outlined(draw, (32, 66), f"Unlocked: {len(unlocked)} / {len(vis_nodes)}", f_sub, (255, 244, 195), anchor="lm", stroke=2)
 
     draw.rounded_rectangle([w - 300, 18, w - 22, 62], radius=16, fill=(185, 128, 18), outline=(55, 35, 10), width=3)
     draw.ellipse([w - 290, 26, w - 262, 54], fill=(255, 208, 35), outline=(120, 80, 10), width=2)
@@ -1301,7 +1538,7 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
     _draw_gem_icon(draw, w - 276, 94, 13)
     _draw_text_outlined(draw, (w - 145, 94), f"{u.get('gems', 0):,} Gems", f_bal, (255, 255, 255), stroke=2)
 
-    for nk, nd in UPGRADE_TREE_NODES.items():
+    for nk, nd in vis_nodes.items():
         cx, cy = nxy(nk)
         is_u, is_a = nk in unlocked, nk in available
         bc, rc = nd["color"], nd["rim"]
@@ -1315,21 +1552,20 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
 
         draw.polygon(_hex_points(cx, cy, hex_r + 2), fill=oc)
         draw.polygon(_hex_points(cx, cy, hex_r - 2), fill=fc)
-        draw.polygon(_hex_points(cx, cy, hex_r - 9), fill=ic)
+        draw.polygon(_hex_points(cx, cy, hex_r - 8), fill=ic)
         _draw_branch_emblem(draw, cx, cy + 2, nd["icon"], dim=dim)
         if not is_u and not is_a:
             _draw_padlock(draw, cx, cy + 4)
-        _draw_text_outlined(draw, (cx, cy - 30), nd["title"], f_title, (255, 255, 255) if (is_u or is_a) else (200, 200, 205), stroke=2)
+        _draw_text_outlined(draw, (cx, cy - 28), nd["title"], f_title, (255, 255, 255) if (is_u or is_a) else (200, 200, 205), stroke=2)
         if is_u:
-            _draw_text_outlined(draw, (cx, cy + 32), "OWNED", f_cost, (170, 255, 165), stroke=2)
+            _draw_text_outlined(draw, (cx, cy + 30), "OWNED", f_cost, (170, 255, 165), stroke=2)
         else:
-            _draw_text_outlined(draw, (cx, cy + 32), "FREE" if nd["cost"] == 0 else f"{nd['cost']} Gems", f_cost, (95, 245, 255) if is_a else (115, 195, 225), stroke=2)
+            _draw_text_outlined(draw, (cx, cy + 30), "FREE" if nd["cost"] == 0 else f"{nd['cost']} Gems", f_cost, (95, 245, 255) if is_a else (115, 195, 225), stroke=2)
 
-    draw.rounded_rectangle([24, h - 54, w - 24, h - 14], radius=12, fill=(38, 26, 12), outline=(145, 95, 22), width=2)
-    _draw_text_outlined(draw, (w / 2, h - 34), "TOP: Slot #1 Multi-Action  |  LEFT: Crate Luck & Infect Luck  |  RIGHT: Coins & Speed", f_sub, (255, 238, 185), stroke=1)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
+
 # ==============================================================================
 # 2. БАЗА ДАННЫХ v4.0 (ИЗОЛИРОВАННЫЙ КОНТЕКСТ, КЛАНЫ, ТРЕЙТЫ, ТОРГОВЕЦ, ПЛАЗА)
 # ==============================================================================
@@ -1495,6 +1731,14 @@ class Database:
                     user_id INTEGER NOT NULL,
                     used_at INTEGER DEFAULT 0,
                     PRIMARY KEY (code, user_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS hq_zones (
+                    zone_key TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    enemy_side_label TEXT NOT NULL,
+                    active INTEGER DEFAULT 1,
+                    sort_order INTEGER DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS hq_enemies (
@@ -1738,17 +1982,26 @@ class Database:
                         )
                 await conn.execute("DELETE FROM market")
 
+            hq_seeded_r = await (await conn.execute("SELECT value FROM settings WHERE key = 'hq_zones_seeded'")).fetchone()
+            hq_seeded = bool(hq_seeded_r and str(hq_seeded_r[0]) == "1")
             if self.is_child:
-                # Дочерний бот создаётся полностью с нуля: без Skibidi-агентов, без Thanksgiving и без деноминации
-                await conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('v32_gems_denominated', '1')")
-                await conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('tg_enabled', '0')")
-                # Пустые этапы HQ для кастомной настройки владельцем дочернего бота (если захочет)
-                for zk in HQ_ZONES:
-                    for dk in HQ_DIFFS:
-                        await conn.execute(
-                            "INSERT OR IGNORE INTO hq_stages (zone, diff, enemy_ids_json, team_size, stat_mult, reward_card_id, infect_chance) VALUES (?, ?, '[]', 2, 0.8, 0, 5.0)",
-                            (zk, dk),
-                        )
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('v32_gems_denominated', '1')")
+                if not hq_seeded:
+                    await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('tg_enabled', '0')")
+                    if self.ctx.template == "clean":
+                        await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('factions_json', ?)", (json.dumps(CLEAN_FACTIONS, ensure_ascii=False),))
+                        await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('rank_leagues_json', ?)", (json.dumps(CLEAN_RANK_LEAGUES, ensure_ascii=False),))
+                        await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('battle_player_side', 'Ваша команда')")
+                        await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('battle_enemy_side', 'Противники')")
+                    else:
+                        for idx_z, (zk, (zt, zs)) in enumerate(HQ_ZONES.items(), 1):
+                            await conn.execute("INSERT OR IGNORE INTO hq_zones (zone_key, title, enemy_side_label, active, sort_order) VALUES (?, ?, ?, 1, ?)", (zk, zt, zs, idx_z))
+                            for dk in HQ_DIFFS:
+                                await conn.execute(
+                                    "INSERT OR IGNORE INTO hq_stages (zone, diff, enemy_ids_json, team_size, stat_mult, reward_card_id, infect_chance) VALUES (?, ?, '[]', 2, 0.8, 0, 5.0)",
+                                    (zk, dk),
+                                )
+                    await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('hq_zones_seeded', '1')")
             else:
                 # Главный бот: одноразовая деноминация v3.2 + автодозаполнение логов + HQ + Thanksgiving
                 v32_flag = await (await conn.execute("SELECT value FROM settings WHERE key = 'v32_gems_denominated'")).fetchone()
@@ -1796,18 +2049,26 @@ class Database:
                         )
                         infected_ids_by_name[spec["name"]] = int(ins_c.lastrowid)
 
+                if not hq_seeded:
+                    for idx_z, (zk, (zt, zs)) in enumerate(HQ_ZONES.items(), 1):
+                        await conn.execute("INSERT OR IGNORE INTO hq_zones (zone_key, title, enemy_side_label, active, sort_order) VALUES (?, ?, ?, 1, ?)", (zk, zt, zs, idx_z))
+                    await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('hq_zones_seeded', '1')")
+                existing_zkeys = {r[0] for r in await (await conn.execute("SELECT zone_key FROM hq_zones")).fetchall()}
                 hq_en_cnt = (await (await conn.execute("SELECT COUNT(*) FROM hq_enemies")).fetchone())[0]
-                if hq_en_cnt == 0:
+                if not hq_seeded and hq_en_cnt == 0:
                     for en in DEFAULT_HQ_ENEMIES:
-                        await conn.execute(
-                            "INSERT INTO hq_enemies (zone, name, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult) VALUES (?, ?, ?, ?, ?, ?, 1.15, 1.15)",
-                            (en["zone"], en["name"], en["rarity"], en["class_type"], en["hp"], en["atk"]),
-                        )
+                        if en["zone"] in existing_zkeys:
+                            await conn.execute(
+                                "INSERT INTO hq_enemies (zone, name, rarity, class_type, hp, atk, booster_dmg_mult, booster_hp_mult) VALUES (?, ?, ?, ?, ?, ?, 1.15, 1.15)",
+                                (en["zone"], en["name"], en["rarity"], en["class_type"], en["hp"], en["atk"]),
+                            )
 
                 hq_en_rows = await (await conn.execute("SELECT id, zone, name FROM hq_enemies")).fetchall()
                 hq_en_map = {(r["zone"], r["name"].lower()): int(r["id"]) for r in hq_en_rows}
 
                 for z, df, en_names, tsz, smult, rew_name, inf_ch, cmin, cmax, gmin, gmax, trw, trl in DEFAULT_HQ_STAGE_SPECS:
+                    if z not in existing_zkeys:
+                        continue
                     ex_st = await (await conn.execute("SELECT 1 FROM hq_stages WHERE zone = ? AND diff = ?", (z, df))).fetchone()
                     if not ex_st:
                         eids = [hq_en_map[(z, nm.lower())] for nm in en_names if (z, nm.lower()) in hq_en_map]
@@ -1832,6 +2093,7 @@ class Database:
 
         await self.reload_settings()
         await self.reload_rarities()
+        await self.reload_hq_zones()
 
     async def _auto_migrate(self, conn: aiosqlite.Connection) -> None:
         expected: Dict[str, List[Tuple[str, str]]] = {
@@ -1862,6 +2124,14 @@ class Database:
                 ("mod_enemy_regen", "INTEGER DEFAULT 0"),
                 ("mod_player_hp", "INTEGER DEFAULT 0"),
                 ("mod_player_crit", "INTEGER DEFAULT 0"),
+                ("mod_enemy_crit", "INTEGER DEFAULT 0"),
+                ("mod_enemy_vamp", "INTEGER DEFAULT 0"),
+                ("mod_curse_heal", "INTEGER DEFAULT 0"),
+                ("mod_fire_arena", "INTEGER DEFAULT 0"),
+                ("mod_glass_cannon", "INTEGER DEFAULT 0"),
+                ("mod_player_armor", "INTEGER DEFAULT 0"),
+                ("mod_training_xp", "INTEGER DEFAULT 0"),
+                ("trait_stop_tier", "TEXT DEFAULT 'legendary'"),
                 ("in_event_mode", "INTEGER DEFAULT 0"),
                 ("clan_id", "INTEGER DEFAULT 0"),
                 ("clan_role", "TEXT DEFAULT 'member'"),
@@ -1887,6 +2157,7 @@ class Database:
                 ("username", "TEXT DEFAULT ''"),
                 ("title", "TEXT DEFAULT ''"),
                 ("db_path", "TEXT DEFAULT ''"),
+                ("template", "TEXT DEFAULT 'clean'"),
                 ("is_active", "INTEGER DEFAULT 1"),
                 ("is_banned", "INTEGER DEFAULT 0"),
                 ("updates_count", "INTEGER DEFAULT 0"),
@@ -2697,21 +2968,26 @@ class Database:
             "price": tok_price, "user_limit": 2, "global_stock": -1,
         })
 
-        # 4. Пак 5x Элитных паразитов (-50%)
-        el_p = max(50, int(round(cfg_int("p_elite_price") * 5 * 0.50)))
-        items.append({
-            "slot": "elite_par", "kind": "parasite", "type": "parasite",
-            "title": "💎 5x Элитных паразитов (-50%)", "p_key": "elite", "qty": 5,
-            "currency": "coins", "price": el_p, "user_limit": 2, "global_stock": -1,
-        })
-
-        # 5. Пак 10x Улучшенных паразитов (-50%)
-        up_p = max(50, int(round(cfg_int("p_upgraded_price") * 10 * 0.50)))
-        items.append({
-            "slot": "upg_par", "kind": "parasite", "type": "parasite",
-            "title": "☣️ 10x Улучшенных паразитов (-50%)", "p_key": "upgraded", "qty": 10,
-            "currency": "coins", "price": up_p, "user_limit": 2, "global_stock": -1,
-        })
+        if is_capture_enabled():
+            cm = get_capture_meta()
+            el_p = max(50, int(round(cfg_int("p_elite_price") * 5 * 0.50)))
+            items.append({
+                "slot": "elite_par", "kind": "parasite", "type": "parasite",
+                "title": f"💎 5x Элит. {cm['item']} (-50%)", "p_key": "elite", "qty": 5,
+                "currency": "coins", "price": el_p, "user_limit": 2, "global_stock": -1,
+            })
+            up_p = max(50, int(round(cfg_int("p_upgraded_price") * 10 * 0.50)))
+            items.append({
+                "slot": "upg_par", "kind": "parasite", "type": "parasite",
+                "title": f"☣️ 10x Улучш. {cm['item']} (-50%)", "p_key": "upgraded", "qty": 10,
+                "currency": "coins", "price": up_p, "user_limit": 2, "global_stock": -1,
+            })
+        else:
+            items.append({
+                "slot": "tokens_pack2", "kind": "trait_tokens", "type": "trait_tokens",
+                "title": "🧬 3x Токена трейтов за монеты", "qty": 3, "currency": "coins",
+                "price": 1800, "user_limit": 2, "global_stock": -1,
+            })
 
         # 6. Обмен 2 500 💰 -> 60 💎
         items.append({
@@ -3189,6 +3465,54 @@ class Database:
             await conn.execute("UPDATE users SET autosell_json = ? WHERE user_id = ?", (json.dumps(data), uid))
             await conn.commit()
 
+    async def reload_hq_zones(self) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute("SELECT * FROM hq_zones ORDER BY sort_order ASC, zone_key ASC")).fetchall()
+            self.ctx.hq_zones = [dict(r) for r in rows]
+
+    async def create_hq_zone(self, title: str, enemy_side_label: str) -> str:
+        base = re.sub(r"[^a-z0-9]", "", title.lower())[:10] or "map"
+        zkey = f"{base}_{uuid.uuid4().hex[:4]}"
+        async with aiosqlite.connect(self.path) as conn:
+            mx = (await (await conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM hq_zones")).fetchone())[0]
+            await conn.execute(
+                "INSERT INTO hq_zones (zone_key, title, enemy_side_label, active, sort_order) VALUES (?, ?, ?, 1, ?)",
+                (zkey, title[:32], (enemy_side_label or title)[:24], int(mx) + 1),
+            )
+            stage_defaults = [
+                ("easy",   2, 0.72, 8.0,  50,  95,  2,  5,  5, 2),
+                ("med",    3, 0.90, 4.5, 110, 180,  4,  8,  8, 3),
+                ("hard",   3, 1.08, 2.5, 190, 290,  6, 11, 12, 4),
+                ("insane", 4, 1.32, 1.2, 310, 460,  9, 15, 16, 5),
+                ("crazy",  4, 1.65, 0.5, 500, 760, 12, 22, 22, 6),
+            ]
+            for dk, tsz, sm, ich, cmin, cmax, gmin, gmax, trw, trl in stage_defaults:
+                await conn.execute(
+                    "INSERT OR IGNORE INTO hq_stages (zone, diff, enemy_ids_json, team_size, stat_mult, reward_card_id, infect_chance, coins_min, coins_max, gems_min, gems_max, trophies_win, trophies_lose) VALUES (?, ?, '[]', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+                    (zkey, dk, tsz, sm, ich, cmin, cmax, gmin, gmax, trw, trl),
+                )
+            await conn.commit()
+        await self.reload_hq_zones()
+        return zkey
+
+    async def update_hq_zone(self, zone_key: str, **kw: Any) -> None:
+        if not kw:
+            return
+        cols = ", ".join(f"{k} = ?" for k in kw)
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(f"UPDATE hq_zones SET {cols} WHERE zone_key = ?", [*kw.values(), zone_key])
+            await conn.commit()
+        await self.reload_hq_zones()
+
+    async def delete_hq_zone(self, zone_key: str) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("DELETE FROM hq_enemies WHERE zone = ?", (zone_key,))
+            await conn.execute("DELETE FROM hq_stages WHERE zone = ?", (zone_key,))
+            await conn.execute("DELETE FROM hq_zones WHERE zone_key = ?", (zone_key,))
+            await conn.commit()
+        await self.reload_hq_zones()
+
     async def list_hq_enemies(self, zone: Optional[str] = None) -> List[Dict[str, Any]]:
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
@@ -3325,6 +3649,8 @@ class Database:
         nd = UPGRADE_TREE_NODES.get(node_key)
         if not nd:
             return False, "Узел не найден."
+        if nd["branch"] == "infect" and not is_capture_enabled():
+            return False, "Эта ветка отключена в настройках бота."
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
             u = await (await conn.execute("SELECT gems, tree_json FROM users WHERE user_id = ?", (uid,))).fetchone()
@@ -3406,16 +3732,18 @@ class Database:
             return dict(r) if r else None
 
     async def create_child_bot(
-        self, owner_id: int, token: str, bot_id: int, username: str, title: str, db_path: str = ""
+        self, owner_id: int, token: str, bot_id: int, username: str, title: str, db_path: str = "", template: str = "clean"
     ) -> int:
         final_db = db_path or os.path.join(CHILD_DBS_DIR, f"bot_{bot_id}.db")
+        tpl = "skibidi" if template == "skibidi" else "clean"
         async with aiosqlite.connect(self.path) as conn:
             cur = await conn.execute(
-                "INSERT INTO child_bots (owner_id, token, bot_id, username, title, db_path, is_active, is_banned, updates_count, last_error, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, '', ?)",
-                (owner_id, token, bot_id, username, title, final_db, int(time.time())),
+                "INSERT INTO child_bots (owner_id, token, bot_id, username, title, db_path, template, is_active, is_banned, updates_count, last_error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 0, '', ?)",
+                (owner_id, token, bot_id, username, title, final_db, tpl, int(time.time())),
             )
             await conn.commit()
             return cur.lastrowid
+
 
 
     async def update_child_bot(self, cb_id: int, **kw: Any) -> None:
@@ -4189,6 +4517,7 @@ class ChildBotManager:
                 owner_id=int(cb_row["owner_id"]),
                 is_child=True,
                 child_db_id=cb_id,
+                template=str(cb_row.get("template") or "clean"),
             )
             child_ctx.db = Database(child_ctx)
             await child_ctx.db.init()
@@ -4404,7 +4733,7 @@ def calc_card_stats(item: Dict[str, Any], clan_stat_mult: float = 1.0) -> Dict[s
 
 def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_inf: int = 0) -> str:
     r = get_rarity(item["rarity"])
-    f_name = FACTIONS.get(item["faction"], item["faction"])
+    f_name = get_factions().get(item["faction"], item["faction"])
     classes = parse_card_classes(item["class_type"])
     c_ico = format_classes_icons(classes)
     c_lbl = format_classes_label(classes)
@@ -4464,14 +4793,14 @@ def format_card_info(item: Dict[str, Any], ex_tot: int = 0, ex_sh: int = 0, ex_i
         "",
         "✨ <b>МОДИФИКАТОРЫ И ТРЕЙТ:</b>",
         f"• 🧬 Трейт: {trait_line}",
-        f"• Мутация: <b>{sh_t}</b> | Заражение: <b>{inf_t}</b>",
+        f"• Мутация: <b>{sh_t}</b>" + (f" | {esc(get_capture_meta()['name'])}: <b>{inf_t}</b>" if is_capture_enabled() else ""),
         f"• Сигна: {get_sign_text(item)}",
-        f"• 🌍 Exist: <b>{ex_tot}</b> (✨ Shiny: <b>{ex_sh}</b> | 🦠 Infected: <b>{ex_inf}</b>)",
-        f"• 🦠 Баз. шанс заразить: <b>{fmt_pct(r['infect_chance'])}%</b>",
+        f"• 🌍 Exist: <b>{ex_tot}</b> (✨ Shiny: <b>{ex_sh}</b>" + (f" | {get_capture_meta()['emoji']} {esc(get_capture_meta()['status'])}: <b>{ex_inf}</b>" if is_capture_enabled() else "") + ")",
+        (f"• {get_capture_meta()['emoji']} Баз. шанс ({get_capture_meta()['name']}): <b>{fmt_pct(r['infect_chance'])}%</b>" if is_capture_enabled() else ""),
     ])
     if item.get("description"):
         lines.append(f"\n📝 <i>{esc(item['description'])}</i>")
-    return "\n".join(lines)
+    return "\n".join(x for x in lines if x != "")
 
 
 def _rank_base_tiers(rank_idx: int) -> Dict[int, float]:
@@ -4754,7 +5083,7 @@ def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str])
                     ally["atk"] = int(ally["atk"] * dm)
             logs.append(f"✨ {esc(label)}: <b>{esc(u['name'])}</b> баффает отряд (⚔️x{dm} ❤️x{hm})")
 
-    # Аура трейта Commander (+10% ATK и HP всей колоде)
+    # Ауры трейтов Commander (+14%) и Celestial (+20%)
     for u in team:
         tr = get_trait(u.get("trait"))
         if tr and tr.get("aura_pct"):
@@ -4764,7 +5093,9 @@ def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str])
                 ally["max_hp"] = ally["hp"]
                 if parse_card_classes(ally["class_type"]) != ["Booster"]:
                     ally["atk"] = int(ally["atk"] * am)
-            logs.append(f"🟡 {esc(label)}: <b>{esc(u['name'])}</b> [Commander] усиливает команду (+{int(tr['aura_pct'])}%)!")
+            logs.append(f"{tr['emoji']} {esc(label)}: <b>{esc(u['name'])}</b> [{tr['name']}] усиливает команду (+{int(tr['aura_pct'])}%)!")
+        if tr and tr.get("team_dmg_red"):
+            logs.append(f"{tr['emoji']} {esc(label)}: <b>{esc(u['name'])}</b> [{tr['name']}] защищает отряд (-{int(tr['team_dmg_red'])}% урона)!")
 
 
 def fmt_combat_unit(idx: int, u: Dict[str, Any], slot1_actions: int = 1) -> str:
@@ -4793,18 +5124,21 @@ def render_battle_screen(
     logs: List[str],
     rnd: int,
     inf_cnt: int,
-    enemy_side_label: str = "Alliance",
+    enemy_side_label: str = "",
     slot1_actions: int = 1,
 ) -> str:
+    p_side, def_e_side = get_battle_sides()
+    e_lbl = enemy_side_label or def_e_side
+    cm = get_capture_meta()
     p_txt = "\n".join(fmt_combat_unit(i, u, slot1_actions) for i, u in enumerate(t1, 1))
     e_txt = "\n".join(fmt_combat_unit(i, u, 1) for i, u in enumerate(t2, 1))
     ev = "\n".join(f"• {l}" for l in logs[-4:]) if logs else "• <i>Бой начинается...</i>"
-    inf_tag = f" | 🦠 Infected: <b>{inf_cnt}</b>" if inf_cnt else ""
+    inf_tag = f" | {cm['emoji']} {cm['status']}: <b>{inf_cnt}</b>" if inf_cnt else ""
     return (
         f"{title} | <b>Раунд {rnd}</b>{inf_tag}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"🔵 <b>{esc(p_name)} (Skibidi):</b>\n{p_txt}\n\n"
-        f"🔴 <b>{esc(e_name)} ({esc(enemy_side_label)} — {len(t2)}):</b>\n{e_txt}\n"
+        f"🔵 <b>{esc(p_name)} ({esc(p_side)}):</b>\n{p_txt}\n\n"
+        f"🔴 <b>{esc(e_name)} ({esc(e_lbl)} — {len(t2)}):</b>\n{e_txt}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"⚡ <b>Лог боя:</b>\n{ev}"
     )
@@ -4839,24 +5173,29 @@ def perform_combat_turn(
     allow_infect: bool = True,
     slot1_actions: int = 1,
     smart_focus_pct: float = 0.0,
+    battle_flags: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Выполняет один ход команды с полной поддержкой всех классов, 28 Трейтов и умного фокуса 5k+."""
+    """Выполняет ход команды с поддержкой 36 Трейтов, 12 Модификаторов боя и отключаемого захвата."""
+    bflags = battle_flags or {}
     dodge_base = cfg_float("movable_dodge_pct")
     reanim_ch = cfg_float("infect_reanim_pct")
     mark_bonus = cfg_float("infect_mark_bonus")
+    cap_allowed = bool(allow_infect and is_capture_enabled())
 
     def try_phoenix_revive(unit: Dict[str, Any]) -> bool:
         tr = get_trait(unit.get("trait"))
         if tr and tr.get("revive_pct") and not unit.get("revived"):
             unit["revived"] = True
             unit["hp"] = max(15, int(unit["max_hp"] * float(tr["revive_pct"]) / 100.0))
+            if tr.get("revive_atk_pct"):
+                unit["atk"] = max(1, int(round(unit["atk"] * (1.0 + float(tr["revive_atk_pct"]) / 100.0))))
             unit["burn"] = 0
-            logs.append(f"🟣🔥 <b>{esc(unit['name'])}</b> [Phoenix] возрождается (❤️{unit['hp']})!")
+            logs.append(f"{tr['emoji']}🔥 <b>{esc(unit['name'])}</b> [{tr['name']}] возрождается (❤️{unit['hp']})!")
             return True
         return False
 
     def try_reanimate(dead_enemy: Dict[str, Any], killer: Optional[Dict[str, Any]]) -> None:
-        if dead_enemy.get("is_converted"):
+        if dead_enemy.get("is_converted") or not is_capture_enabled():
             return
         has_inf = bool(dead_enemy.get("infect_mark") or (killer and has_class(killer, "Infect")))
         if not has_inf:
@@ -4877,14 +5216,25 @@ def perform_combat_turn(
             })
             logs.append(f"🦠🔄 <b>{esc(dead_enemy['name'])}</b> переманен в бой (❤️{c_hp})!")
 
-    # Пассивная регенерация (трейт Regenerator) и тики горения (Fire / Pyro)
+    # Регенерация (Regenerator), тики ожога (Fire/Pyro) и мод «🔥 Огненная арена» (4%/ход)
     for u in atk_team:
         if u["hp"] <= 0:
             continue
         utr = get_trait(u.get("trait"))
         if utr and utr.get("regen_pct") and u["hp"] < u["max_hp"]:
             rg = max(3, int(u["max_hp"] * float(utr["regen_pct"]) / 100.0))
+            if is_player and bflags.get("curse_heal"):
+                rg = max(1, int(rg * 0.5))
             u["hp"] = min(u["max_hp"], u["hp"] + rg)
+        if bflags.get("fire_arena"):
+            admg = max(3, int(u["max_hp"] * 0.04))
+            u["hp"] = max(0, u["hp"] - admg)
+            if u["hp"] <= 0 and not try_phoenix_revive(u):
+                logs.append(f"🔥 <b>{esc(u['name'])}</b> погиб от Огненной арены (-{admg}) ☠️")
+                if not is_player and cap_allowed and not u.get("is_converted"):
+                    extra_b = mark_bonus if u.get("infect_mark") else 0.0
+                    _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
+                continue
         if u["burn"] > 0:
             bd = u["burn"]
             u["hp"] = max(0, u["hp"] - bd)
@@ -4892,7 +5242,7 @@ def perform_combat_turn(
             if u["hp"] <= 0:
                 if not try_phoenix_revive(u):
                     logs.append(f"🔥 <b>{esc(u['name'])}</b> сгорел (-{bd}) ☠️")
-                    if not is_player and allow_infect and not u.get("is_converted"):
+                    if not is_player and cap_allowed and not u.get("is_converted"):
                         extra_b = mark_bonus if u.get("infect_mark") else 0.0
                         _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
 
@@ -4907,6 +5257,12 @@ def perform_combat_turn(
     if actor_tr.get("extra_hit") and (random.random() * 100.0) < float(actor_tr["extra_hit"]):
         actions_cnt += 1
 
+    # Считаем командную ауру защиты Guardian (-8% вх. урона за каждого живого Guardian в def_team)
+    def_guardian_red = min(
+        35.0,
+        sum(float((get_trait(d.get("trait")) or {}).get("team_dmg_red", 0)) for d in def_team if d["hp"] > 0),
+    )
+
     for act_i in range(actions_cnt):
         def_alive = [u for u in def_team if u["hp"] > 0]
         atk_alive = [u for u in atk_team if u["hp"] > 0]
@@ -4918,13 +5274,13 @@ def perform_combat_turn(
         eff_crit_mult = max(1.5, float(actor_tr.get("crit_mult", 1.5)))
         is_crit = eff_crit_ch > 0 and random.random() < eff_crit_ch
 
-        # Berserker: бонус ATK пропорционально потерянному HP
         berserk_m = 1.0
         if actor_tr.get("berserk_pct") and actor["max_hp"] > 0:
             lost_ratio = max(0.0, 1.0 - (actor["hp"] / actor["max_hp"]))
             berserk_m = 1.0 + (float(actor_tr["berserk_pct"]) / 100.0) * lost_ratio
 
-        base_dmg = max(1, int(actor["atk"] * berserk_m * (eff_crit_mult if is_crit else 1.0)))
+        glass_m = 1.6 if bflags.get("glass_cannon") else 1.0
+        base_dmg = max(1, int(actor["atk"] * berserk_m * glass_m * (eff_crit_mult if is_crit else 1.0)))
         crit_tag = " 💥CRIT!" if is_crit else ""
         multi_tag = f" ⚡[{act_i + 1}/{actions_cnt}]" if actions_cnt > 1 else ""
 
@@ -4935,7 +5291,6 @@ def perform_combat_turn(
         def pick_primary_target(pool: List[Dict[str, Any]]) -> Dict[str, Any]:
             if "Movable" in classes:
                 return min(pool, key=lambda x: x["hp"])
-            # Скрытый умный фокус ИИ на 5 000+ кубков: фокусит медиков/хилеров или самую слабую цель
             if (not is_player) and smart_focus_pct > 0 and (random.random() * 100.0) < smart_focus_pct:
                 healers = [x for x in pool if has_class(x, "Medic") or has_class(x, "Healer")]
                 if healers:
@@ -4943,29 +5298,41 @@ def perform_combat_turn(
                 return min(pool, key=lambda x: x["hp"])
             return random.choice(pool)
 
+        def _on_actor_kill() -> None:
+            if actor["hp"] <= 0:
+                return
+            if actor_tr.get("kill_atk_pct"):
+                actor["atk"] = max(1, int(round(actor["atk"] * (1.0 + float(actor_tr["kill_atk_pct"]) / 100.0))))
+            if actor_tr.get("kill_heal_pct"):
+                kh = max(5, int(actor["max_hp"] * float(actor_tr["kill_heal_pct"]) / 100.0))
+                if is_player and bflags.get("curse_heal"):
+                    kh = max(1, int(kh * 0.5))
+                actor["hp"] = min(actor["max_hp"], actor["hp"] + kh)
+
         def hit_target(target: Dict[str, Any], amount: int, apply_burn: bool = False) -> Tuple[bool, bool]:
             tgt_tr = get_trait(target.get("trait")) or {}
-            # Уклонение (Movable + Agile)
             tot_dodge = (dodge_base if has_class(target, "Movable") else 0.0) + float(tgt_tr.get("dodge_pct", 0))
+            if actor_tr.get("dodge_ignore"):
+                tot_dodge *= max(0.0, 1.0 - float(actor_tr["dodge_ignore"]) / 100.0)
             if tot_dodge > 0 and (random.random() * 100.0) < min(75.0, tot_dodge):
                 return False, True
 
             dmg_calc = float(amount)
-            # Executioner (<40% HP)
             if actor_tr.get("exec_pct") and target["max_hp"] > 0 and (target["hp"] / target["max_hp"]) < 0.40:
                 dmg_calc *= 1.0 + float(actor_tr["exec_pct"]) / 100.0
-            # Titan Slayer (по Мификам+)
             if actor_tr.get("boss_pct") and get_rarity(target["rarity"])["weight"] >= 6:
                 dmg_calc *= 1.0 + float(actor_tr["boss_pct"]) / 100.0
-            # Снижение входящего урона (Armored / Fortress / Overlord), пробивается Shieldbreaker
-            if tgt_tr.get("dmg_red") and not actor_tr.get("pierce"):
-                dmg_calc *= max(0.35, 1.0 - float(tgt_tr["dmg_red"]) / 100.0)
+            if not actor_tr.get("pierce"):
+                tot_red = float(tgt_tr.get("dmg_red", 0)) + def_guardian_red
+                if (not is_player) and bflags.get("player_armor"):
+                    tot_red += 20.0
+                if tot_red > 0:
+                    dmg_calc *= max(0.30, 1.0 - tot_red / 100.0)
 
             real = min(target["hp"], max(1, int(round(dmg_calc))))
             target["hp"] = max(0, target["hp"] - real)
             record_dmg(real)
 
-            # Reaper: мгновенная казнь врагов <20% HP
             if target["hp"] > 0 and actor_tr.get("reap_pct") and target["max_hp"] > 0:
                 if (target["hp"] / target["max_hp"]) * 100.0 < float(actor_tr["reap_pct"]):
                     extra_exec = target["hp"]
@@ -4973,31 +5340,34 @@ def perform_combat_turn(
                     record_dmg(extra_exec)
                     logs.append(f"🔴💀 <b>{esc(actor['name'])}</b> [Reaper] казнит {esc(target['name'])}!")
 
-            # Vampiric: лечение от нанесённого урона
-            if actor_tr.get("lifesteal") and actor["hp"] > 0:
-                vh = max(1, int(real * float(actor_tr["lifesteal"]) / 100.0))
+            # Вампиризм от трейта (Vampiric/Leech/Bloodlust) или мода врагов (mod_enemy_vamp)
+            vamp_pct = float(actor_tr.get("lifesteal", 0)) + (20.0 if ((not is_player) and bflags.get("enemy_vamp")) else 0.0)
+            if vamp_pct > 0 and actor["hp"] > 0:
+                vh = max(1, int(real * vamp_pct / 100.0))
+                if is_player and bflags.get("curse_heal"):
+                    vh = max(1, int(vh * 0.5))
                 actor["hp"] = min(actor["max_hp"], actor["hp"] + vh)
 
-            # Thorns: отражение урона обратно атакующему
             if tgt_tr.get("thorns_pct") and actor["hp"] > 0:
                 refl = max(1, int(real * float(tgt_tr["thorns_pct"]) / 100.0))
                 actor["hp"] = max(0, actor["hp"] - refl)
                 if actor["hp"] <= 0:
                     try_phoenix_revive(actor)
 
-            # Поджог (класс Fire или трейт Pyro)
             should_burn = apply_burn or (bool(actor_tr.get("burn_ch")) and (random.random() * 100.0) < float(actor_tr["burn_ch"]))
             if should_burn and target["hp"] > 0:
                 target["burn"] += max(5, int(real * 0.45))
 
-            if "Infect" in classes:
-                target["infect_mark"] = True
+            if "Infect" in classes or (bool(actor_tr.get("plague_mark_ch")) and (random.random() * 100.0) < float(actor_tr["plague_mark_ch"])):
+                if is_capture_enabled():
+                    target["infect_mark"] = True
 
             if target["hp"] <= 0:
                 if try_phoenix_revive(target):
                     return False, False
+                _on_actor_kill()
                 if is_player and not target.get("is_converted"):
-                    if allow_infect:
+                    if cap_allowed:
                         extra_b = mark_bonus if target.get("infect_mark") else 0.0
                         _try_infect_enemy(target, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
                     try_reanimate(target, actor)
@@ -5027,7 +5397,7 @@ def perform_combat_turn(
             continue
 
         if has_attack_cls:
-            inf_ico = " 🧬" if has_infect else ""
+            inf_ico = " 🧬" if (has_infect and is_capture_enabled()) else ""
             fire_ico = " +🔥" if has_fire else ""
             if has_aoe:
                 aoe_d = max(1, int(base_dmg * (cfg_float("aoe_dmg_pct") / 100.0)))
@@ -5061,7 +5431,7 @@ def perform_combat_turn(
                     lead_ico = "🔥" if has_fire else ("🦠" if has_infect else ("🕷" if has_movable else "🎯"))
                     logs.append(f"{lead_ico} <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{dmg_v}){fire_ico}{inf_ico}{crit_tag}{' ☠️' if killed else ''}")
 
-        heal_bonus = 1.0 + (float(actor_tr.get("heal_pct", 0)) / 100.0)
+        heal_bonus = (1.0 + (float(actor_tr.get("heal_pct", 0)) / 100.0)) * (0.5 if (is_player and bflags.get("curse_heal")) else 1.0)
         if has_medic:
             allies = sorted([a for a in atk_alive if a["hp"] > 0], key=lambda x: x["hp"] / max(1, x["max_hp"]))
             others = [a for a in allies if a is not actor]
@@ -5104,6 +5474,7 @@ def perform_combat_turn(
                 killed, dodged = hit_target(t, d)
                 if not dodged:
                     logs.append(f"💗 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){' ☠️' if killed else ''}")
+
 
 
 async def render_view(
@@ -5312,6 +5683,11 @@ class PlazaFSM(StatesGroup):
 class BrandFSM(StatesGroup):
     edit_text = State()
     edit_btn = State()
+    fac_add = State()
+    fac_rename = State()
+    edit_sides = State()
+    edit_ranks = State()
+    edit_capture = State()
 
 
 class RarityFSM(StatesGroup):
@@ -5364,6 +5740,8 @@ class HqAdminFSM(StatesGroup):
     en_create = State()
     en_edit_val = State()
     st_edit_val = State()
+    zone_create = State()
+    zone_rename = State()
 
 
 class PromoAdminFSM(StatesGroup):
@@ -5419,7 +5797,8 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool):
         st_id = cfg_int("starter_card_id")
         st_card = await db.get_card(st_id) if st_id > 0 else None
         st_txt = f" и стартовый юнит <b>{esc(st_card['name'])}</b> (уже в слоте #1)!" if st_card else "!"
-        gift = f"\n\n🎁 <b>Стартовый набор:</b> {start_c:,} 💰, 2 🦠 паразита{st_txt}"
+        _cap_gift = f", 2 {get_capture_meta()['emoji']} {get_capture_meta()['item']}" if is_capture_enabled() else ""
+        gift = f"\n\n🎁 <b>Стартовый набор:</b> {start_c:,} 💰{_cap_gift}{st_txt}"
 
     tg_note = (
         f"\n• 🦃 Активен <b>{esc(cfg_str('tg_name') or 'Thanksgiving Event')}</b> — жми «{esc(get_menu_btn('event'))}» снизу!"
@@ -5438,13 +5817,22 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool):
 
     if custom_welcome:
         body = f"<b>{esc(brand_name)}</b>\n━━━━━━━━━━━━━━━━━━\n{esc(custom_welcome)}{tg_note}{gift}"
+    elif get_ctx().is_child and get_ctx().template == "clean":
+        body = (
+            f"⚔️ <b>{esc(brand_name)}</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n"
+            f"• Собирай колоду 4×4, сражайся и поднимайся по рангам!\n"
+            f"• Качай <b>🌳 Дерево навыков</b>, крути <b>🧬 Трейты</b> и открывай <b>📦 Крейты</b>!\n"
+            f"• Вступай в <b>🏰 Кланы</b> и торгуй на <b>🏛 Плазе</b>!{tg_note}{gift}\n\n"
+            f"👇 Используй меню снизу (вернуть меню — /start)."
+        )
     else:
         body = (
-            f"🚽 <b>{esc(brand_name)} (v4.0)</b>\n"
+            f"🚽 <b>{esc(brand_name)} (v4.0.1)</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"• Сражайся 4×4, штурмуй <b>📷 Cam HQ / 🔊 Spk HQ</b> и бей <b>👹 Мирового Босса</b>!\n"
             f"• Вступай в <b>🏰 Кланы</b> (в «<b>🌐 Мультиплеер</b>»), качай 8 клановых зданий и побеждай в <b>🔥 Клановых Войнах</b>!\n"
-            f"• Крути <b>🧬 28 Трейтов</b> (вплоть до 🌀 Overlord 0.1%) и лови <b>🕵️‍♂️ Странствующего Торговца</b> (раз в день на 10 мин., крейты -50%)!\n"
+            f"• Крути <b>🧬 36 Трейтов</b> (вплоть до 🌀 Overlord & Celestial 0.1%) и лови <b>🕵️‍♂️ Странствующего Торговца</b> (раз в день на 10 мин., крейты -50%)!\n"
             f"• Заходи в <b>🏛 Трейд Плазу</b> (Стенды, LF/FT, Трейды, 🎫 Геймпассы) и вводи промокоды через /promo!"
             f"{tg_note}{gift}\n\n"
             f"👇 Используй меню снизу (вернуть меню — /start)."
@@ -5585,31 +5973,35 @@ async def cb_ulog(cb: CallbackQuery):
 
 def _build_tree_caption_and_kb(u: Dict[str, Any]) -> Tuple[str, InlineKeyboardMarkup]:
     bon = get_user_tree_bonuses(u)
-    unlocked = bon["unlocked"]
+    vis = _visible_tree_nodes()
+    unlocked = bon["unlocked"] & set(vis.keys())
     avail = get_available_tree_nodes(unlocked)
     gems = int(u.get("gems", 0))
+    pwr_pct = int(round((bon["squad_power"] - 1.0) * 100))
 
+    inf_part = f" | 🟠 Захват: <b>x{bon['infect']}</b>" if is_capture_enabled() else ""
     lines = [
         "🌳 <b>ДЕРЕВО НАВЫКОВ (UPGRADE TREE)</b>",
-        f"💎 Гемы: <b>{gems:,}</b> | Открыто: <b>{len(unlocked)}/{len(UPGRADE_TREE_NODES)}</b>",
+        f"💎 Гемы: <b>{gems:,}</b> | Открыто: <b>{len(unlocked)}/{len(vis)}</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"🟣 Слот #1 за ход: <b>x{bon['slot1_actions']} действ.</b>",
-        f"🟢 Удача (крейты): <b>x{bon['luck']}</b> | 🟠 Заражение: <b>x{bon['infect']}</b>",
+        f"🟣 Слот #1 за ход: <b>x{bon['slot1_actions']}</b> | ⚔️ Отряд: <b>+{pwr_pct}% ATK/HP</b>",
+        f"🟢 Крейты: <b>x{bon['luck']}</b> | 🧬 Трейты: <b>x{bon['trait_luck']}</b>{inf_part}",
         f"🟡 Монеты: <b>x{bon['coins']}</b> | 🔴 Скорость: <b>x{bon['speed']}</b>",
     ]
     lines.append("\n👇 <b>Доступно для открытия прямо сейчас:</b>" if avail else "\n🏆 <b>ВСЕ НАВЫКИ ДЕРЕВА ПОЛНОСТЬЮ ОТКРЫТЫ!</b>")
 
     rows: List[List[InlineKeyboardButton]] = []
-    avail_sorted = sorted(avail, key=lambda k: (0 if k == "start" else 1, UPGRADE_TREE_NODES[k]["cost"]))
+    avail_sorted = sorted(avail, key=lambda k: (0 if k == "start" else 1, vis[k]["cost"]))
     for nk in avail_sorted:
-        nd = UPGRADE_TREE_NODES[nk]
+        nd = vis[nk]
         cost = int(nd["cost"])
         mark = "🟢" if gems >= cost else "🔒"
         cost_txt = "FREE" if cost == 0 else f"{cost}💎"
-        rows.append([InlineKeyboardButton(text=f"{mark} {nd['title']} ({cost_txt}) — {nd['desc'][:28]}", callback_data=f"tree:buy:{nk}")])
+        rows.append([InlineKeyboardButton(text=f"{mark} {nd['title']} ({cost_txt}) — {nd['desc'][:26]}", callback_data=f"tree:buy:{nk}")])
 
     rows.append([InlineKeyboardButton(text="🔄 Обновить картинку", callback_data="tree:ref")])
     return "\n".join(lines)[:1024], InlineKeyboardMarkup(inline_keyboard=rows)
+
 
 
 async def render_upgrade_tree(target: Message | CallbackQuery, uid: int):
@@ -5683,7 +6075,9 @@ async def render_quests(target: Message | CallbackQuery, uid: int, period: str =
         InlineKeyboardButton(text="• 🗓 Еженедельные •" if period == "weekly" else "🗓 Еженедельные", callback_data="q:tab:weekly"),
     ]]
 
-    for qk, _, qtitle, tgt, rg, rc in defs:
+    for qk, qev, qtitle, tgt, rg, rc in defs:
+        if qev == "infects" and not is_capture_enabled():
+            continue
         prog, claimed = state_map.get(qk, (0, 0))
         bar = make_bar(prog, tgt, 8)
         if claimed:
@@ -5788,10 +6182,35 @@ async def cb_lb_add(cb: CallbackQuery, state: FSMContext):
     if len(await MAIN_CTX.db.list_child_bots(owner_id=uid)) >= MAX_CHILD_BOTS_PER_USER:
         await cb.answer(f"Максимум {MAX_CHILD_BOTS_PER_USER} бота!", show_alert=True)
         return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✨ Чистый шаблон (под свою тему)", callback_data="lb:tpl:clean")],
+        [InlineKeyboardButton(text="🚽 Шаблон Skibidi Verse", callback_data="lb:tpl:skibidi")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="prof:bots")],
+    ])
+    await render_view(
+        cb,
+        "🤖 <b>ВЫБОР ШАБЛОНА ДЛЯ ВАШЕГО БОТА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "• <b>✨ Чистый шаблон</b> — чистая БД <b>без Skibidi-юнитов</b>, без Cam/Spk HQ, с нейтральными рангами (Новичок ➔ Легенда), нейтральными фракциями и настраиваемым/отключаемым захватом!\n"
+        "• <b>🚽 Шаблон Skibidi Verse</b> — готовые фракции, ранги и локации в стиле Skibidi.\n\n"
+        "👇 Выберите основу для своего проекта:",
+        kb,
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("lb:tpl:"))
+async def cb_lb_tpl(cb: CallbackQuery, state: FSMContext):
+    tpl = cb.data.split(":")[2]
+    if tpl not in ("clean", "skibidi"):
+        tpl = "clean"
     await state.set_state(PlayerFSM.link_bot_token)
+    await state.update_data(template=tpl)
+    tpl_lbl = "✨ Чистый шаблон (под свою тему)" if tpl == "clean" else "🚽 Шаблон Skibidi Verse"
     await cb.message.answer(
-        "🔑 Отправьте <b>API-токен</b> вашего нового бота от @BotFather.\n"
-        "<i>Сразу после привязки бот запустится с чистой БД, а вы станете его Владельцем!</i>",
+        f"🔑 Шаблон: <b>{tpl_lbl}</b>\n\n"
+        f"Отправьте <b>API-токен</b> вашего нового бота от @BotFather.\n"
+        f"<i>Сразу после привязки бот запустится с собственной БД, а вы станете его Владельцем!</i>",
         reply_markup=fsm_cancel_kb(),
     )
     await cb.answer()
@@ -5800,6 +6219,7 @@ async def cb_lb_add(cb: CallbackQuery, state: FSMContext):
 @router.message(PlayerFSM.link_bot_token)
 async def fsm_lb_token(m: Message, state: FSMContext):
     token = (m.text or "").strip()
+    tpl = (await state.get_data()).get("template", "clean")
     uid = m.from_user.id
     await state.clear()
     try:
@@ -5819,7 +6239,7 @@ async def fsm_lb_token(m: Message, state: FSMContext):
         await m.answer("❌ Этот бот уже привязан в системе!")
         return
 
-    wait_msg = await m.answer("⏳ Проверяю токен, создаю изолированную БД с нуля и запускаю вашего бота...")
+    wait_msg = await m.answer("⏳ Проверяю токен, создаю изолированную БД и запускаю вашего бота...")
     test_bot = Bot(token=token)
     try:
         me = await test_bot.get_me()
@@ -5829,19 +6249,21 @@ async def fsm_lb_token(m: Message, state: FSMContext):
     finally:
         await test_bot.session.close()
 
-    cb_id = await MAIN_CTX.db.create_child_bot(uid, token, me.id, me.username or "", me.full_name or "")
+    cb_id = await MAIN_CTX.db.create_child_bot(uid, token, me.id, me.username or "", me.full_name or "", template=tpl)
     row = await MAIN_CTX.db.get_child_bot(cb_id)
     ok, msg_txt = await child_manager.start_bot(row)
     if ok:
+        tpl_s = "✨ Чистый шаблон" if tpl == "clean" else "🚽 Skibidi Verse"
         await wait_msg.edit_text(
-            f"🎉 <b>Ваш собственный бот @{esc(me.username)} успешно создан и запущен!</b>\n"
+            f"🎉 <b>Ваш собственный бот @{esc(me.username)} успешно создан ({tpl_s})!</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
-            f"• Создана отдельная чистая база данных с нуля.\n"
-            f"• Перейдите в @{esc(me.username)} и нажмите /start — у вас сразу откроется полная <b>⚙️ Админ-панель</b>.\n"
-            f"• В разделе «<b>🎨 Внешний вид бота</b>» вы можете переименовать игру, приветствие и кнопки меню!"
+            f"• Перейдите в @{esc(me.username)} и нажмите /start — откроется полная <b>⚙️ Админ-панель</b>.\n"
+            f"• В «<b>🎨 Внешний вид</b>» можно настроить фракции, ранги, стороны боя и включить/выключить механику захвата.\n"
+            f"• В «<b>🗺 Локации / Мапы (HQ)</b>» можно создавать и удалять любые свои локации!"
         )
     else:
         await wait_msg.edit_text(f"⚠️ Бот сохранён, но не запустился: {esc(msg_txt)}")
+
 
 
 @router.callback_query(F.data.startswith("lb:start:"))
@@ -5896,7 +6318,7 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
     c_bon = calc_clan_bonuses(clan)
     inv = await db.get_inventory(uid)
     eq = [c for c in inv if c["equip_slot"] > 0]
-    power = sum(calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])["power"] for c in eq)
+    power = sum(calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"] * get_user_tree_bonuses(u)["squad_power"])["power"] for c in eq)
     _, r_name, _, r_rew, r_inf = get_rank_info(u["trophies"])
     shiny_c = sum(1 for c in inv if c["is_shiny"])
     inf_c = sum(1 for c in inv if c["is_infected"])
@@ -5927,15 +6349,16 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
         f"🪪 {fmt_user(u, c_tag)}{badge}\n"
         f"{clan_line}"
         f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']})\n"
-        f"   └ Награды: <b>x{r_rew}</b> | Заражение: <b>+{r_inf}%</b>\n\n"
+        f"   └ Награды: <b>x{r_rew}</b>" + (f" | {get_capture_meta()['emoji']} {esc(get_capture_meta()['name'])}: <b>+{r_inf}%</b>" if is_capture_enabled() else "") + "\n\n"
         f"💰 Монеты: <b>{u['coins']:,}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b> | 🧬 Токены: <b>{u.get('trait_tokens', 0)}</b>{cur_block}\n"
-        f"🦠 Паразиты: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n"
-        f"🎫 Геймпассы: <b>{gp_names}</b> (Ваучеров: <b>{len(vouchers)}</b>)\n"
-        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟢x{tb['luck']} | 🟠x{tb['infect']} | 🟡x{tb['coins']} | 🔴x{tb['speed']}\n\n"
+        + (f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['item'])}: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n" if is_capture_enabled() else "")
+        + f"🎫 Геймпассы: <b>{gp_names}</b> (Ваучеров: <b>{len(vouchers)}</b>)\n"
+        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | ⚔️<b>+{int(round((tb['squad_power'] - 1) * 100))}%</b> | 🧬<b>x{tb['trait_luck']}</b> | 🟢<b>x{tb['luck']}</b> | 🟡<b>x{tb['coins']}</b> | 🔴<b>x{tb['speed']}</b>\n\n"
         f"🛡 Колода: <b>{len(eq)}/{MAX_DECK_SIZE}</b> (⚡ Power: <b>{power:,}</b>)\n"
-        f"🃏 Карт: <b>{len(inv)}</b> (✨Shiny: {shiny_c} | 🦠Infected: {inf_c})\n"
+        f"🃏 Карт: <b>{len(inv)}</b> (✨Shiny: {shiny_c}" + (f" | {get_capture_meta()['emoji']}{esc(get_capture_meta()['status'])}: {inf_c}" if is_capture_enabled() else "") + ")\n"
         f"📊 Бои: <b>{u['wins']}W / {u['losses']}L</b> | 💥 Урон: <b>{int(u['total_damage']):,}</b>\n"
-        f"🦠 Заражений: <b>{u['infections_success']}</b> | 🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🔥 Входы: <b>{u['daily_streak']} дн.</b>{ev_line}"
+        + (f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['name'])}: <b>{u['infections_success']}</b> | 🎯 Пити: <b>+{u['pity_bonus']}%</b> | " if is_capture_enabled() else "")
+        + f"🔥 Входы: <b>{u['daily_streak']} дн.</b>{ev_line}"
     )
 
 
@@ -5995,10 +6418,13 @@ async def cb_prof_daily(cb: CallbackQuery):
     await db.add_gems(uid, gems_won)
     if tok_bonus:
         await db.add_trait_tokens(uid, tok_bonus)
-    p_key = "upgraded" if streak % 3 == 0 else "common"
-    await db.add_parasite(uid, p_key, 1)
+    par_txt = ""
+    if is_capture_enabled():
+        p_key = "upgraded" if streak % 3 == 0 else "common"
+        await db.add_parasite(uid, p_key, 1)
+        par_txt = f" + 1 {get_parasite_info(p_key)[0]}"
     extra_tok = " + 1 🧬 Токен!" if tok_bonus else ""
-    await cb.answer(f"🎁 +{coins:,} 💰, +{gems_won} 💎 + 1 {PARASITES[p_key][0]}{extra_tok} (День {streak})", show_alert=True)
+    await cb.answer(f"🎁 +{coins:,} 💰, +{gems_won} 💎{par_txt}{extra_tok} (День {streak})", show_alert=True)
     await render_view(cb, await build_profile_text(await db.get_user(uid), True), profile_kb())
 
 
@@ -6021,17 +6447,37 @@ async def fsm_prof_search(m: Message, state: FSMContext):
 
 async def render_mods(target: Message | CallbackQuery, uid: int, back_cb: str = "prof:ref"):
     u = await db.get_user(uid)
+    cap_on = is_capture_enabled()
     cm = sum(v[1] for k, v in BATTLE_MODS.items() if u.get(k))
-    im = sum(v[3] for k, v in BATTLE_MODS.items() if u.get(k))
+    im = sum(v[3] for k, v in BATTLE_MODS.items() if u.get(k)) if cap_on else 0
+    xm = sum(v[4].get("xp", 0.0) for k, v in BATTLE_MODS.items() if u.get(k))
+    gm = sum(v[4].get("gem_ch", 0.0) for k, v in BATTLE_MODS.items() if u.get(k))
+    active_cnt = sum(1 for k in BATTLE_MODS if u.get(k))
+
+    extras = []
+    if cap_on and im:
+        extras.append(f"{get_capture_meta()['emoji']} +{im}%")
+    if gm:
+        extras.append(f"💎 +{int(gm)}%")
+    if xm:
+        extras.append(f"⭐ +{int(xm * 100)}% XP")
+    ex_s = (" | " + " | ".join(extras)) if extras else ""
+
     txt = (
-        f"🧬 <b>МОДИФИКАТОРЫ БОЯ (обычная арена)</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"🔴 Дебаффы увеличивают монеты, кубки и <b>шанс заражения</b>.\n"
-        f"🟢 Баффы упрощают бой, но режут монеты.\n"
-        f"<i>⚠️ В штабах HQ и Thanksgiving Event модификаторы отключены.</i>\n\n"
-        f"📊 Итог: Монеты <b>{max(0.2, 1.0 + cm):.2f}x</b> | Заражение: <b>+{im}%</b> от шанса"
+        f"🧪 <b>МОДИФИКАТОРЫ БОЯ (обычная арена — {active_cnt}/{len(BATTLE_MODS)})</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"🔴 <b>8 дебаффов</b> — усложняют бой и дают жирные бонусы к наградам.\n"
+        f"🟢 <b>4 баффа</b> — облегчают бой или ускоряют прокачку, но режут монеты.\n"
+        f"<i>⚠️ В локациях HQ и Ивенте модификаторы отключены.</i>\n\n"
+        f"📊 Итог: Монеты <b>{max(0.2, 1.0 + cm):.2f}x</b>{ex_s}"
     )
-    rows = [[InlineKeyboardButton(text=f"{'✅' if u.get(k) else '❌'} {v[0]}", callback_data=f"mod:{k}:{back_cb}")] for k, v in BATTLE_MODS.items()]
-    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=back_cb)])
+    rows = []
+    for k, v in BATTLE_MODS.items():
+        lbl = v[0] if cap_on else re.sub(r",\s*\+\d+%🦠", "", v[0])
+        rows.append([InlineKeyboardButton(text=f"{'✅' if u.get(k) else '❌'} {lbl}", callback_data=f"mod:{k}:{back_cb}")])
+    rows.append([
+        InlineKeyboardButton(text="🧹 Сбросить все", callback_data=f"mod:reset:{back_cb}"),
+        InlineKeyboardButton(text="🔙 Назад", callback_data=back_cb),
+    ])
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -6044,10 +6490,19 @@ async def cb_prof_mods(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("mod:"))
 async def cb_mod_toggle(cb: CallbackQuery):
     _, k, back = cb.data.split(":", 2)
+    if k == "reset":
+        await db.update_user(cb.from_user.id, **{mk: 0 for mk in BATTLE_MODS})
+        await render_mods(cb, cb.from_user.id, back)
+        await cb.answer("🧹 Все модификаторы сброшены!")
+        return
+    if k not in BATTLE_MODS:
+        await cb.answer()
+        return
     u = await db.get_user(cb.from_user.id)
     await db.update_user(cb.from_user.id, **{k: 0 if u.get(k) else 1})
     await render_mods(cb, cb.from_user.id, back)
     await cb.answer()
+
 
 
 # -------------------- 🛡 КОЛОДА (МАКС. 2 БУСТЕРА + ОТОБРАЖЕНИЕ ТРЕЙТОВ И КЛАНА) --------------------
@@ -6058,7 +6513,7 @@ async def render_deck(target: Message | CallbackQuery, uid: int):
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     inv = await db.get_inventory(uid)
     smap = {c["equip_slot"]: c for c in inv if c["equip_slot"] > 0}
-    pwr = sum(calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])["power"] for c in smap.values())
+    pwr = sum(calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"])["power"] for c in smap.values())
     b_cnt = sum(1 for c in smap.values() if has_class(c, "Booster"))
     nums = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"]
     s1_hint = f" | ⚡ Слот #1: <b>x{tb['slot1_actions']} действ./ход</b>" if tb["slot1_actions"] > 1 else ""
@@ -6072,7 +6527,7 @@ async def render_deck(target: Message | CallbackQuery, uid: int):
     for s in range(1, MAX_DECK_SIZE + 1):
         c = smap.get(s)
         if c:
-            st = calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])
+            st = calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"])
             r_ico = get_rarity(c["rarity"])["emoji"]
             classes = parse_card_classes(c["class_type"])
             c_ico = format_classes_icons(classes)
@@ -6367,7 +6822,7 @@ async def render_traits_hub(target: Message | CallbackQuery, uid: int, flt: str 
         f"🧬 <b>МАСТЕРСКАЯ ТРЕЙТОВ — {flt_lbl} ({page + 1}/{tp})</b>",
         f"💎 Gems: <b>{u['gems']:,}</b> | 🧬 Токены: <b>{tokens}</b> | Цена: <b>{roll_gems} 💎</b> или <b>1 🧬</b>",
         "━━━━━━━━━━━━━━━━━━",
-        "<i>Нажмите на любого юнита ниже, чтобы выкрутить или сменить ему один из 28 трейтов (вплоть до 🌀 Overlord 0.1%)!</i>\n",
+        f"<i>Нажмите на юнита, чтобы выкрутить один из {len(TRAITS)} трейтов (x1 / x5 / x10 с Авто-стопом, до 🌀 Overlord & Celestial 0.1%)!</i>\n",
     ]
     rows: List[List[InlineKeyboardButton]] = [[
         InlineKeyboardButton(text="• 🛡 Колода •" if flt == "deck" else "🛡 Колода", callback_data="trh:hub:deck:0"),
@@ -6399,7 +6854,7 @@ async def render_traits_hub(target: Message | CallbackQuery, uid: int, flt: str 
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"trh:hub:{flt}:{page + 1}"))
     rows.append(nav)
-    rows.append([InlineKeyboardButton(text="📋 Все 28 трейтов и шансы", callback_data=f"trh:all28:{flt}:{page}")])
+    rows.append([InlineKeyboardButton(text=f"📋 Все {len(TRAITS)} трейтов и шансы", callback_data=f"trh:all28:{flt}:{page}")])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -6427,15 +6882,28 @@ async def cb_trh_pick(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("trh:all28:"))
 async def cb_trh_all28(cb: CallbackQuery):
     _, _, flt, p = cb.data.split(":")
-    lines = ["🧬 <b>ВСЕ 28 ТРЕЙТОВ И ШАНСЫ</b>", "━━━━━━━━━━━━━━━━━━"]
-    for t in TRAITS.values():
-        lines.append(f"{t['emoji']} <b>{esc(t['name'])}</b> ({t['chance']}%) — <i>{esc(t['desc'])}</i>")
+    u = await db.get_user(cb.from_user.id)
+    t_luck = float(get_user_tree_bonuses(u)["trait_luck"])
+    probs = get_trait_probs(t_luck)
+    hdr = f"🧬 <b>ВСЕ {len(TRAITS)} ТРЕЙТОВ И ШАНСЫ</b>" + (f" (🍀 x{t_luck})" if t_luck > 1.0 else "")
+    lines = [hdr, "━━━━━━━━━━━━━━━━━━"]
+    for k, t in TRAITS.items():
+        lines.append(f"{t['emoji']} <b>{esc(t['name'])}</b> ({fmt_pct(probs[k])}%) — <i>{esc(t['desc'])}</i>")
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В Мастерскую трейтов", callback_data=f"trh:hub:{flt}:{p}")]])
     await render_view(cb, "\n".join(lines), kb)
     await cb.answer()
 
 
-async def render_trait_reroll_menu(target: Message | CallbackQuery, uid: int, inv_id: int, flt: str, page: int, confirm_rare: bool = False):
+
+async def render_trait_reroll_menu(
+    target: Message | CallbackQuery,
+    uid: int,
+    inv_id: int,
+    flt: str,
+    page: int,
+    confirm_rare: bool = False,
+    batch_log: Optional[List[str]] = None,
+):
     item = await db.get_inv_item(inv_id)
     if not item or item["user_id"] != uid or item.get("market_id"):
         if flt.startswith("trh_"):
@@ -6444,31 +6912,72 @@ async def render_trait_reroll_menu(target: Message | CallbackQuery, uid: int, in
             await render_inventory(target, uid, "all", 0)
         return
     u = await db.get_user(uid)
+    tb = get_user_tree_bonuses(u)
+    t_luck = float(tb["trait_luck"])
     cur_tr = get_trait(item.get("trait"))
     roll_gems = cfg_int("trait_roll_gems")
     tokens = int(u.get("trait_tokens", 0))
+    stop_tier = str(u.get("trait_stop_tier") or "legendary")
+    stop_lbl = dict(TRAIT_STOP_OPTIONS).get(stop_tier, "🟡 Legendary+")
 
     cur_txt = f"{cur_tr['emoji']} <b>{esc(cur_tr['name'])}</b> ({cur_tr['chance']}%)\n   └ <i>{esc(cur_tr['desc'])}</i>" if cur_tr else "<i>Нет трейта</i>"
+    luck_line = f" | 🍀 Trait Luck: <b>x{t_luck}</b>" if t_luck > 1.0 else ""
     warn = "\n⚠️ <b>ВНИМАНИЕ!</b> У карты редкий трейт! Нажмите повторно для подтверждения перекрутки." if confirm_rare else ""
+    log_blk = ("\n\n🎲 <b>Итог серии круток:</b>\n" + "\n".join(batch_log)) if batch_log else ""
+
     txt = (
         f"🧬 <b>КРУТКА ТРЕЙТА — {esc(item['name'])}</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"Текущий трейт: {cur_txt}\n\n"
-        f"💎 Гемы: <b>{u['gems']:,}</b> | 🧬 Токены трейтов: <b>{tokens}</b>\n"
-        f"Цена крутки: <b>{roll_gems} 💎</b> или <b>1 🧬 Токен</b>\n"
-        f"<i>Всего 28 трейтов — от ⚪️ Common до 🌀 Ethereal Overlord (0.1%)!</i>{warn}"
+        f"💎 Гемы: <b>{u['gems']:,}</b> | 🧬 Токены: <b>{tokens}</b>{luck_line}\n"
+        f"Цена 1 крутки: <b>{roll_gems} 💎</b> или <b>1 🧬 Токен</b>\n"
+        f"🛑 Авто-стоп (для x5/x10): <b>{stop_lbl}</b> <i>(остаток не списывается!)</i>"
+        f"{warn}{log_blk}"
     )
     flag = "1" if confirm_rare else "0"
     rows: List[List[InlineKeyboardButton]] = []
     if tokens > 0:
-        rows.append([InlineKeyboardButton(text=f"🧬 Крутить за 1 Токен (ост. {tokens})" if not confirm_rare else "⚠️ ПОДТВЕРДИТЬ: Крутить за 1 Токен", callback_data=f"trr:go:{inv_id}:tok:{flag}:{flt}:{page}")])
-    rows.append([InlineKeyboardButton(text=f"💎 Крутить за {roll_gems} Gems" if not confirm_rare else f"⚠️ ПОДТВЕРДИТЬ: Крутить за {roll_gems} 💎", callback_data=f"trr:go:{inv_id}:gem:{flag}:{flt}:{page}")])
-    rows.append([InlineKeyboardButton(text="📋 Все 28 трейтов и шансы", callback_data=f"trr:list:{inv_id}:{flt}:{page}")])
+        if confirm_rare:
+            rows.append([InlineKeyboardButton(text="⚠️ ПОДТВЕРДИТЬ: 🧬 Токен x1", callback_data=f"trr:go:{inv_id}:tok:1:1:{flt}:{page}")])
+        else:
+            t_row = [InlineKeyboardButton(text=f"🧬 x1 (1🧬)", callback_data=f"trr:go:{inv_id}:tok:1:{flag}:{flt}:{page}")]
+            if tokens >= 2:
+                t_row.append(InlineKeyboardButton(text=f"x5 ({min(5, tokens)}🧬)", callback_data=f"trr:go:{inv_id}:tok:5:{flag}:{flt}:{page}"))
+            if tokens >= 6:
+                t_row.append(InlineKeyboardButton(text=f"x10 ({min(10, tokens)}🧬)", callback_data=f"trr:go:{inv_id}:tok:10:{flag}:{flt}:{page}"))
+            rows.append(t_row)
+    if confirm_rare:
+        rows.append([InlineKeyboardButton(text=f"⚠️ ПОДТВЕРДИТЬ: 💎 x1 ({roll_gems}💎)", callback_data=f"trr:go:{inv_id}:gem:1:1:{flt}:{page}")])
+    else:
+        rows.append([
+            InlineKeyboardButton(text=f"💎 x1 ({roll_gems})", callback_data=f"trr:go:{inv_id}:gem:1:{flag}:{flt}:{page}"),
+            InlineKeyboardButton(text=f"x5 ({roll_gems * 5})", callback_data=f"trr:go:{inv_id}:gem:5:{flag}:{flt}:{page}"),
+            InlineKeyboardButton(text=f"x10 ({roll_gems * 10})", callback_data=f"trr:go:{inv_id}:gem:10:{flag}:{flt}:{page}"),
+        ])
+    rows.append([
+        InlineKeyboardButton(text=f"🛑 Авто-стоп: {stop_lbl}", callback_data=f"trr:stop:{inv_id}:{flt}:{page}"),
+        InlineKeyboardButton(text=f"📋 Все {len(TRAITS)} трейтов", callback_data=f"trr:list:{inv_id}:{flt}:{page}"),
+    ])
     if flt.startswith("trh_"):
         rows.append([InlineKeyboardButton(text="🔙 К выбору карты", callback_data=f"trh:hub:{flt[4:]}:{page}")])
     else:
         rows.append([InlineKeyboardButton(text="🔙 К карте", callback_data=f"c:v:{inv_id}:{flt}:{page}")])
     await render_view(target, txt, InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("trr:stop:"))
+async def cb_trr_stop(cb: CallbackQuery):
+    _, _, iid_s, flt, p_s = cb.data.split(":")
+    uid = cb.from_user.id
+    u = await db.get_user(uid)
+    cur = str(u.get("trait_stop_tier") or "legendary")
+    keys = [k for k, _ in TRAIT_STOP_OPTIONS]
+    nxt = keys[(keys.index(cur) + 1) % len(keys)] if cur in keys else "legendary"
+    await db.update_user(uid, trait_stop_tier=nxt)
+    lbl = dict(TRAIT_STOP_OPTIONS)[nxt]
+    await cb.answer(f"🛑 Авто-стоп: {lbl}!", show_alert=False)
+    await render_trait_reroll_menu(cb, uid, int(iid_s), flt, int(p_s), confirm_rare=False)
+
 
 
 
@@ -6482,9 +6991,13 @@ async def cb_c_trait(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("trr:list:"))
 async def cb_trr_list(cb: CallbackQuery):
     _, _, iid, flt, p = cb.data.split(":")
-    lines = ["🧬 <b>ВСЕ 28 ТРЕЙТОВ И ШАНСЫ</b>", "━━━━━━━━━━━━━━━━━━"]
-    for t in TRAITS.values():
-        lines.append(f"{t['emoji']} <b>{esc(t['name'])}</b> ({t['chance']}%) — <i>{esc(t['desc'])}</i>")
+    u = await db.get_user(cb.from_user.id)
+    t_luck = float(get_user_tree_bonuses(u)["trait_luck"])
+    probs = get_trait_probs(t_luck)
+    hdr = f"🧬 <b>ВСЕ {len(TRAITS)} ТРЕЙТОВ И ШАНСЫ</b>" + (f" (🍀 x{t_luck})" if t_luck > 1.0 else "")
+    lines = [hdr, "━━━━━━━━━━━━━━━━━━"]
+    for k, t in TRAITS.items():
+        lines.append(f"{t['emoji']} <b>{esc(t['name'])}</b> ({fmt_pct(probs[k])}%) — <i>{esc(t['desc'])}</i>")
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К крутке", callback_data=f"c:tr:{iid}:{flt}:{p}")]])
     await render_view(cb, "\n".join(lines), kb)
     await cb.answer()
@@ -6492,38 +7005,94 @@ async def cb_trr_list(cb: CallbackQuery):
 
 @router.callback_query(F.data.startswith("trr:go:"))
 async def cb_trr_go(cb: CallbackQuery):
-    _, _, iid_s, pay_mode, confirmed, flt, p_s = cb.data.split(":")
-    iid, page = int(iid_s), int(p_s)
     uid = cb.from_user.id
-    item = await db.get_inv_item(iid)
-    if not item or item["user_id"] != uid or item.get("market_id"):
-        await cb.answer("Карта недоступна.", show_alert=True)
+    locks = get_ctx().user_trait_locks
+    tlock = locks.get(uid)
+    if tlock is None:
+        tlock = asyncio.Lock()
+        locks[uid] = tlock
+    if tlock.locked():
+        await cb.answer("⏳ Крутка уже выполняется, подождите секунду!", show_alert=False)
         return
 
-    cur_tr = get_trait(item.get("trait"))
-    if cur_tr and cur_tr["tier"] in RARE_TRAIT_TIERS and confirmed != "1":
-        await render_trait_reroll_menu(cb, uid, iid, flt, page, confirm_rare=True)
-        await cb.answer("⚠️ У карты редкий трейт! Нажмите ещё раз, чтобы подтвердить.", show_alert=True)
-        return
-
-    u = await db.get_user(uid)
-    roll_gems = cfg_int("trait_roll_gems")
-    if pay_mode == "tok":
-        if int(u.get("trait_tokens", 0)) <= 0:
-            await cb.answer("Нет 🧬 Токенов трейтов!", show_alert=True)
+    async with tlock:
+        parts = cb.data.split(":")
+        if len(parts) == 8:
+            _, _, iid_s, pay_mode, cnt_s, confirmed, flt, p_s = parts
+            want_cnt = max(1, min(10, int(cnt_s)))
+        else:
+            _, _, iid_s, pay_mode, confirmed, flt, p_s = parts
+            want_cnt = 1
+        iid, page = int(iid_s), int(p_s)
+        item = await db.get_inv_item(iid)
+        if not item or item["user_id"] != uid or item.get("market_id"):
+            await cb.answer("Карта недоступна.", show_alert=True)
             return
-        await db.add_trait_tokens(uid, -1)
-    else:
-        if u["gems"] < roll_gems:
-            await cb.answer(f"Недостаточно гемов! Нужно {roll_gems} 💎.", show_alert=True)
-            return
-        await db.add_gems(uid, -roll_gems)
 
-    new_key = roll_random_trait()
-    await db.set_inv_trait(iid, new_key)
-    nt = TRAITS[new_key]
-    await cb.answer(f"🧬 Выпал трейт: {nt['emoji']} {nt['name']} ({nt['chance']}%) — {nt['desc']}", show_alert=True)
-    await render_trait_reroll_menu(cb, uid, iid, flt, page, confirm_rare=False)
+        u = await db.get_user(uid)
+        stop_tier = str(u.get("trait_stop_tier") or "legendary")
+        stop_rank = TRAIT_TIER_RANK.get(stop_tier, 5)
+
+        cur_tr = get_trait(item.get("trait"))
+        if cur_tr and TRAIT_TIER_RANK.get(cur_tr["tier"], 0) >= min(5, stop_rank) and confirmed != "1":
+            await render_trait_reroll_menu(cb, uid, iid, flt, page, confirm_rare=True)
+            await cb.answer("⚠️ У карты редкий трейт! Подтвердите перекрутку.", show_alert=True)
+            return
+
+        tb = get_user_tree_bonuses(u)
+        t_luck = float(tb["trait_luck"])
+        roll_gems = max(1, cfg_int("trait_roll_gems"))
+
+        if pay_mode == "tok":
+            avail = int(u.get("trait_tokens", 0))
+            if avail <= 0:
+                await cb.answer("Нет 🧬 Токенов трейтов!", show_alert=True)
+                return
+            max_rolls = min(want_cnt, avail)
+        else:
+            avail_g = int(u.get("gems", 0))
+            if avail_g < roll_gems:
+                await cb.answer(f"Недостаточно гемов! Нужно минимум {roll_gems} 💎.", show_alert=True)
+                return
+            max_rolls = min(want_cnt, avail_g // roll_gems)
+
+        rolled: List[str] = []
+        stopped_early = False
+        for _ in range(max_rolls):
+            rk = roll_random_trait(t_luck)
+            rolled.append(rk)
+            if want_cnt > 1 and TRAIT_TIER_RANK.get(TRAITS[rk]["tier"], 0) >= stop_rank:
+                stopped_early = True
+                break
+
+        used = len(rolled)
+        if pay_mode == "tok":
+            await db.add_trait_tokens(uid, -used)
+            spent_s = f"{used} 🧬"
+        else:
+            await db.add_gems(uid, -(used * roll_gems))
+            spent_s = f"{used * roll_gems:,} 💎"
+
+        best_key = max(rolled, key=lambda k: (TRAIT_TIER_RANK.get(TRAITS[k]["tier"], 0), -float(TRAITS[k]["chance"]))) if want_cnt > 1 else rolled[-1]
+        await db.set_inv_trait(iid, best_key)
+        bt = TRAITS[best_key]
+
+        if want_cnt == 1:
+            await cb.answer(f"🧬 Выпал: {bt['emoji']} {bt['name']} ({bt['desc']})", show_alert=True)
+            await render_trait_reroll_menu(cb, uid, iid, flt, page, confirm_rare=False)
+            return
+
+        log_lines = [f"{i}. {TRAITS[k]['emoji']} <b>{esc(TRAITS[k]['name'])}</b>" for i, k in enumerate(rolled, 1)]
+        saved_cnt = want_cnt - used
+        if stopped_early:
+            log_lines.append(f"🛑 <b>АВТО-СТОП на {used}-й крутке!</b> Потрачено {spent_s} (сэкономлено {saved_cnt} крут.)")
+        else:
+            log_lines.append(f"✅ Оставлен лучший: {bt['emoji']} <b>{esc(bt['name'])}</b> (потрачено {spent_s})")
+
+        await cb.answer(f"🧬 Итог ({used} крут.): {bt['emoji']} {bt['name']}!", show_alert=stopped_early)
+        await render_trait_reroll_menu(cb, uid, iid, flt, page, confirm_rare=False, batch_log=log_lines)
+
+
 
 
 # -------------------- 📖 ИНДЕКС КАРТ (С УЧЁТОМ DOUBLE LUCKY И АЛТАРЯ КЛАНА) --------------------
@@ -6559,7 +7128,8 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
                 crate_sources.setdefault(co["id"], []).append(f"{cr['name']} ({fmt_pct(round(pct, 4))}%)")
 
     special_sources: Dict[int, List[str]] = {}
-    for zk, (ztitle, _) in HQ_ZONES.items():
+    for zobj in get_hq_zones(active_only=True):
+        zk, ztitle = zobj["zone_key"], zobj["title"]
         for st in await db.list_hq_stages(zk):
             rcid = int(st.get("reward_card_id") or 0)
             if rcid > 0:
@@ -6608,10 +7178,11 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
         mut_str = f" ({', '.join(mut_parts)})" if mut_parts else ""
 
         src_parts = []
-        if not c["hide_from_ai"]:
-            src_parts.append(f"🦠 Infect: {fmt_pct(eff_inf)}%")
+        if not c["hide_from_ai"] and is_capture_enabled():
+            src_parts.append(f"{get_capture_meta()['emoji']} {get_capture_meta()['name']}: {fmt_pct(eff_inf)}%")
         if c["id"] in special_sources:
-            src_parts.append("🦠 " + ", ".join(special_sources[c["id"]][:2]))
+            _sp_ico = (get_capture_meta()["emoji"] + " ") if is_capture_enabled() else "🗺 "
+            src_parts.append(_sp_ico + ", ".join(special_sources[c["id"]][:2]))
         if c["id"] in crate_sources:
             src_parts.append("📦 " + ", ".join(crate_sources[c["id"]][:2]))
         src_str = " | ".join(src_parts) if src_parts else "Exclusive"
@@ -7758,12 +8329,19 @@ async def cb_merch_buy(cb: CallbackQuery):
 # 9. БОИ 4×4: АРЕНА (СКРЫТОЕ 5K+), ШТАБЫ (CAM HQ / SPK HQ) И THANKSGIVING EVENT
 # ==============================================================================
 
-def _play_zone_tabs(active_zone: str) -> List[InlineKeyboardButton]:
-    return [
-        InlineKeyboardButton(text="• 🚽 Арена •" if active_zone == "arena" else "🚽 Арена", callback_data="btl:hub"),
-        InlineKeyboardButton(text="• 📷 Cam HQ •" if active_zone == "cam" else "📷 Cam HQ", callback_data="hq:hub:cam"),
-        InlineKeyboardButton(text="• 🔊 Spk HQ •" if active_zone == "spk" else "🔊 Spk HQ", callback_data="hq:hub:spk"),
+def _play_zone_tabs(active_zone: str) -> List[List[InlineKeyboardButton]]:
+    zones = get_hq_zones(active_only=True)
+    if not zones:
+        return []
+    btns: List[InlineKeyboardButton] = [
+        InlineKeyboardButton(text="• ⚔️ Арена •" if active_zone == "arena" else "⚔️ Арена", callback_data="btl:hub")
     ]
+    for z in zones:
+        zk = z["zone_key"]
+        lbl = z["title"][:16]
+        btns.append(InlineKeyboardButton(text=f"• {lbl} •" if active_zone == zk else lbl, callback_data=f"hq:hub:{zk}"))
+    return [btns[i : i + 3] for i in range(0, len(btns), 3)]
+
 
 
 async def render_battle_hub(target: Message | CallbackQuery, uid: int):
@@ -7771,58 +8349,75 @@ async def render_battle_hub(target: Message | CallbackQuery, uid: int):
     tb = get_user_tree_bonuses(u)
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     has_2x_coins = await db.has_pass(uid, "double_coins")
+    cap_on = is_capture_enabled()
+    cm = get_capture_meta()
     rank_idx, r_name, _, r_rew, r_inf = get_rank_info(u["trophies"])
     armed = u["armed_parasite"]
     if armed in PARASITES and u[PARASITES[armed][1]] <= 0:
         armed = "none"
         await db.update_user(uid, armed_parasite="none")
-    p_bonus = cfg_float(f"p_{armed}_bonus") if armed in PARASITES else 0.0
-    p_label = f"{PARASITES[armed][0]} (+{fmt_pct(p_bonus)}%)" if armed in PARASITES else "Без паразита (+0%)"
-    mod_inf = sum(v[3] for k, v in BATTLE_MODS.items() if u.get(k))
+    p_bonus = cfg_float(f"p_{armed}_bonus") if (cap_on and armed in PARASITES) else 0.0
+    p_label = f"{get_parasite_info(armed)[0]} (+{fmt_pct(p_bonus)}%)" if armed in PARASITES else "Не выбран (+0%)"
+    mod_inf = sum(v[3] for k, v in BATTLE_MODS.items() if u.get(k)) if cap_on else 0
+    active_mods_cnt = sum(1 for k in BATTLE_MODS if u.get(k))
     l_mult, _, c_mult, _ = get_active_events()
     tot_bonus = r_inf + p_bonus + u["pity_bonus"] + mod_inf + c_bon["infect_bonus_pct"]
     eff_inf_mult = l_mult * tb["infect"]
 
     sample_rar = sorted_rarities(reverse=False)
     sample_line = ""
-    if sample_rar:
+    if cap_on and sample_rar:
         low_r, high_r = sample_rar[0], sample_rar[-1]
         c_low = fmt_pct(calc_infect_chance(low_r["infect_chance"], tot_bonus, eff_inf_mult))
         c_high = fmt_pct(calc_infect_chance(high_r["infect_chance"], tot_bonus, eff_inf_mult))
-        sample_line = f"📊 Infect шанс: {low_r['name']} <b>{c_low}%</b> | {high_r['name']} <b>{c_high}%</b>\n"
+        sample_line = f"📊 Шанс ({esc(cm['name'])}): {low_r['name']} <b>{c_low}%</b> | {high_r['name']} <b>{c_high}%</b>\n"
 
     enemy_cnt_hint = "1–2" if rank_idx == 0 else ("2" if rank_idx == 1 else ("2–3" if rank_idx == 2 else "4"))
     gp_c_tag = " | 🎫 <b>Double Coins x2</b>" if has_2x_coins else ""
-    tree_line = f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}\n"
+    inf_tree = f" | 🟠{cm['emoji']}x{tb['infect']}" if cap_on else ""
+    tree_line = f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']}{inf_tree} | 🔴⚡x{tb['speed']}{gp_c_tag}\n"
+    rank_inf_part = f" | {cm['emoji']} +{r_inf}%" if cap_on else ""
+    par_pity_lines = (
+        f"{cm['emoji']} {esc(cm['item'])} на бой: <b>{p_label}</b>\n"
+        f"🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🧪 Модов: <b>{active_mods_cnt}</b> ({cm['emoji']}+{mod_inf}%)\n"
+        if cap_on
+        else f"🧪 Активных модификаторов: <b>{active_mods_cnt}/{len(BATTLE_MODS)}</b>\n"
+    )
+    has_zones = bool(get_hq_zones(active_only=True))
+    tail_hint = "👇 Выберите сложность отряда (или переключитесь на локацию сверху):" if has_zones else "👇 Выберите сложность отряда:"
+
     text = (
         f"⚔️ <b>БИТВА — ОБЫЧНАЯ АРЕНА (4×4)</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']} | 💰 x{r_rew} | 🦠 +{r_inf}%)\n"
+        f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']} | 💰 x{r_rew}{rank_inf_part})\n"
         f"👾 Врагов на ранге: <b>{enemy_cnt_hint} шт.</b> | 💎 Дроп гемов: <b>{fmt_pct(cfg_float('gem_drop_chance_pct') + c_bon['gem_ch_add'])}%</b> ({cfg_int('gem_drop_min')}–{cfg_int('gem_drop_max')}💎)\n"
-        f"🦠 Паразит на бой: <b>{p_label}</b>\n"
-        f"🎯 Пити: <b>+{u['pity_bonus']}%</b> | 🧬 Моды: <b>+{mod_inf}%</b>\n"
-        f"{tree_line}{sample_line}"
+        f"{par_pity_lines}{tree_line}{sample_line}"
         + (f"🎉 Бусты: 🍀x{l_mult} | 💰x{c_mult}\n" if (l_mult > 1 or c_mult > 1) else "")
-        + "\n👇 Выберите сложность отряда (или переключитесь на <b>📷 Cam HQ / 🔊 Spk HQ</b>):"
+        + f"\n{tail_hint}"
     )
-    rows: List[List[InlineKeyboardButton]] = [_play_zone_tabs("arena")]
+    rows: List[List[InlineKeyboardButton]] = _play_zone_tabs("arena")
     for k, (name, _, sc, _, ib) in DIFFICULTIES.items():
-        rows.append([InlineKeyboardButton(text=f"{name} (💰x{sc} | 🦠+{ib}%)", callback_data=f"btl:go:{k}")])
-    rows.append([
-        InlineKeyboardButton(text="🦠 Выбрать паразита", callback_data="btl:par"),
-        InlineKeyboardButton(text="🧬 Модификаторы", callback_data="btl:mods"),
-    ])
+        b_lbl = f"{name} (💰x{sc} | {cm['emoji']}+{ib}%)" if cap_on else f"{name} (💰x{sc})"
+        rows.append([InlineKeyboardButton(text=b_lbl, callback_data=f"btl:go:{k}")])
+    btl_ctrl = [InlineKeyboardButton(text=f"🧪 Модификаторы ({active_mods_cnt}/12)", callback_data="btl:mods")]
+    if cap_on:
+        btl_ctrl.insert(0, InlineKeyboardButton(text=f"{cm['emoji']} {cm['item']}", callback_data="btl:par"))
+    rows.append(btl_ctrl)
     await render_view(target, text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
+
 async def render_hq_battle_hub(target: Message | CallbackQuery, uid: int, zone: str):
-    if zone not in HQ_ZONES:
+    zobj = get_hq_zone(zone)
+    if not zobj or not zobj.get("active", 1):
         await render_battle_hub(target, uid)
         return
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     has_2x_coins = await db.has_pass(uid, "double_coins")
+    cap_on = is_capture_enabled()
+    cm = get_capture_meta()
     _, r_name, _, _, r_inf = get_rank_info(u["trophies"])
     l_mult, _, _, _ = get_active_events()
     eff_inf_mult = l_mult * tb["infect"]
@@ -7831,42 +8426,50 @@ async def render_hq_battle_hub(target: Message | CallbackQuery, uid: int, zone: 
     if armed in PARASITES and u[PARASITES[armed][1]] <= 0:
         armed = "none"
         await db.update_user(uid, armed_parasite="none")
-    p_bonus = cfg_float(f"p_{armed}_bonus") if armed in PARASITES else 0.0
-    p_label = f"{PARASITES[armed][0]} (+{fmt_pct(p_bonus)}%)" if armed in PARASITES else "Без паразита (+0%)"
-    tot_bonus = r_inf + p_bonus + u["pity_bonus"] + c_bon["infect_bonus_pct"]
+    p_bonus = cfg_float(f"p_{armed}_bonus") if (cap_on and armed in PARASITES) else 0.0
+    p_label = f"{get_parasite_info(armed)[0]} (+{fmt_pct(p_bonus)}%)" if armed in PARASITES else "Не выбран (+0%)"
+    tot_bonus = (r_inf + p_bonus + u["pity_bonus"] + c_bon["infect_bonus_pct"]) if cap_on else 0.0
 
-    zone_title, _ = HQ_ZONES[zone]
+    zone_title = zobj["title"]
     stages = await db.list_hq_stages(zone)
     all_hq_en = {e["id"]: e for e in await db.list_hq_enemies(zone=zone)}
     all_cards = {c["id"]: c for c in await db.list_cards()}
     gp_c_tag = " | 🎫 <b>Double Coins x2</b>" if has_2x_coins else ""
 
     lines = [
-        f"🏢 <b>{esc(zone_title.upper())} (4×4)</b>",
+        f"🗺 <b>{esc(zone_title.upper())} (4×4)</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"🎖 Rank: <b>{r_name}</b> (🦠 +{r_inf}%) | 🎯 Пити: <b>+{u['pity_bonus']}%</b>",
-        f"🦠 Паразит на бой: <b>{p_label}</b>",
-        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}",
-        "🚫 Модификаторы боя: <b>отключены</b> | 🧬 Метка <b>Infect</b> даёт бонус к захвату!\n",
     ]
-    rows: List[List[InlineKeyboardButton]] = [_play_zone_tabs(zone)]
+    if cap_on:
+        lines.append(f"🎖 Rank: <b>{r_name}</b> ({cm['emoji']} +{r_inf}%) | 🎯 Пити: <b>+{u['pity_bonus']}%</b>")
+        lines.append(f"{cm['emoji']} {esc(cm['item'])} на бой: <b>{p_label}</b>")
+        lines.append(f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🟠{cm['emoji']}x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}")
+    else:
+        lines.append(f"🎖 Rank: <b>{r_name}</b> (🏆 {u['trophies']})")
+        lines.append(f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟡💰x{tb['coins']} | 🔴⚡x{tb['speed']}{gp_c_tag}")
+    lines.append("🚫 Модификаторы боя: <b>отключены</b>\n")
+
+    rows: List[List[InlineKeyboardButton]] = _play_zone_tabs(zone)
     for st in stages:
         dk = st["diff"]
         dlbl = HQ_DIFFS.get(dk, (dk, 0))[0]
         rew_card = all_cards.get(int(st["reward_card_id"]))
         rew_name = rew_card["name"] if rew_card else "Не выбрана"
         rew_ico = get_rarity(rew_card["rarity"])["emoji"] if rew_card else "❓"
-        eff_ch = calc_infect_chance(float(st["infect_chance"]), tot_bonus, eff_inf_mult)
+        eff_ch = calc_infect_chance(float(st["infect_chance"]), tot_bonus, eff_inf_mult if cap_on else l_mult)
         en_names = [all_hq_en[eid]["name"] for eid in st["enemy_ids"] if eid in all_hq_en]
         en_preview = ", ".join(esc(x) for x in en_names[:3]) if en_names else "<i>не настроены</i>"
+        rew_tag = f"{cm['emoji']} {esc(cm['name'])}" if cap_on else "🎁 Трофей"
         lines.append(
             f"• <b>{dlbl}</b> (👾 {st['team_size']} шт. x{fmt_pct(st['stat_mult'])} | 💰{st['coins_min']}–{st['coins_max']} 💎{st['gems_min']}–{st['gems_max']})\n"
             f"   └ Враги: {en_preview}\n"
-            f"   └ 🦠 Инфект: {rew_ico} <b>{esc(rew_name)}</b> — <b>{fmt_pct(eff_ch)}%</b>"
+            f"   └ {rew_tag}: {rew_ico} <b>{esc(rew_name)}</b> — <b>{fmt_pct(eff_ch)}%</b>"
         )
         rows.append([InlineKeyboardButton(text=f"{dlbl} — {rew_name[:18]} ({fmt_pct(eff_ch)}%)", callback_data=f"hq:go:{zone}:{dk}")])
-    rows.append([InlineKeyboardButton(text="🦠 Выбрать паразита", callback_data=f"hq:par:{zone}")])
+    if cap_on:
+        rows.append([InlineKeyboardButton(text=f"{cm['emoji']} {cm['item']}", callback_data=f"hq:par:{zone}")])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
 
 
 async def render_tg_battle_hub(target: Message | CallbackQuery, uid: int):
@@ -8120,17 +8723,18 @@ async def cb_btl_go(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("hq:go:"))
 async def cb_hq_go(cb: CallbackQuery):
     _, _, zone, diff_key = cb.data.split(":")
-    if zone not in HQ_ZONES or diff_key not in HQ_DIFFS:
+    zobj = get_hq_zone(zone)
+    if not zobj or not zobj.get("active", 1) or diff_key not in HQ_DIFFS:
         return
     stage = await db.get_hq_stage(zone, diff_key)
     if not stage or not await db.list_hq_enemies(zone=zone):
-        await cb.answer("Этап HQ или враги не настроены!", show_alert=True)
+        await cb.answer("Этап локации или враги не настроены!", show_alert=True)
         return
     deck = await _try_reserve_battle_slot(cb)
     if not deck:
         return
     try:
-        await cb.answer(f"🏢 Штурмуем {HQ_ZONES[zone][0]}!")
+        await cb.answer(f"🗺 Штурмуем {zobj['title']}!")
     except Exception:
         pass
     ctx = get_ctx()
@@ -8176,20 +8780,30 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
 
         armed = u["armed_parasite"]
         p_bonus, p_used_label = 0.0, ""
-        if armed in PARASITES and u[PARASITES[armed][1]] > 0:
+        if is_capture_enabled() and armed in PARASITES and u[PARASITES[armed][1]] > 0:
             await db.add_parasite(uid, armed, -1)
             p_bonus = cfg_float(f"p_{armed}_bonus")
-            p_used_label = f" | {PARASITES[armed][0]}"
+            p_used_label = f" | {get_parasite_info(armed)[0]}"
             if u[PARASITES[armed][1]] - 1 <= 0:
                 await db.update_user(uid, armed_parasite="none")
 
         mods = {k: u.get(k, 0) for k in BATTLE_MODS}
         mod_coin_d = sum(v[1] for k, v in BATTLE_MODS.items() if mods.get(k))
         mod_tr_d = sum(v[2] for k, v in BATTLE_MODS.items() if mods.get(k))
-        mod_inf_b = sum(v[3] for k, v in BATTLE_MODS.items() if mods.get(k))
+        mod_inf_b = sum(v[3] for k, v in BATTLE_MODS.items() if mods.get(k)) if is_capture_enabled() else 0
+        mod_xp_d = sum(v[4].get("xp", 0.0) for k, v in BATTLE_MODS.items() if mods.get(k))
+        mod_gem_d = sum(v[4].get("gem_ch", 0.0) for k, v in BATTLE_MODS.items() if mods.get(k))
+        enemy_crit_ch = 0.25 if mods.get("mod_enemy_crit") else 0.0
+        battle_flags = {
+            "enemy_vamp": bool(mods.get("mod_enemy_vamp")),
+            "curse_heal": bool(mods.get("mod_curse_heal")),
+            "fire_arena": bool(mods.get("mod_fire_arena")),
+            "glass_cannon": bool(mods.get("mod_glass_cannon")),
+            "player_armor": bool(mods.get("mod_player_armor")),
+        }
         total_inf_bonus = r_inf_bonus + d_inf_bonus + p_bonus + u["pity_bonus"] + mod_inf_b + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
 
-        t1 = [build_player_unit(c, 1.3 if mods.get("mod_player_hp") else 1.0, clan_stat_mult=c_bon["combat_stat_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.3 if mods.get("mod_player_hp") else 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"]) for c in deck]
         t2 = await generate_enemy_team(rank_idx, diff_key, player_trophies=u["trophies"])
         if not t2:
             await origin.answer("❌ В базе нет карт-врагов для боя!")
@@ -8206,7 +8820,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
 
         logs: List[str] = []
         apply_boosters_team(t1, u["full_name"], logs)
-        apply_boosters_team(t2, f"Alliance {d_name}", logs)
+        apply_boosters_team(t2, f"{get_battle_sides()[1]} {d_name}", logs)
 
         dmg_tracker: Dict[int, float] = {}
         infected_drops: List[Dict[str, Any]] = []
@@ -8240,7 +8854,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 winner = 1
                 break
 
-            perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, crit_ch, True, tb["slot1_actions"], 0.0)
+            perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, crit_ch, True, tb["slot1_actions"], 0.0, battle_flags)
             if not any(x["hp"] > 0 for x in t2):
                 winner = 1
                 break
@@ -8248,7 +8862,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 for e in t2:
                     if e["hp"] > 0 and e["hp"] < e["max_hp"]:
                         e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * 0.05)))
-            perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, 0.0, True, 1, smart_focus)
+            perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, enemy_crit_ch, True, 1, smart_focus, battle_flags)
             if not any(x["hp"] > 0 for x in t1):
                 winner = 2
                 break
@@ -8272,7 +8886,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             r2 = sum(x["hp"] for x in t2) / max(1, sum(x["max_hp"] for x in t2))
             winner = 1 if r1 >= r2 else 2
 
-        xp_rate = cfg_float("xp_per_damage") * c_bon["xp_mult"]
+        xp_rate = cfg_float("xp_per_damage") * c_bon["xp_mult"] * (1.0 + mod_xp_d)
         total_dmg = sum(dmg_tracker.values())
         if int(total_dmg) > 0:
             await db.add_quest_progress(uid, "damage", int(total_dmg))
@@ -8308,7 +8922,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             cp_gained = await _award_clan_war_cp_with_traits(uid, 20 if is_endgame else 10, deck)
 
             gems_won = 0
-            gem_ch = cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"] + (5.0 if is_endgame else 0.0)
+            gem_ch = cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"] + mod_gem_d + (5.0 if is_endgame else 0.0)
             if (random.random() * 100.0) < gem_ch:
                 g_min = max(1, cfg_int("gem_drop_min"))
                 g_max = max(g_min, cfg_int("gem_drop_max"))
@@ -8359,8 +8973,8 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 res_lines.append("📈 Прокачка: " + ", ".join(lvl_ups[:3]))
             if inf_lines:
                 res_lines.append("\n🦠💥 <b>ЗАРАЖЁННЫЕ ТРОФЕИ:</b>\n" + "\n".join(inf_lines))
-            else:
-                res_lines.append(f"\n🎯 Пити заражения: <b>+{new_pity}%</b>")
+            elif is_capture_enabled():
+                res_lines.append(f"\n🎯 Пити ({esc(get_capture_meta()['name'])}): <b>+{new_pity}%</b>")
         else:
             tr_lost = random.randint(25, 45) if rank_idx >= 29 else 4
             await db.add_trophies(uid, -tr_lost)
@@ -8396,7 +9010,8 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         stage = await db.get_hq_stage(zone, diff_key)
         if not stage:
             return
-        zone_title, side_label = HQ_ZONES[zone]
+        zobj = get_hq_zone(zone)
+        zone_title, side_label = (zobj["title"], zobj["enemy_side_label"]) if zobj else (zone, zone)
         d_label = HQ_DIFFS[diff_key][0]
         l_mult, _, c_event_mult, _ = get_active_events()
         eff_inf_mult = l_mult * tb["infect"]
@@ -8405,14 +9020,14 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
 
         armed = u["armed_parasite"]
         p_bonus, p_used_label = 0.0, ""
-        if armed in PARASITES and u[PARASITES[armed][1]] > 0:
+        if is_capture_enabled() and armed in PARASITES and u[PARASITES[armed][1]] > 0:
             await db.add_parasite(uid, armed, -1)
             p_bonus = cfg_float(f"p_{armed}_bonus")
-            p_used_label = f" | {PARASITES[armed][0]}"
+            p_used_label = f" | {get_parasite_info(armed)[0]}"
             if u[PARASITES[armed][1]] - 1 <= 0:
                 await db.update_user(uid, armed_parasite="none")
 
-        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"]) for c in deck]
         t2 = await generate_hq_enemy_team(stage, player_trophies=u["trophies"])
         if not t2:
             await origin.answer("❌ В этом штабе не настроены враги!")
@@ -8523,15 +9138,20 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 mark_b = cfg_float("infect_mark_bonus") if has_mark else 0.0
                 tot_bonus = r_inf_bonus + p_bonus + fresh_u["pity_bonus"] + mark_b + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
                 eff_ch = calc_infect_chance(float(stage["infect_chance"]), tot_bonus, eff_inf_mult)
-                if (random.random() * 100.0) < eff_ch:
+                _cap_on_hq = is_capture_enabled()
+                _eff_hq_ch = eff_ch if _cap_on_hq else calc_infect_chance(float(stage["infect_chance"]), 0.0, l_mult)
+                if (random.random() * 100.0) < _eff_hq_ch:
                     inf_success = True
                     sh = roll_shiny()
-                    _, sn = await db.give_card(uid, rew_card["id"], is_shiny=sh, is_infected=1)
-                    await db.add_quest_progress(uid, "infects", 1)
+                    _, sn = await db.give_card(uid, rew_card["id"], is_shiny=sh, is_infected=(1 if _cap_on_hq else 0))
+                    if _cap_on_hq:
+                        await db.add_quest_progress(uid, "infects", 1)
                     cp_gained += await _award_clan_war_cp_with_traits(uid, 25, deck)
-                    inf_block = f"\n🦠💥 <b>УСПЕШНОЕ ЗАРАЖЕНИЕ АГЕНТА!</b>\n• {get_rarity(rew_card['rarity'])['emoji']} <b>{esc(rew_card['name'])}</b>{f' <b>[#{sn:04d}]</b>' if sn else ''}{' ✨<b>SHINY!</b>' if sh else ''} ({fmt_pct(eff_ch)}%)"
+                    _hdr = f"{get_capture_meta()['emoji']}💥 <b>УСПЕШНО ({esc(get_capture_meta()['name']).upper()})!</b>" if _cap_on_hq else "🎁💥 <b>ВЫБИТ ТРОФЕЙ ЛОКАЦИИ!</b>"
+                    inf_block = f"\n{_hdr}\n• {get_rarity(rew_card['rarity'])['emoji']} <b>{esc(rew_card['name'])}</b>{f' <b>[#{sn:04d}]</b>' if sn else ''}{' ✨<b>SHINY!</b>' if sh else ''} ({fmt_pct(_eff_hq_ch)}%)"
                 else:
-                    inf_block = f"\n🦠 Заражение <b>{esc(rew_card['name'])}</b> не сработало (шанс {fmt_pct(eff_ch)}%)"
+                    _miss_lbl = f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['name'])}" if _cap_on_hq else "🎁 Трофей"
+                    inf_block = f"\n{_miss_lbl} <b>{esc(rew_card['name'])}</b> не выпал (шанс {fmt_pct(_eff_hq_ch)}%)"
 
             new_pity = 0 if inf_success else min(cfg_int("pity_max"), fresh_u["pity_bonus"] + cfg_int("pity_step"))
             await db.update_user(uid, wins=fresh_u["wins"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1), infections_success=fresh_u["infections_success"] + (1 if inf_success else 0), pity_bonus=new_pity)
@@ -8552,8 +9172,8 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 res_lines.append("📈 Прокачка: " + ", ".join(lvl_ups[:3]))
             if inf_block:
                 res_lines.append(inf_block)
-            if not inf_success:
-                res_lines.append(f"🎯 Пити заражения: <b>+{new_pity}%</b>")
+            if not inf_success and is_capture_enabled():
+                res_lines.append(f"🎯 Пити ({esc(get_capture_meta()['name'])}): <b>+{new_pity}%</b>")
         else:
             tr_lost = max(0, int(stage["trophies_lose"]))
             if tr_lost > 0:
@@ -8603,7 +9223,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         mode_inf_bonus = {"easy": 0, "med": 5, "hard": 12}.get(mode_key, 0)
         total_inf_bonus = r_inf_bonus + mode_inf_bonus + p_bonus + u["pity_bonus"] + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
 
-        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"]) for c in deck]
         t2 = await generate_tg_enemy_team(mode_key)
         if not t2:
             await origin.answer("❌ Для этой сложности Ивента не выбраны враги!")
@@ -8927,21 +9547,23 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
     text = (
         f"📦 <b>КРЕЙТЫ И ЛАБОРАТОРИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"💰 Монеты: <b>{u['coins']:,}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>" + (f"\n🪙 {extra_bal}" if extra_bal else "") + "\n"
-        f"🦠 Паразиты: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n\n"
-        f"🧪 <b>Паразиты:</b> 🦠 +{fmt_pct(cb_)}% ({cp}💰) | ☣️ +{fmt_pct(ub)}% ({up}💰) | 💎 +{fmt_pct(eb)}% ({ep}💰)\n\n"
-        f"📦 <b>Крейты</b> (✨ Shiny: {fmt_pct(cfg_float('shiny_chance_pct'))}%):"
+        + (f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['item'])}: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n"
+           f"🧪 <b>{esc(get_capture_meta()['item'])}:</b> {get_capture_meta()['emoji']} +{fmt_pct(cb_)}% ({cp}💰) | ☣️ +{fmt_pct(ub)}% ({up}💰) | 💎 +{fmt_pct(eb)}% ({ep}💰)\n\n" if is_capture_enabled() else "\n")
+        + f"📦 <b>Крейты</b> (✨ Shiny: {fmt_pct(cfg_float('shiny_chance_pct'))}%):"
         + (f"\n🍀 <b>Ваш Luck в крейтах: x{eff_luck}</b>" if eff_luck > 1.0 else "")
         + ("\n🕵️‍♂️ <b>Странствующий Торговец на месте — крейты -50%!</b>" if merch else "")
     )
     rows: List[List[InlineKeyboardButton]] = []
     if merch:
         rows.append([InlineKeyboardButton(text="🕵️‍♂️ К Странствующему Торговцу (-50% крейты!)", callback_data="merch:home")])
-    rows.extend([
-        [InlineKeyboardButton(text=f"🦠 Обыч. ({cp}💰)", callback_data="lab:pview:common"), InlineKeyboardButton(text=f"☣️ Улучш. ({up}💰)", callback_data="lab:pview:upgraded")],
-        [InlineKeyboardButton(text=f"💎 Элитный паразит ({ep}💰)", callback_data="lab:pview:elite")],
-        [InlineKeyboardButton(text="⚗️ 3🦠➔1☣️", callback_data="lab:cr:upgraded:1"), InlineKeyboardButton(text="МАКС 🦠➔☣️", callback_data="lab:cr:upgraded:max")],
-        [InlineKeyboardButton(text="⚗️ 3☣️➔1💎", callback_data="lab:cr:elite:1"), InlineKeyboardButton(text="МАКС ☣️➔💎", callback_data="lab:cr:elite:max")],
-    ])
+    if is_capture_enabled():
+        cm = get_capture_meta()
+        rows.extend([
+            [InlineKeyboardButton(text=f"{cm['emoji']} Обыч. ({cp}💰)", callback_data="lab:pview:common"), InlineKeyboardButton(text=f"☣️ Улучш. ({up}💰)", callback_data="lab:pview:upgraded")],
+            [InlineKeyboardButton(text=f"💎 Элит. {cm['item'][:12]} ({ep}💰)", callback_data="lab:pview:elite")],
+            [InlineKeyboardButton(text="⚗️ 3➔1 Улучш.", callback_data="lab:cr:upgraded:1"), InlineKeyboardButton(text="МАКС ➔ Улучш.", callback_data="lab:cr:upgraded:max")],
+            [InlineKeyboardButton(text="⚗️ 3➔1 Элит.", callback_data="lab:cr:elite:1"), InlineKeyboardButton(text="МАКС ➔ Элит.", callback_data="lab:cr:elite:max")],
+        ])
     for cr in crates:
         cname = "💰" if cr["currency_id"] == 0 else ("💎" if cr["currency_id"] == -1 else curs.get(cr["currency_id"], "💰"))
         rows.append([InlineKeyboardButton(text=f"📦 {cr['name']} — {cr['price']} {cname}", callback_data=f"cr:i:{cr['id']}")])
@@ -10111,7 +10733,9 @@ async def render_wb(target: Message | CallbackQuery, uid: int, bot: Optional[Bot
     tb = get_user_tree_bonuses(u)
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     prev = await db.get_wb_hit(wb["id"], uid)
-    base_cd = max(5, int(round((cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"])))
+    _wb_eq = await db.get_inventory(uid, only_equipped=True)
+    _chr_m = max(0.55, 1.0 - sum(float((get_trait(c.get("trait")) or {}).get("boss_cd_red", 0)) for c in _wb_eq) / 100.0)
+    base_cd = max(5, int(round((cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m)))
     cd_left = 0
     if prev:
         cd_left = max(0, max(prev["last_hit"] + base_cd, int(prev.get("stun_until") or 0)) - now)
@@ -10265,7 +10889,9 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         tb = get_user_tree_bonuses(u)
         c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
         prev = await db.get_wb_hit(wb["id"], uid)
-        base_cd = max(5, int(round((cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"])))
+        _wb_eq = await db.get_inventory(uid, only_equipped=True)
+        _chr_m = max(0.55, 1.0 - sum(float((get_trait(c.get("trait")) or {}).get("boss_cd_red", 0)) for c in _wb_eq) / 100.0)
+        base_cd = max(5, int(round((cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m)))
         now = int(time.time())
         if prev:
             ready_at = max(prev["last_hit"] + base_cd, int(prev.get("stun_until") or 0))
@@ -10298,7 +10924,7 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
 
         aoe_splash_dmg, other_dmg, shield_bonus_dmg = 0.0, 0.0, 0.0
         for c in deck:
-            st = calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])
+            st = calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"])
             tr = get_trait(c.get("trait")) or {}
             acts = tb["slot1_actions"] if c["equip_slot"] == 1 else 1
             if tr.get("extra_hit") and (random.random() * 100.0) < float(tr["extra_hit"]):
@@ -10471,7 +11097,7 @@ async def render_top(target: Message | CallbackQuery, mode: str = "trophies"):
             lines.append(f"{m} {fmt_user(r, cl['tag'] if cl else '')} — <b>{int(r['val']):,}</b> {unit}{extra}")
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🏆 Кубки", callback_data="top:trophies"), InlineKeyboardButton(text="🏰 Кланы", callback_data="top:clans"), InlineKeyboardButton(text="🦠 Зараж.", callback_data="top:infections_success")],
+        [InlineKeyboardButton(text="🏆 Кубки", callback_data="top:trophies"), InlineKeyboardButton(text="🏰 Кланы", callback_data="top:clans")] + ([InlineKeyboardButton(text=f"{get_capture_meta()['emoji']} {get_capture_meta()['name'][:9]}", callback_data="top:infections_success")] if is_capture_enabled() else []),
         [InlineKeyboardButton(text="⚔️ Победы", callback_data="top:wins"), InlineKeyboardButton(text="💥 Урон", callback_data="top:total_damage")],
         [InlineKeyboardButton(text="💰 Монеты", callback_data="top:coins"), InlineKeyboardButton(text="💎 Gems", callback_data="top:gems")],
     ])
@@ -10512,7 +11138,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     )
 
     txt = (
-        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.0)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.0.1)</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"👥 Игроков: <b>{st['users']}</b> | 🏰 Кланов: <b>{st['clans']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
         f"📦 Крейтов: <b>{st['crates']}</b> | 🏛 Стендов: <b>{st['booths']}</b> | 🎟 Промо: <b>{st['promos']}</b>\n"
         f"{cb_line}"
@@ -10527,7 +11153,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
             InlineKeyboardButton(text=f"🎟 Промо ({st['promos']})", callback_data="adm:promo"),
         ])
         rows.append([
-            InlineKeyboardButton(text="🏢 Штабы HQ", callback_data="adm:hq"),
+            InlineKeyboardButton(text="🗺 Локации / HQ", callback_data="adm:hq"),
             InlineKeyboardButton(text=f"🦃 Event ({tg_on})", callback_data="adm:tg"),
             InlineKeyboardButton(text="📰 Логи", callback_data="adm:ulogs"),
         ])
@@ -10594,25 +11220,274 @@ async def cb_adm_home(cb: CallbackQuery, state: FSMContext):
 
 # --- АДМИН: 🎨 ВНЕШНИЙ ВИД И БРЕНДИНГ БОТА (ДЛЯ СВОЕГО БОТА /linkbot И ГЛАВНОГО) ---
 
+# --- АДМИН: 🎨 ВНЕШНИЙ ВИД И ТЕМАТИКА (ФРАКЦИИ, РАНГИ, СТОРОНЫ БОЯ, ЗАХВАТ) ---
+
 async def render_adm_brand(target: Message | CallbackQuery):
-    b_name = cfg_str("brand_name") or "Skibidi Verse: Cards & Infection"
+    b_name = cfg_str("brand_name") or "Card RPG Bot"
     b_welc = cfg_str("brand_welcome").strip() or "<i>(стандартное)</i>"
     b_ph = cfg_str("brand_placeholder") or "Меню..."
+    p_side, e_side = get_battle_sides()
+    cm = get_capture_meta()
+    cap_s = f"🟢 ВКЛ ({cm['emoji']} {cm['name']} / {cm['item']})" if is_capture_enabled() else "🔴 ВЫКЛ (скрыта)"
+    facs = get_factions()
     txt = (
-        f"🎨 <b>ВНЕШНИЙ ВИД И БРЕНДИНГ БОТА</b>\n"
+        f"🎨 <b>ВНЕШНИЙ ВИД И ТЕМАТИКА БОТА</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"• 🏷 Название проекта: <b>{esc(b_name)}</b>\n"
-        f"• 💬 Приветствие /start: {esc(b_welc[:120]) if b_welc != '<i>(стандартное)</i>' else b_welc}\n"
-        f"• ⌨️ Подпись поля ввода: <code>{esc(b_ph)}</code>\n\n"
-        f"<i>После смены названий кнопок игроки увидят новое меню при следующем /start!</i>"
+        f"• 🏷 Название: <b>{esc(b_name)}</b>\n"
+        f"• 💬 Приветствие /start: {esc(b_welc[:90]) if b_welc != '<i>(стандартное)</i>' else b_welc}\n"
+        f"• ⚔️ Стороны в бою: <b>{esc(p_side)}</b> vs <b>{esc(e_side)}</b>\n"
+        f"• 🏷 Фракций: <b>{len(facs)}</b> ({', '.join(esc(v) for v in list(facs.values())[:4])})\n"
+        f"• {cm['emoji']} Механика захвата: <b>{cap_s}</b>\n"
+        f"• ⌨️ Подпись поля ввода: <code>{esc(b_ph)}</code>"
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🏷 Изменить название", callback_data="abrd:t:brand_name"), InlineKeyboardButton(text="💬 Приветствие /start", callback_data="abrd:t:brand_welcome")],
-        [InlineKeyboardButton(text="⌨️ Подпись поля ввода", callback_data="abrd:t:brand_placeholder"), InlineKeyboardButton(text="🔘 Названия кнопок меню", callback_data="abrd:btns")],
-        [InlineKeyboardButton(text="🔄 Сбросить внешний вид", callback_data="abrd:reset")],
+        [InlineKeyboardButton(text="🏷 Название проекта", callback_data="abrd:t:brand_name"), InlineKeyboardButton(text="💬 Приветствие", callback_data="abrd:t:brand_welcome")],
+        [InlineKeyboardButton(text="🏷 Фракции", callback_data="abrd:fac"), InlineKeyboardButton(text="⚔️ Стороны боя", callback_data="abrd:sides")],
+        [InlineKeyboardButton(text="🎖 Линейка рангов (8)", callback_data="abrd:ranks"), InlineKeyboardButton(text=f"{cm['emoji']} Захват ({'ВКЛ' if is_capture_enabled() else 'ВЫКЛ'})", callback_data="abrd:cap")],
+        [InlineKeyboardButton(text="🔘 Кнопки меню", callback_data="abrd:btns"), InlineKeyboardButton(text="⌨️ Подпись ввода", callback_data="abrd:t:brand_placeholder")],
+        [InlineKeyboardButton(text="🔄 Сбросить брендинг", callback_data="abrd:reset")],
         [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
     ])
     await render_view(target, txt, kb)
+
+
+async def render_adm_factions(target: Message | CallbackQuery):
+    facs = get_factions()
+    lines = ["🏷 <b>ФРАКЦИИ БОТА</b>", "━━━━━━━━━━━━━━━━━━"]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Добавить фракцию", callback_data="abrd:facadd")]]
+    for k, v in facs.items():
+        lines.append(f"• <code>{esc(k)}</code> — <b>{esc(v)}</b>")
+        rows.append([
+            InlineKeyboardButton(text=f"✏️ {v[:18]}", callback_data=f"abrd:facren:{k}"),
+            InlineKeyboardButton(text="🗑", callback_data=f"abrd:facdel:{k}"),
+        ])
+    rows.append([InlineKeyboardButton(text="🔙 К Внешнему виду", callback_data="adm:brand")])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+async def render_adm_capture(target: Message | CallbackQuery):
+    en = is_capture_enabled()
+    cm = get_capture_meta()
+    txt = (
+        f"{cm['emoji']} <b>МЕХАНИКА ЗАХВАТА / ЗАРАЖЕНИЯ</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"• Статус: <b>{'🟢 ВКЛЮЧЕНА' if en else '🔴 ВЫКЛЮЧЕНА'}</b>\n"
+        f"• Название механики: <b>{esc(cm['name'])}</b>\n"
+        f"• Эмодзи: <b>{esc(cm['emoji'])}</b>\n"
+        f"• Предмет-усилитель: <b>{esc(cm['item'])}</b>\n"
+        f"• Статус на карте: <b>{esc(cm['status'])}</b>\n\n"
+        f"<i>Если ВЫКЛ — захват, паразиты, ветка Infect в Дереве и квест на заражения полностью скрываются из бота!</i>\n"
+        f"<i>Примеры тем: Поимка 🕸 / Ловушка, Вербовка 🤝 / Контракт, Призыв 🔮 / Кристалл.</i>"
+    )
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔴 Выключить механику" if en else "🟢 Включить механику", callback_data="abrd:captgl")],
+        [InlineKeyboardButton(text="✏️ Название механики", callback_data="abrd:capf:capture_name"), InlineKeyboardButton(text="😀 Эмодзи", callback_data="abrd:capf:capture_emoji")],
+        [InlineKeyboardButton(text="🧪 Название предмета", callback_data="abrd:capf:capture_item_name"), InlineKeyboardButton(text="🏷 Статус карты", callback_data="abrd:capf:capture_status_label")],
+        [InlineKeyboardButton(text="🔙 К Внешнему виду", callback_data="adm:brand")],
+    ])
+    await render_view(target, txt, kb)
+
+
+@router.callback_query(F.data == "abrd:fac")
+async def cb_abrd_fac(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await render_adm_factions(cb)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "abrd:facadd")
+async def cb_abrd_facadd(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await state.set_state(BrandFSM.fac_add)
+    await cb.message.answer("➕ Введите новую фракцию (напр. <code>🐉 Драконы</code> или <code>ninja | 🥷 Ниндзя</code>):", reply_markup=fsm_cancel_kb("abrd:fac"))
+    await cb.answer()
+
+
+@router.message(BrandFSM.fac_add)
+async def fsm_abrd_facadd(m: Message, state: FSMContext):
+    await state.clear()
+    raw = (m.text or "").strip()
+    if not raw:
+        return
+    if "|" in raw:
+        k_raw, lbl = [p.strip() for p in raw.split("|", 1)]
+    else:
+        k_raw, lbl = raw, raw
+    key = re.sub(r"[^a-z0-9_]", "", k_raw.lower().replace(" ", "_"))[:16] or f"f_{uuid.uuid4().hex[:5]}"
+    facs = get_factions()
+    facs[key] = lbl[:28]
+    await db.set_setting("factions_json", json.dumps(facs, ensure_ascii=False))
+    await render_adm_factions(m)
+
+
+@router.callback_query(F.data.startswith("abrd:facren:"))
+async def cb_abrd_facren(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    fk = cb.data.split(":")[2]
+    await state.set_state(BrandFSM.fac_rename)
+    await state.update_data(fk=fk)
+    await cb.message.answer(f"✏️ Новое отображаемое имя для фракции <code>{esc(fk)}</code>:", reply_markup=fsm_cancel_kb("abrd:fac"))
+    await cb.answer()
+
+
+@router.message(BrandFSM.fac_rename)
+async def fsm_abrd_facren(m: Message, state: FSMContext):
+    fk = (await state.get_data()).get("fk", "")
+    await state.clear()
+    raw = (m.text or "").strip()
+    facs = get_factions()
+    if fk in facs and raw:
+        facs[fk] = raw[:28]
+        await db.set_setting("factions_json", json.dumps(facs, ensure_ascii=False))
+    await render_adm_factions(m)
+
+
+@router.callback_query(F.data.startswith("abrd:facdel:"))
+async def cb_abrd_facdel(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    fk = cb.data.split(":")[2]
+    facs = get_factions()
+    if len(facs) <= 1:
+        await cb.answer("Должна остаться хотя бы 1 фракция!", show_alert=True)
+        return
+    facs.pop(fk, None)
+    await db.set_setting("factions_json", json.dumps(facs, ensure_ascii=False))
+    await cb.answer("🗑 Удалено!")
+    await render_adm_factions(cb)
+
+
+@router.callback_query(F.data == "abrd:sides")
+async def cb_abrd_sides(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    p_s, e_s = get_battle_sides()
+    await state.set_state(BrandFSM.edit_sides)
+    await cb.message.answer(
+        f"⚔️ <b>НАЗВАНИЯ СТОРОН В БОЮ</b>\nСейчас: <code>{esc(p_s)} | {esc(e_s)}</code>\n"
+        f"Введите через <code>|</code>: <code>Сторона_игрока | Сторона_врагов</code>",
+        reply_markup=fsm_cancel_kb("adm:brand"),
+    )
+    await cb.answer()
+
+
+@router.message(BrandFSM.edit_sides)
+async def fsm_abrd_sides(m: Message, state: FSMContext):
+    await state.clear()
+    parts = [p.strip() for p in (m.text or "").split("|", 1)]
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        await m.answer("❌ Пример: <code>Герои | Злодеи</code>")
+        return
+    await db.set_setting("battle_player_side", parts[0][:24])
+    await db.set_setting("battle_enemy_side", parts[1][:24])
+    await render_adm_brand(m)
+
+
+@router.callback_query(F.data == "abrd:ranks")
+async def cb_abrd_ranks(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    lgs = get_rank_leagues()
+    lines = ["🎖 <b>ЛИНЕЙКА РАНГОВ (7 ЛИГ ➔ 31 РАНГ)</b>", "━━━━━━━━━━━━━━━━━━"]
+    for i, lg in enumerate(lgs[:7], 1):
+        lines.append(f"{i}. <b>{esc(lg)}</b>")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ Ввести свои 7 лиг", callback_data="abrd:ranks_ed")],
+        [InlineKeyboardButton(text="✨ Нейтральные лиги", callback_data="abrd:rank_p:clean"), InlineKeyboardButton(text="🚽 Skibidi лиги", callback_data="abrd:rank_p:skibidi")],
+        [InlineKeyboardButton(text="🔙 К Внешнему виду", callback_data="adm:brand")],
+    ])
+    await render_view(cb, "\n".join(lines), kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("abrd:rank_p:"))
+async def cb_abrd_rank_preset(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    p = cb.data.split(":")[2]
+    arr = CLEAN_RANK_LEAGUES if p == "clean" else SKIBIDI_RANK_LEAGUES
+    await db.set_setting("rank_leagues_json", json.dumps(arr, ensure_ascii=False))
+    await cb.answer("✅ Линейка рангов обновлена!", show_alert=True)
+    await cb_abrd_ranks(cb)
+
+
+@router.callback_query(F.data == "abrd:ranks_ed")
+async def cb_abrd_ranks_ed(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await state.set_state(BrandFSM.edit_ranks)
+    await cb.message.answer(
+        "🎖 Отправьте <b>7 названий лиг</b> (каждая с новой строки или через <code>|</code>), от начальной до топовой:",
+        reply_markup=fsm_cancel_kb("abrd:ranks"),
+    )
+    await cb.answer()
+
+
+@router.message(BrandFSM.edit_ranks)
+async def fsm_abrd_ranks_save(m: Message, state: FSMContext):
+    await state.clear()
+    raw = (m.text or "").strip()
+    parts = [x.strip() for x in (raw.split("|") if "|" in raw else raw.splitlines()) if x.strip()]
+    if len(parts) < 7:
+        await m.answer("❌ Нужно ровно 7 названий лиг!")
+        return
+    arr = [p[:24] for p in parts[:7]] + [parts[6][:24]]
+    await db.set_setting("rank_leagues_json", json.dumps(arr, ensure_ascii=False))
+    await render_adm_brand(m)
+
+
+@router.callback_query(F.data == "abrd:cap")
+async def cb_abrd_cap(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await render_adm_capture(cb)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "abrd:captgl")
+async def cb_abrd_captgl(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    nxt = "0" if is_capture_enabled() else "1"
+    await db.set_setting("capture_enabled", nxt)
+    await cb.answer("🟢 Захват ВКЛЮЧЁН!" if nxt == "1" else "🔴 Захват ВЫКЛЮЧЕН!", show_alert=True)
+    await render_adm_capture(cb)
+
+
+@router.callback_query(F.data.startswith("abrd:capf:"))
+async def cb_abrd_capf(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    key = cb.data.split(":")[2]
+    await state.set_state(BrandFSM.edit_capture)
+    await state.update_data(key=key)
+    await cb.message.answer(f"✏️ Введите новое значение для <code>{key}</code> (сейчас: <b>{esc(cfg_str(key))}</b>):", reply_markup=fsm_cancel_kb("abrd:cap"))
+    await cb.answer()
+
+
+@router.message(BrandFSM.edit_capture)
+async def fsm_abrd_capf_save(m: Message, state: FSMContext):
+    key = (await state.get_data()).get("key", "capture_name")
+    await state.clear()
+    raw = (m.text or "").strip()
+    if raw:
+        await db.set_setting(key, raw[:24])
+    await render_adm_capture(m)
+
 
 
 @router.callback_query(F.data == "adm:brand")
@@ -10686,10 +11561,26 @@ async def fsm_abrd_btn_save(m: Message, state: FSMContext):
 
 @router.callback_query(F.data == "abrd:reset")
 async def cb_abrd_reset(cb: CallbackQuery):
-    for k in ("brand_name", "brand_welcome", "brand_placeholder", "brand_buttons_json"):
+    if not await db.has_perm(cb.from_user.id, "manage_settings"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    is_clean = get_ctx().is_child and get_ctx().template == "clean"
+    for k in (
+        "brand_name", "brand_welcome", "brand_placeholder", "brand_buttons_json",
+        "factions_json", "rank_leagues_json", "battle_player_side", "battle_enemy_side",
+        "capture_enabled", "capture_name", "capture_emoji", "capture_item_name", "capture_status_label",
+    ):
         await db.set_setting(k, DEFAULT_SETTINGS[k])
+    if is_clean:
+        await db.set_setting("brand_name", "Card RPG Bot")
+        await db.set_setting("brand_placeholder", "Меню...")
+        await db.set_setting("factions_json", json.dumps(CLEAN_FACTIONS, ensure_ascii=False))
+        await db.set_setting("rank_leagues_json", json.dumps(CLEAN_RANK_LEAGUES, ensure_ascii=False))
+        await db.set_setting("battle_player_side", "Ваша команда")
+        await db.set_setting("battle_enemy_side", "Противники")
     await cb.answer("🔄 Внешний вид сброшен!", show_alert=True)
     await render_adm_brand(cb)
+
 
 
 # --- АДМИН: 🎛 НАСТРОЙКИ БАЛАНСА ПО 6 КАТЕГОРИЯМ ---
@@ -11457,37 +12348,51 @@ async def cb_aprm_del(cb: CallbackQuery):
     await render_adm_promos(cb)
 # --- АДМИН: 🏢 ШТАБЫ HQ (УПРОЩЁННЫЕ РАЗДЕЛЬНЫЕ КНОПКИ НАГРАД 💰 / 💎 / 🏆) ---
 
+# --- АДМИН: 🗺 ДИНАМИЧЕСКИЕ ЛОКАЦИИ / МАПЫ (HQ) — СОЗДАНИЕ, ПЕРЕИМЕНОВАНИЕ, УДАЛЕНИЕ ---
+
 async def render_adm_hq_home(target: Message | CallbackQuery):
-    cam_en = await db.list_hq_enemies("cam")
-    spk_en = await db.list_hq_enemies("spk")
-    txt = (
-        "🏢 <b>РЕДАКТОР ШТАБОВ HQ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Настройка 5 сложностей (<b>Easy / Medium / Hard / Insane / Crazy</b>), "
-        "шансов 🦠 инфекта, карт-наград и обычных врагов HQ.\n\n"
-        f"• 📷 <b>Cameraman HQ</b> — врагов: <b>{len(cam_en)}</b>\n"
-        f"• 🔊 <b>Speakerman HQ</b> — врагов: <b>{len(spk_en)}</b>"
-    )
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📷 Cameraman HQ (этапы и враги)", callback_data="ahq:z:cam")],
-        [InlineKeyboardButton(text="🔊 Speakerman HQ (этапы и враги)", callback_data="ahq:z:spk")],
-        [InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")],
-    ])
-    await render_view(target, txt, kb)
+    zones = get_hq_zones(active_only=False)
+    lines = [
+        f"🗺 <b>ЛОКАЦИИ / МАПЫ (HQ) — Всего: {len(zones)}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "Свободно создавайте свои мапы (например, 🏰 Тёмный замок или 🌌 Космостанция), "
+        "редактируйте этапы и удаляйте ненужные навсегда!\n",
+    ]
+    rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Создать новую мапу (HQ)", callback_data="ahq:znew")]]
+    if not zones:
+        lines.append("<i>Мап пока нет — в «⚔️ Играть» отображается только обычная арена.</i>")
+    else:
+        for z in zones:
+            en_cnt = len(await db.list_hq_enemies(z["zone_key"]))
+            st_ico = "🟢" if z.get("active", 1) else "🔴"
+            lines.append(f"• {st_ico} <b>{esc(z['title'])}</b> — врагов: <b>{en_cnt}</b>")
+            rows.append([InlineKeyboardButton(text=f"{st_ico} {z['title']} ({en_cnt} вр.)", callback_data=f"ahq:z:{z['zone_key']}")])
+    rows.append([InlineKeyboardButton(text="🔙 В Админку", callback_data="adm:home")])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_hq_zone(target: Message | CallbackQuery, zone: str):
-    if zone not in HQ_ZONES:
+    zobj = get_hq_zone(zone)
+    if not zobj:
         await render_adm_hq_home(target)
         return
-    ztitle, _ = HQ_ZONES[zone]
+    ztitle = zobj["title"]
+    is_act = bool(zobj.get("active", 1))
     stages = await db.list_hq_stages(zone)
     all_cards = {c["id"]: c for c in await db.list_cards()}
     en_cnt = len(await db.list_hq_enemies(zone))
 
-    lines = [f"🏢 <b>{esc(ztitle.upper())}</b>", f"👾 Врагов в пуле: <b>{en_cnt}</b>", "━━━━━━━━━━━━━━━━━━"]
+    lines = [
+        f"🗺 <b>{esc(ztitle.upper())}</b> ({'🟢 ВКЛ' if is_act else '🔴 ВЫКЛ'})",
+        f"⚔️ Сторона врагов: <b>{esc(zobj['enemy_side_label'])}</b> | 👾 Врагов в пуле: <b>{en_cnt}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
     rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=f"👾 Управление врагами HQ ({en_cnt})", callback_data=f"ahq:ens:{zone}")]
+        [InlineKeyboardButton(text=f"👾 Враги мапы ({en_cnt})", callback_data=f"ahq:ens:{zone}")],
+        [
+            InlineKeyboardButton(text="✏️ Переименовать", callback_data=f"ahq:zren:{zone}"),
+            InlineKeyboardButton(text="🔴 Выключить" if is_act else "🟢 Включить", callback_data=f"ahq:ztgl:{zone}"),
+        ],
     ]
     for st in stages:
         dk = st["diff"]
@@ -11496,11 +12401,115 @@ async def render_adm_hq_zone(target: Message | CallbackQuery, zone: str):
         rname = rc["name"] if rc else "Нет награды"
         lines.append(
             f"• <b>{dlbl}</b>: {len(st['enemy_ids'])} вр., {st['team_size']} шт. x{fmt_pct(st['stat_mult'])} | "
-            f"🦠 <b>{esc(rname)}</b> ({fmt_pct(st['infect_chance'])}%)"
+            f"🎁 <b>{esc(rname)}</b> ({fmt_pct(st['infect_chance'])}%)"
         )
         rows.append([InlineKeyboardButton(text=f"⚙️ {dlbl} — {rname[:16]} ({fmt_pct(st['infect_chance'])}%)", callback_data=f"ahq:st:{zone}:{dk}")])
-    rows.append([InlineKeyboardButton(text="🔙 К штабам", callback_data="adm:hq")])
+    rows.append([InlineKeyboardButton(text="🗑 Удалить мапу навсегда", callback_data=f"ahq:zdel:{zone}")])
+    rows.append([InlineKeyboardButton(text="🔙 К списку мап", callback_data="adm:hq")])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "ahq:znew")
+async def cb_ahq_znew(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    await state.set_state(HqAdminFSM.zone_create)
+    await cb.message.answer(
+        "🗺 <b>СОЗДАНИЕ НОВОЙ МАПЫ (HQ)</b>\n"
+        "Введите название мапы (или <code>Название | Подпись врагов</code>):\n"
+        "Пример: <code>🏰 Тёмный замок | 🏰 Гарнизон</code>",
+        reply_markup=fsm_cancel_kb("adm:hq"),
+    )
+    await cb.answer()
+
+
+@router.message(HqAdminFSM.zone_create)
+async def fsm_ahq_znew(m: Message, state: FSMContext):
+    await state.clear()
+    raw = (m.text or "").strip()
+    if not raw:
+        return
+    if "|" in raw:
+        title, side = [p.strip() for p in raw.split("|", 1)]
+    else:
+        title, side = raw, raw
+    zkey = await db.create_hq_zone(title, side)
+    await db.log_admin(m.from_user.id, f"Создал мапу HQ {zkey} ({title})")
+    await render_adm_hq_zone(m, zkey)
+
+
+@router.callback_query(F.data.startswith("ahq:zren:"))
+async def cb_ahq_zren(cb: CallbackQuery, state: FSMContext):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    zone = cb.data.split(":")[2]
+    await state.set_state(HqAdminFSM.zone_rename)
+    await state.update_data(zone=zone)
+    await cb.message.answer(
+        "✏️ Введите новое название мапы (или <code>Название | Подпись врагов</code>):",
+        reply_markup=fsm_cancel_kb(f"ahq:z:{zone}"),
+    )
+    await cb.answer()
+
+
+@router.message(HqAdminFSM.zone_rename)
+async def fsm_ahq_zren(m: Message, state: FSMContext):
+    zone = (await state.get_data()).get("zone", "")
+    await state.clear()
+    raw = (m.text or "").strip()
+    if zone and raw:
+        if "|" in raw:
+            t, s = [p.strip() for p in raw.split("|", 1)]
+            await db.update_hq_zone(zone, title=t[:32], enemy_side_label=s[:24])
+        else:
+            await db.update_hq_zone(zone, title=raw[:32])
+    await render_adm_hq_zone(m, zone)
+
+
+@router.callback_query(F.data.startswith("ahq:ztgl:"))
+async def cb_ahq_ztgl(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    zone = cb.data.split(":")[2]
+    zobj = get_hq_zone(zone)
+    if zobj:
+        await db.update_hq_zone(zone, active=0 if zobj.get("active", 1) else 1)
+    await render_adm_hq_zone(cb, zone)
+    await cb.answer("Статус обновлён!")
+
+
+@router.callback_query(F.data.startswith("ahq:zdel:"))
+async def cb_ahq_zdel(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    zone = cb.data.split(":")[2]
+    zobj = get_hq_zone(zone)
+    if not zobj:
+        await render_adm_hq_home(cb)
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🗑 Да, удалить навсегда", callback_data=f"ahq:zdelok:{zone}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"ahq:z:{zone}"),
+    ]])
+    await render_view(cb, f"⚠️ Удалить мапу <b>{esc(zobj['title'])}</b>, все её 5 сложностей и всех её врагов навсегда?", kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("ahq:zdelok:"))
+async def cb_ahq_zdelok(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    zone = cb.data.split(":")[2]
+    await db.delete_hq_zone(zone)
+    await db.log_admin(cb.from_user.id, f"Удалил мапу HQ {zone}")
+    await cb.answer("🗑 Мапа удалена навсегда!", show_alert=True)
+    await render_adm_hq_home(cb)
+
 
 
 async def render_adm_hq_stage(target: Message | CallbackQuery, zone: str, diff: str):
@@ -11508,7 +12517,8 @@ async def render_adm_hq_stage(target: Message | CallbackQuery, zone: str, diff: 
     if not st:
         await render_adm_hq_zone(target, zone)
         return
-    ztitle, _ = HQ_ZONES[zone]
+    _zo = get_hq_zone(zone)
+    ztitle = _zo["title"] if _zo else zone
     dlbl = HQ_DIFFS.get(diff, (diff, 0))[0]
     rc = await db.get_card(int(st["reward_card_id"])) if int(st["reward_card_id"]) > 0 else None
     all_en = {e["id"]: e for e in await db.list_hq_enemies(zone)}
@@ -11555,7 +12565,7 @@ async def render_adm_hq_stage_enemies(target: Message | CallbackQuery, zone: str
         mark = "✅ " if e["id"] in sel else "⬜ "
         rows.append([InlineKeyboardButton(text=f"{mark}{get_rarity(e['rarity'])['emoji']} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:stent:{zone}:{diff}:{e['id']}")])
     rows.append([InlineKeyboardButton(text="✅ Готово — к этапу", callback_data=f"ahq:st:{zone}:{diff}")])
-    await render_view(target, f"👾 <b>ВРАГИ {esc(HQ_ZONES[zone][0])} ({dlbl})</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
+    await render_view(target, f"👾 <b>ВРАГИ {esc((get_hq_zone(zone) or {}).get('title', zone))} ({dlbl})</b>:", InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str, diff: str, page: int = 0):
@@ -11585,7 +12595,8 @@ async def render_adm_hq_stage_reward(target: Message | CallbackQuery, zone: str,
 
 async def render_adm_hq_enemies_list(target: Message | CallbackQuery, zone: str):
     enemies = await db.list_hq_enemies(zone)
-    ztitle, _ = HQ_ZONES[zone]
+    _zo = get_hq_zone(zone)
+    ztitle = _zo["title"] if _zo else zone
     rows: List[List[InlineKeyboardButton]] = [[InlineKeyboardButton(text="➕ Создать врага HQ", callback_data=f"ahq:ennew:{zone}")]]
     for e in enemies:
         rows.append([InlineKeyboardButton(text=f"{get_rarity(e['rarity'])['emoji']}{format_classes_icons(e['class_type'])} #{e['id']} {e['name']} (❤️{e['hp']} ⚔️{e['atk']})", callback_data=f"ahq:ened:{e['id']}")])
@@ -11601,7 +12612,7 @@ async def render_adm_hq_enemy_editor(target: Message | CallbackQuery, eid: int):
     r = get_rarity(e["rarity"])
     txt = (
         f"👾 <b>ВРАГ HQ #{eid}: {esc(e['name'])}</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"• Штаб: <b>{esc(HQ_ZONES[e['zone']][0])}</b>\n"
+        f"• Штаб: <b>{esc((get_hq_zone(e['zone']) or {}).get('title', e['zone']))}</b>\n"
         f"• Редкость: {r['emoji']} <b>{esc(r['name'])}</b>\n"
         f"• Классы: {format_classes_icons(e['class_type'])} <b>{esc(format_classes_label(e['class_type']))}</b>\n"
         f"• ❤️ HP: <b>{e['hp']}</b> | ⚔️ ATK: <b>{e['atk']}</b>"
@@ -11746,7 +12757,7 @@ async def cb_ahq_ennew(cb: CallbackQuery, state: FSMContext):
     zone = cb.data.split(":")[2]
     await state.set_state(HqAdminFSM.en_create)
     await state.update_data(zone=zone)
-    await cb.message.answer(f"➕ Новый враг HQ ({esc(HQ_ZONES[zone][0])})\nФормат: <code>Имя | HP | ATK</code>", reply_markup=fsm_cancel_kb(f"ahq:ens:{zone}"))
+    await cb.message.answer(f"➕ Новый враг локации ({esc((get_hq_zone(zone) or {}).get('title', zone))})\nФормат: <code>Имя | HP | ATK</code>", reply_markup=fsm_cancel_kb(f"ahq:ens:{zone}"))
     await cb.answer()
 
 
@@ -11853,7 +12864,8 @@ async def cb_ahq_enclst(cb: CallbackQuery):
 async def cb_ahq_endel(cb: CallbackQuery):
     eid = int(cb.data.split(":")[2])
     e = await db.get_hq_enemy(eid)
-    zone = e["zone"] if e else "cam"
+    _zs = get_hq_zones()
+    zone = e["zone"] if e else (_zs[0]["zone_key"] if _zs else "")
     await db.delete_hq_enemy(eid)
     await cb.answer("🗑 Враг HQ удалён!", show_alert=True)
     await render_adm_hq_enemies_list(cb, zone)
@@ -12584,7 +13596,7 @@ async def cb_ac_new(cb: CallbackQuery, state: FSMContext):
 async def fsm_ac_name(m: Message, state: FSMContext):
     await state.update_data(name=(m.text or "").strip())
     await state.set_state(CardFSM.faction)
-    await m.answer("🏷 Фракция:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=v, callback_data=f"acf:{k}")] for k, v in FACTIONS.items()]))
+    await m.answer("🏷 Фракция:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=v, callback_data=f"acf:{k}")] for k, v in get_factions().items()]))
 
 
 @router.callback_query(CardFSM.faction, F.data.startswith("acf:"))
@@ -13887,7 +14899,7 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
         dst_tables = {r[0] for r in await (await dst.execute("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
         for tbl in (
             "plaza_booths", "trade_board", "market", "gamepass_vouchers", "user_active_passes",
-            "promo_uses", "clan_members", "clan_requests", "clan_war_claims", "clans",
+            "promo_uses", "clan_members", "clan_requests", "clan_war_scores", "clan_war_claims", "clans",
             "inventory", "user_discovered", "user_currencies", "user_quests",
             "users", "admins", "signers",
         ) + (("child_bots",) if not ctx.is_child else ()):
@@ -13896,7 +14908,7 @@ async def _merge_players_from_db(src_path: str) -> Dict[str, int]:
 
         u_cnt = await copy_table_common_cols("users")
         cb_cnt = await copy_table_common_cols("child_bots") if not ctx.is_child else 0
-        for t_plain in ("admins", "signers", "user_quests", "gamepass_vouchers", "user_active_passes", "promo_uses", "trade_board", "clans", "clan_members", "clan_requests", "clan_war_claims"):
+        for t_plain in ("admins", "signers", "user_quests", "gamepass_vouchers", "user_active_passes", "promo_uses", "trade_board", "clans", "clan_members", "clan_requests", "clan_war_scores", "clan_war_claims"):
             await copy_table_common_cols(t_plain)
 
         def _rm_card(d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
