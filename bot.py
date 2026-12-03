@@ -206,71 +206,89 @@ def get_unit_sell_price(rarity_key: str) -> int:
 # key -> {name, tier, emoji, chance, desc, effects...}
 
 TRAITS: Dict[str, Dict[str, Any]] = {
-    # --- Common (44.5%) ---
-    "brawler_1":     {"name": "Brawler I",     "tier": "common",    "emoji": "⚪️", "chance": 7.5, "desc": "+8% ATK", "atk_pct": 8},
-    "vitality_1":    {"name": "Vitality I",    "tier": "common",    "emoji": "⚪️", "chance": 7.5, "desc": "+10% HP", "hp_pct": 10},
-    "balanced_1":    {"name": "Balanced I",    "tier": "common",    "emoji": "⚪️", "chance": 6.8, "desc": "+5% ATK и +6% HP", "atk_pct": 5, "hp_pct": 6},
-    "scholar":       {"name": "Scholar",       "tier": "common",    "emoji": "⚪️", "chance": 6.0, "desc": "+35% XP после боя", "xp_pct": 35},
-    "brawler_2":     {"name": "Brawler II",    "tier": "common",    "emoji": "⚪️", "chance": 5.5, "desc": "+14% ATK", "atk_pct": 14},
-    "vitality_2":    {"name": "Vitality II",   "tier": "common",    "emoji": "⚪️", "chance": 5.5, "desc": "+18% HP", "hp_pct": 18},
-    "sturdy":        {"name": "Sturdy",        "tier": "common",    "emoji": "⚪️", "chance": 5.7, "desc": "+12% HP и -5% вх. урона", "hp_pct": 12, "dmg_red": 5},
+    # --- Common (44.44%) ---
+    "brawler_1":     {"name": "Brawler I",     "tier": "common",    "emoji": "⚪️", "chance": 7.5,  "desc": "+8% ATK", "atk_pct": 8},
+    "vitality_1":    {"name": "Vitality I",    "tier": "common",    "emoji": "⚪️", "chance": 7.5,  "desc": "+10% HP", "hp_pct": 10},
+    "balanced_1":    {"name": "Balanced I",    "tier": "common",    "emoji": "⚪️", "chance": 6.8,  "desc": "+5% ATK и +6% HP", "atk_pct": 5, "hp_pct": 6},
+    "scholar":       {"name": "Scholar",       "tier": "common",    "emoji": "⚪️", "chance": 6.0,  "desc": "+35% XP после боя", "xp_pct": 35},
+    "brawler_2":     {"name": "Brawler II",    "tier": "common",    "emoji": "⚪️", "chance": 5.5,  "desc": "+14% ATK", "atk_pct": 14},
+    "vitality_2":    {"name": "Vitality II",   "tier": "common",    "emoji": "⚪️", "chance": 5.5,  "desc": "+18% HP", "hp_pct": 18},
+    "sturdy":        {"name": "Sturdy",        "tier": "common",    "emoji": "⚪️", "chance": 5.64, "desc": "+12% HP и -5% вх. урона", "hp_pct": 12, "dmg_red": 5},
     # --- Uncommon (24.0%) ---
-    "sharp":         {"name": "Sharp",         "tier": "uncommon",  "emoji": "🟢", "chance": 4.5, "desc": "+12% крит (x1.5)", "crit_ch": 12, "crit_mult": 1.5},
-    "armored":       {"name": "Armored",       "tier": "uncommon",  "emoji": "🟢", "chance": 4.2, "desc": "-12% входящего урона", "dmg_red": 12},
-    "thorns":        {"name": "Thorns",        "tier": "uncommon",  "emoji": "🟢", "chance": 3.8, "desc": "Отражает 15% урона", "thorns_pct": 15},
-    "pyro":          {"name": "Pyro",          "tier": "uncommon",  "emoji": "🟢", "chance": 3.8, "desc": "+15% шанс поджечь цель", "burn_ch": 15},
-    "regenerator":   {"name": "Regenerator",   "tier": "uncommon",  "emoji": "🟢", "chance": 3.7, "desc": "Реген 5% HP/ход (+15% хил)", "regen_pct": 5, "heal_pct": 15},
-    "fury":          {"name": "Fury",          "tier": "uncommon",  "emoji": "🟢", "chance": 4.0, "desc": "+10% ATK и +8% крит (x1.5)", "atk_pct": 10, "crit_ch": 8, "crit_mult": 1.5},
+    "sharp":         {"name": "Sharp",         "tier": "uncommon",  "emoji": "🟢", "chance": 4.5,  "desc": "+12% крит (x1.5)", "crit_ch": 12, "crit_mult": 1.5},
+    "armored":       {"name": "Armored",       "tier": "uncommon",  "emoji": "🟢", "chance": 4.2,  "desc": "-12% входящего урона", "dmg_red": 12},
+    "thorns":        {"name": "Thorns",        "tier": "uncommon",  "emoji": "🟢", "chance": 3.8,  "desc": "Отражает 15% урона", "thorns_pct": 15},
+    "pyro":          {"name": "Pyro",          "tier": "uncommon",  "emoji": "🟢", "chance": 3.8,  "desc": "+15% шанс поджечь цель", "burn_ch": 15},
+    "regenerator":   {"name": "Regenerator",   "tier": "uncommon",  "emoji": "🟢", "chance": 3.7,  "desc": "Реген 5% HP/ход (+15% хил)", "regen_pct": 5, "heal_pct": 15},
+    "fury":          {"name": "Fury",          "tier": "uncommon",  "emoji": "🟢", "chance": 4.0,  "desc": "+10% ATK и +8% крит (x1.5)", "atk_pct": 10, "crit_ch": 8, "crit_mult": 1.5},
     # --- Rare (16.7%) ---
-    "vampiric":      {"name": "Vampiric",      "tier": "rare",      "emoji": "🔵", "chance": 2.8, "desc": "Вампиризм 18% от урона", "lifesteal": 18},
-    "agile":         {"name": "Agile",         "tier": "rare",      "emoji": "🔵", "chance": 2.6, "desc": "+15% уклонение", "dodge_pct": 15},
-    "executioner":   {"name": "Executioner",   "tier": "rare",      "emoji": "🔵", "chance": 2.4, "desc": "+30% урона по целям <40% HP", "exec_pct": 30},
-    "berserker":     {"name": "Berserker",     "tier": "rare",      "emoji": "🔵", "chance": 2.3, "desc": "До +35% ATK при потере HP", "berserk_pct": 35},
-    "shieldbreaker": {"name": "Shieldbreaker", "tier": "rare",      "emoji": "🔵", "chance": 2.1, "desc": "+35% по щиту Босса, пробивает броню", "shield_pct": 35, "pierce": True},
-    "sniper":        {"name": "Sniper",        "tier": "rare",      "emoji": "🔵", "chance": 2.3, "desc": "+20% ATK, игнорирует 50% уклонения", "atk_pct": 20, "dodge_ignore": 50},
-    "leech":         {"name": "Leech",         "tier": "rare",      "emoji": "🔵", "chance": 2.2, "desc": "+10% HP, 15% вампиризм и 10% отражение", "hp_pct": 10, "lifesteal": 15, "thorns_pct": 10},
-    # --- Epic (8.4%) ---
-    "deadly":        {"name": "Deadly",        "tier": "epic",      "emoji": "🟣", "chance": 1.7, "desc": "+25% крит (x1.65)", "crit_ch": 25, "crit_mult": 1.65},
-    "titan_slayer":  {"name": "Titan Slayer",  "tier": "epic",      "emoji": "🟣", "chance": 1.5, "desc": "+40% по Боссу и Мификам+", "boss_pct": 40},
-    "fortress":      {"name": "Fortress",      "tier": "epic",      "emoji": "🟣", "chance": 1.4, "desc": "+25% HP и -15% вх. урона", "hp_pct": 25, "dmg_red": 15},
-    "tactician":     {"name": "Tactician",     "tier": "epic",      "emoji": "🟣", "chance": 1.3, "desc": "+35% CP в Клан-Войне, +20% ATK и +10% HP", "cp_pct": 35, "atk_pct": 20, "hp_pct": 10},
-    "phoenix":       {"name": "Phoenix",       "tier": "epic",      "emoji": "🟣", "chance": 1.2, "desc": "Возрождается 1 раз (45% HP) и +15% ATK", "revive_pct": 45, "revive_atk_pct": 15},
-    "guardian":      {"name": "Guardian",      "tier": "epic",      "emoji": "🟣", "chance": 1.3, "desc": "+20% HP, аура -8% вх. урона всей команде", "hp_pct": 20, "team_dmg_red": 8},
-    # --- Legendary (4.0%) ---
-    "golden":        {"name": "Golden",        "tier": "legendary", "emoji": "🟡", "chance": 1.2, "desc": "+35% 💰 монет, +15% ATK и +15% HP", "coins_pct": 35, "atk_pct": 15, "hp_pct": 15},
-    "swift_strike":  {"name": "Swift Strike",  "tier": "legendary", "emoji": "🟡", "chance": 1.0, "desc": "30% шанс доп. атаки и +12% ATK", "extra_hit": 30, "atk_pct": 12},
-    "commander":     {"name": "Commander",     "tier": "legendary", "emoji": "🟡", "chance": 0.9, "desc": "Аура +14% ATK и +14% HP всей колоде", "aura_pct": 14},
-    "bloodlust":     {"name": "Bloodlust",     "tier": "legendary", "emoji": "🟡", "chance": 0.9, "desc": "+22% ATK, 25% вампиризм, +10% ATK за килл", "atk_pct": 22, "lifesteal": 25, "kill_atk_pct": 10},
-    # --- Mythic (2.2%) ---
-    "plague":        {"name": "Plague",        "tier": "mythic",    "emoji": "🔴", "chance": 0.7, "desc": "+45% зараж., +30% ATK, +20% HP, 25% 🧬 метка", "infect_pct": 45, "atk_pct": 30, "hp_pct": 20, "plague_mark_ch": 25},
-    "crystal_miner": {"name": "Crystal Miner", "tier": "mythic",    "emoji": "🔴", "chance": 0.6, "desc": "+20% шанс 💎, +4 💎, +25% ATK и +25% HP", "gem_ch": 20, "gem_flat": 4, "atk_pct": 25, "hp_pct": 25},
-    "chronos":       {"name": "Chronos",       "tier": "mythic",    "emoji": "🔴", "chance": 0.5, "desc": "+32% ATK, +28% HP, 35% доп. удар, -15% КД Босса", "atk_pct": 32, "hp_pct": 28, "extra_hit": 35, "boss_cd_red": 15},
-    "reaper":        {"name": "Reaper",        "tier": "mythic",    "emoji": "🔴", "chance": 0.4, "desc": "+40% ATK, +20% крит x1.65, казнь <25%, +15% хил/килл", "atk_pct": 40, "crit_ch": 20, "crit_mult": 1.65, "reap_pct": 25, "kill_heal_pct": 15},
-    # --- Ethereal (0.2%) ---
+    "vampiric":      {"name": "Vampiric",      "tier": "rare",      "emoji": "🔵", "chance": 2.8,  "desc": "Вампиризм 18% от урона", "lifesteal": 18},
+    "agile":         {"name": "Agile",         "tier": "rare",      "emoji": "🔵", "chance": 2.6,  "desc": "+15% уклонение", "dodge_pct": 15},
+    "executioner":   {"name": "Executioner",   "tier": "rare",      "emoji": "🔵", "chance": 2.4,  "desc": "+30% урона по целям <40% HP", "exec_pct": 30},
+    "berserker":     {"name": "Berserker",     "tier": "rare",      "emoji": "🔵", "chance": 2.3,  "desc": "До +35% ATK при потере HP", "berserk_pct": 35},
+    "shieldbreaker": {"name": "Shieldbreaker", "tier": "rare",      "emoji": "🔵", "chance": 2.1,  "desc": "+35% по щиту Босса, пробивает броню", "shield_pct": 35, "pierce": True},
+    "sniper":        {"name": "Sniper",        "tier": "rare",      "emoji": "🔵", "chance": 2.3,  "desc": "+20% ATK, игнорирует 50% уклонения", "atk_pct": 20, "dodge_ignore": 50},
+    "leech":         {"name": "Leech",         "tier": "rare",      "emoji": "🔵", "chance": 2.2,  "desc": "+10% HP, 15% вампиризм и 10% отражение", "hp_pct": 10, "lifesteal": 15, "thorns_pct": 10},
+    # --- Epic (8.4% — усиленный нерф v4.0.2) ---
+    "deadly":        {"name": "Deadly",        "tier": "epic",      "emoji": "🟣", "chance": 1.7,  "desc": "+16% крит (x1.5)", "crit_ch": 16, "crit_mult": 1.5},
+    "titan_slayer":  {"name": "Titan Slayer",  "tier": "epic",      "emoji": "🟣", "chance": 1.5,  "desc": "+22% по Боссу и Мификам+", "boss_pct": 22},
+    "fortress":      {"name": "Fortress",      "tier": "epic",      "emoji": "🟣", "chance": 1.4,  "desc": "+16% HP и -10% вх. урона", "hp_pct": 16, "dmg_red": 10},
+    "tactician":     {"name": "Tactician",     "tier": "epic",      "emoji": "🟣", "chance": 1.3,  "desc": "+20% CP в Клан-Войне, +10% ATK и +6% HP", "cp_pct": 20, "atk_pct": 10, "hp_pct": 6},
+    "phoenix":       {"name": "Phoenix",       "tier": "epic",      "emoji": "🟣", "chance": 1.2,  "desc": "Возрождается 1 раз (25% HP) и +8% ATK", "revive_pct": 25, "revive_atk_pct": 8},
+    "guardian":      {"name": "Guardian",      "tier": "epic",      "emoji": "🟣", "chance": 1.3,  "desc": "+12% HP, аура -5% вх. урона (не стак.)", "hp_pct": 12, "team_dmg_red": 5},
+    # --- Legendary (4.0% — усиленный нерф v4.0.2) ---
+    "golden":        {"name": "Golden",        "tier": "legendary", "emoji": "🟡", "chance": 1.2,  "desc": "+12% 💰 монет, +6% ATK и +6% HP", "coins_pct": 12, "atk_pct": 6, "hp_pct": 6},
+    "swift_strike":  {"name": "Swift Strike",  "tier": "legendary", "emoji": "🟡", "chance": 1.0,  "desc": "15% шанс доп. атаки и +6% ATK", "extra_hit": 15, "atk_pct": 6},
+    "commander":     {"name": "Commander",     "tier": "legendary", "emoji": "🟡", "chance": 0.9,  "desc": "Аура +6% ATK и +6% HP всей колоде (не стак.)", "aura_pct": 6},
+    "bloodlust":     {"name": "Bloodlust",     "tier": "legendary", "emoji": "🟡", "chance": 0.9,  "desc": "+12% ATK, 14% вампиризм, +5% ATK за килл", "atk_pct": 12, "lifesteal": 14, "kill_atk_pct": 5},
+    # --- Mythic (2.2% — усиленный нерф v4.0.2) ---
+    "plague":        {"name": "Plague",        "tier": "mythic",    "emoji": "🔴", "chance": 0.7,  "desc": "+18% зараж., +14% ATK, +10% HP, 15% 🧬 метка", "infect_pct": 18, "atk_pct": 14, "hp_pct": 10, "plague_mark_ch": 15},
+    "crystal_miner": {"name": "Crystal Miner", "tier": "mythic",    "emoji": "🔴", "chance": 0.6,  "desc": "+8% шанс 💎, +1 💎, +12% ATK и +12% HP", "gem_ch": 8, "gem_flat": 1, "atk_pct": 12, "hp_pct": 12},
+    "chronos":       {"name": "Chronos",       "tier": "mythic",    "emoji": "🔴", "chance": 0.5,  "desc": "+16% ATK, +14% HP, 18% доп. удар, -10% КД Босса", "atk_pct": 16, "hp_pct": 14, "extra_hit": 18, "boss_cd_red": 10},
+    "reaper":        {"name": "Reaper",        "tier": "mythic",    "emoji": "🔴", "chance": 0.4,  "desc": "+20% ATK, +12% крит x1.5, казнь <15%, +8% хил/килл", "atk_pct": 20, "crit_ch": 12, "crit_mult": 1.5, "reap_pct": 15, "kill_heal_pct": 8},
+    # --- Ethereal (0.2% — усиленный нерф v4.0.2) ---
     "overlord":      {
         "name": "Overlord", "tier": "ethereal", "emoji": "🌀", "chance": 0.1,
-        "desc": "+60% ATK/HP, +30% крит x1.75, 30% доп. удар, -15% вх. урон, +20% 💰",
-        "atk_pct": 60, "hp_pct": 60, "crit_ch": 30, "crit_mult": 1.75,
-        "extra_hit": 30, "dmg_red": 15, "coins_pct": 20,
+        "desc": "+25% ATK/HP, +15% крит x1.5, 15% доп. удар, -8% вх. урон, +10% 💰",
+        "atk_pct": 25, "hp_pct": 25, "crit_ch": 15, "crit_mult": 1.5,
+        "extra_hit": 15, "dmg_red": 8, "coins_pct": 10,
     },
     "celestial":     {
         "name": "Celestial", "tier": "ethereal", "emoji": "🌀", "chance": 0.1,
-        "desc": "+50% ATK/HP, аура +20% ATK/HP, возрождение 50% HP, +35% 💰/💎/🦠",
-        "atk_pct": 50, "hp_pct": 50, "aura_pct": 20, "revive_pct": 50,
-        "coins_pct": 35, "gem_ch": 35, "infect_pct": 35,
+        "desc": "+20% ATK/HP, аура +8% ATK/HP, возр. 25% HP, +10% 💰 / +8% 💎 / +15% 🦠",
+        "atk_pct": 20, "hp_pct": 20, "aura_pct": 8, "revive_pct": 25,
+        "coins_pct": 10, "gem_ch": 8, "infect_pct": 15,
+    },
+    # --- Cosmic (0.05% — NEW v4.0.2) ---
+    "singularity":   {
+        "name": "Singularity", "tier": "cosmic", "emoji": "🌌", "chance": 0.05,
+        "desc": "+32% ATK/HP, +20% крит x1.6, 20% доп. удар, пробитие +50% точн., +25% по Боссу, +12% 💰 / +8% 💎",
+        "atk_pct": 32, "hp_pct": 32, "crit_ch": 20, "crit_mult": 1.6,
+        "extra_hit": 20, "pierce": True, "dodge_ignore": 50, "boss_pct": 25,
+        "coins_pct": 12, "gem_ch": 8,
+    },
+    # --- Apex (0.01% — NEW v4.0.2) ---
+    "sovereign":     {
+        "name": "Sovereign", "tier": "apex", "emoji": "👑", "chance": 0.01,
+        "desc": "+42% ATK/HP, аура +12%, +25% крит x1.65, 25% доп. удар, -12% вх. урон, возр. 35%, +15%💰/+10%💎/+20%🦠",
+        "atk_pct": 42, "hp_pct": 42, "aura_pct": 12, "crit_ch": 25, "crit_mult": 1.65,
+        "extra_hit": 25, "dmg_red": 12, "revive_pct": 35,
+        "coins_pct": 15, "gem_ch": 10, "infect_pct": 20,
     },
 }
 
 TRAIT_TIER_RANK: Dict[str, int] = {
-    "common": 1, "uncommon": 2, "rare": 3, "epic": 4, "legendary": 5, "mythic": 6, "ethereal": 7,
+    "common": 1, "uncommon": 2, "rare": 3, "epic": 4, "legendary": 5,
+    "mythic": 6, "ethereal": 7, "cosmic": 8, "apex": 9,
 }
 TRAIT_STOP_OPTIONS: List[Tuple[str, str]] = [
     ("epic", "🟣 Epic+"),
     ("legendary", "🟡 Legendary+"),
     ("mythic", "🔴 Mythic+"),
-    ("ethereal", "🌀 Ethereal"),
+    ("ethereal", "🌀 Ethereal+"),
+    ("cosmic", "🌌 Cosmic+"),
 ]
-RARE_TRAIT_TIERS: Set[str] = {"legendary", "mythic", "ethereal"}
+RARE_TRAIT_TIERS: Set[str] = {"legendary", "mythic", "ethereal", "cosmic", "apex"}
 _TRAIT_KEYS_LIST: List[str] = list(TRAITS.keys())
 _TRAIT_WEIGHTS_LIST: List[float] = [float(TRAITS[k]["chance"]) for k in _TRAIT_KEYS_LIST]
 
@@ -310,45 +328,46 @@ def fmt_trait_short(key: Optional[str]) -> str:
     t = get_trait(key)
     return f"{t['emoji']} {t['name']}" if t else "Нет"
 
+
 # ==============================================================================
 # 1.2 КЛАНЫ: 8 АПГРЕЙДОВ (LVL 1–10), 4 БУСТА И НАГРАДЫ КЛАНОВЫХ ВОЙН (БЕЗ ЗНАЧКА)
 # ==============================================================================
 # key: (Название, описание за 1 ур., макс_ур, баз_монеты, баз_гемы, шаг_бонуса)
 
+# Кланы v4.0.2: нерф зданий и бустов (~x2), удорожание апгрейдов x2.5 и БАФФ наград Клановых Войн!
 CLAN_UPGRADES: Dict[str, Tuple[str, str, int, int, int, float]] = {
-    "barracks": ("🏠 Казармы",       "+2 места в клане за ур. (до 30)",   10, 1500, 40,  2.0),
-    "gold":     ("💰 Золотая жила",  "+2.5% 💰 монет за ур. (до +25%)",   10, 1800, 50,  2.5),
-    "gems":     ("💎 Кристал-шахта", "+1% шанс и +2% кол-во 💎 за ур.",   10, 2200, 75,  1.0),
-    "infect":   ("🦠 Инфект-лаба",   "+2.5% шанс заражения за ур.",       10, 2000, 65,  2.5),
-    "luck":     ("🍀 Алтарь Удачи",  "+0.03x Luck в крейтах за ур.",      10, 2500, 90,  0.03),
-    "xp":       ("⭐ Тренировка",    "+4% XP картам за ур. (до +40%)",    10, 1400, 35,  4.0),
-    "armory":   ("⚔️ Оружейная",     "+1% ATK и +1% HP колоде за ур.",    10, 2600, 95,  1.0),
-    "raid":     ("👹 Штаб Рейдов",   "+2.5% урона по Боссу и -1.5% КД",   10, 2200, 70,  2.5),
+    "barracks": ("🏠 Казармы",       "+2 места в клане за ур. (до 30)",   10, 3750, 100, 2.0),
+    "gold":     ("💰 Золотая жила",  "+1% 💰 монет за ур. (до +10%)",     10, 4500, 125, 1.0),
+    "gems":     ("💎 Кристал-шахта", "+0.5% шанс и +1% кол-во 💎 за ур.", 10, 5500, 185, 0.5),
+    "infect":   ("🦠 Инфект-лаба",   "+1.2% шанс заражения за ур.",       10, 5000, 160, 1.2),
+    "luck":     ("🍀 Алтарь Удачи",  "+0.015x Luck в крейтах за ур.",     10, 6250, 225, 0.015),
+    "xp":       ("⭐ Тренировка",    "+2% XP картам за ур. (до +20%)",    10, 3500,  90, 2.0),
+    "armory":   ("⚔️ Оружейная",     "+0.5% ATK и +0.5% HP за ур.",       10, 6500, 240, 0.5),
+    "raid":     ("👹 Штаб Рейдов",   "+1.5% урона по Боссу и -1% КД",     10, 5500, 175, 1.5),
 }
 
-# key: (Название, описание, цена_монет, цена_гемов)
 CLAN_BOOSTS: Dict[str, Tuple[str, str, int, int]] = {
-    "gold":   ("💰 Золотой час", "+30% 💰 монет на 1 час",           2500, 60),
-    "luck":   ("🍀 Час Удачи",   "+0.25x Luck в крейтах на 1 час",   3000, 90),
-    "infect": ("🦠 Эпидемия",    "+25% к шансу заражения на 1 час",  2500, 75),
-    "boss":   ("⚔️ Боевой клич", "+15% урона по Боссу на 1 час",     2000, 60),
+    "gold":   ("💰 Золотой час", "+15% 💰 монет на 1 час",          4000,  90),
+    "luck":   ("🍀 Час Удачи",   "+0.15x Luck в крейтах на 1 час",  4500, 120),
+    "infect": ("🦠 Эпидемия",    "+12% к шансу заражения на 1 час", 4000, 100),
+    "boss":   ("⚔️ Боевой клич", "+10% урона по Боссу на 1 час",    3000,  80),
 }
 
-# Личные вехи Клановой Войны: (key, req_cp, coins, gems, trait_tokens, parasite_key, parasite_qty)
+# Личные вехи Клановой Войны (БАФФ v4.0.2!)
 CLAN_WAR_MILESTONES: List[Tuple[str, int, int, int, int, str, int]] = [
-    ("m_100",  100,  300,  0,  1, "",         0),
-    ("m_300",  300,    0, 35,  0, "upgraded", 2),
-    ("m_700",  700,    0, 75,  3, "",         0),
-    ("m_1500", 1500,   0, 150, 5, "elite",    2),
+    ("m_100",  100,  500,   0, 2, "",         0),
+    ("m_300",  300,    0,  50, 1, "upgraded", 3),
+    ("m_700",  700,    0, 110, 4, "",         0),
+    ("m_1500", 1500,   0, 220, 7, "elite",    3),
 ]
 
-# Награды Топ-10 кланов (без значка чемпиона!): (max_rank, gems, coins, trait_tokens, p_key, p_qty, random_gp)
+# Награды Топ-10 кланов (БАФФ v4.0.2!)
 CLAN_WAR_RANK_REWARDS: List[Tuple[int, int, int, int, str, int, bool]] = [
-    (1,  400, 5000, 10, "elite",    5, True),
-    (2,  250, 3000,  6, "elite",    3, False),
-    (3,  160, 2000,  4, "elite",    2, False),
-    (5,  100, 1200,  2, "upgraded", 2, False),
-    (10,  50,  600,  1, "common",   2, False),
+    (1,  550, 7500, 15, "elite",    6, True),
+    (2,  350, 4500, 10, "elite",    4, False),
+    (3,  220, 3000,  7, "elite",    3, False),
+    (5,  140, 1800,  4, "upgraded", 3, False),
+    (10,  75, 1000,  2, "common",   3, False),
 ]
 
 
@@ -374,12 +393,12 @@ def parse_clan_boosts(raw: Any) -> Dict[str, int]:
 
 def calc_clan_upgrade_cost(up_key: str, cur_lvl: int) -> Tuple[int, int]:
     _, _, _, bc, bg, _ = CLAN_UPGRADES[up_key]
-    mult = 1.0 + cur_lvl * 0.55
+    mult = 1.0 + cur_lvl * 0.65
     return int(round(bc * mult)), int(round(bg * mult))
 
 
 def calc_clan_bonuses(clan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Считает суммарные пассивные + активные буст-бонусы клана."""
+    """Считает суммарные пассивные + активные буст-бонусы клана (сбалансировано в v4.0.2)."""
     if not clan:
         return {
             "max_members": 10, "coins_mult": 1.0, "gem_ch_add": 0.0, "gem_amt_mult": 1.0,
@@ -392,26 +411,27 @@ def calc_clan_bonuses(clan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     now = int(time.time())
     act = [k for k, end_ts in boosts.items() if end_ts > now]
 
-    coins_m = 1.0 + (ups["gold"] * 0.025) + (0.30 if "gold" in act else 0.0)
-    inf_b = (ups["infect"] * 2.5) + (25.0 if "infect" in act else 0.0)
-    luck_add = round(ups["luck"] * 0.03 + (0.25 if "luck" in act else 0.0), 4)
-    boss_dmg = 1.0 + (ups["raid"] * 0.025) + (0.15 if "boss" in act else 0.0)
-    boss_cd = max(0.75, 1.0 - ups["raid"] * 0.015)
+    coins_m = 1.0 + (ups["gold"] * 0.01) + (0.15 if "gold" in act else 0.0)
+    inf_b = (ups["infect"] * 1.2) + (12.0 if "infect" in act else 0.0)
+    luck_add = round(ups["luck"] * 0.015 + (0.15 if "luck" in act else 0.0), 4)
+    boss_dmg = 1.0 + (ups["raid"] * 0.015) + (0.10 if "boss" in act else 0.0)
+    boss_cd = max(0.85, 1.0 - ups["raid"] * 0.01)
 
     return {
         "max_members": 10 + ups["barracks"] * 2,
         "coins_mult": round(coins_m, 4),
-        "gem_ch_add": round(ups["gems"] * 1.0, 2),
-        "gem_amt_mult": round(1.0 + ups["gems"] * 0.02, 4),
+        "gem_ch_add": round(ups["gems"] * 0.5, 2),
+        "gem_amt_mult": round(1.0 + ups["gems"] * 0.01, 4),
         "infect_bonus_pct": round(inf_b, 2),
         "crate_luck_add": luck_add,
-        "xp_mult": round(1.0 + ups["xp"] * 0.04, 4),
-        "combat_stat_mult": round(1.0 + ups["armory"] * 0.01, 4),
+        "xp_mult": round(1.0 + ups["xp"] * 0.02, 4),
+        "combat_stat_mult": round(1.0 + ups["armory"] * 0.005, 4),
         "boss_dmg_mult": round(boss_dmg, 4),
         "boss_cd_mult": round(boss_cd, 4),
         "active_boosts": act,
         "upgrades": ups,
     }
+
 
 
 # ==============================================================================
@@ -434,7 +454,7 @@ UPGRADE_TREE_NODES: Dict[str, Dict[str, Any]] = {
     "inf_3":   {"title": "x1.3 Infect",  "desc": "x1.3 Шанс захвата/заражения врагов в бою",    "cost": 400,  "req": "inf_2",   "pos": (-3.35, 0.72),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.3},
     "inf_4":   {"title": "x1.4 Infect",  "desc": "x1.4 Шанс захвата/заражения врагов в бою",    "cost": 700,  "req": "inf_3",   "pos": (-4.45, 1.38),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.4},
     "inf_5":   {"title": "x1.5 Infect",  "desc": "x1.5 Шанс захвата/заражения врагов в бою",    "cost": 1200, "req": "inf_4",   "pos": (-5.55, 0.72),  "branch": "infect",     "color": (232, 138, 28), "rim": (255, 192, 85),  "icon": "infect",     "val": 1.5},
-    # Нижняя левая (Бирюзовая — NEW v4.0.1): Trait Luck
+    # Нижняя левая (Бирюзовая — NEW v4.0.2): Trait Luck
     "tluck_1": {"title": "x1.1 Traits",  "desc": "x1.1 Шанс редких Трейтов (от Uncommon до Ethereal)", "cost": 120,  "req": "start",   "pos": (-1.15, 1.96), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.1},
     "tluck_2": {"title": "x1.2 Traits",  "desc": "x1.2 Шанс редких Трейтов",                    "cost": 250,  "req": "tluck_1", "pos": (-2.25, 2.62), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.2},
     "tluck_3": {"title": "x1.3 Traits",  "desc": "x1.3 Шанс редких Трейтов",                    "cost": 450,  "req": "tluck_2", "pos": (-3.35, 1.96), "branch": "trait_luck", "color": (26, 188, 195), "rim": (110, 245, 248), "icon": "trait_luck", "val": 1.3},
@@ -451,7 +471,7 @@ UPGRADE_TREE_NODES: Dict[str, Dict[str, Any]] = {
     "spd_2":   {"title": "x1.5 Speed",   "desc": "x1.5 Скорость раундов и КД Мирового Босса",   "cost": 500,  "req": "spd_1",   "pos": (2.25, 1.38),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 1.5},
     "spd_3":   {"title": "x1.75 Speed",  "desc": "x1.75 Скорость раундов и КД Мирового Босса",  "cost": 1100, "req": "spd_2",   "pos": (3.35, 0.72),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 1.75},
     "spd_4":   {"title": "x2 Speed",     "desc": "x2 Скорость раундов и КД Мирового Босса",     "cost": 2000, "req": "spd_3",   "pos": (4.45, 1.38),   "branch": "speed",      "color": (222, 42, 42),  "rim": (255, 110, 110), "icon": "speed",      "val": 2.0},
-    # Нижняя правая (Малиновая — NEW v4.0.1): Squad Power (+ATK/+HP всей колоде)
+    # Нижняя правая (Малиновая — NEW v4.0.2): Squad Power (+ATK/+HP всей колоде)
     "pwr_1":   {"title": "+3% Power",    "desc": "+3% ATK и +3% HP всем юнитам колоды",         "cost": 150,  "req": "start",   "pos": (1.15, 1.96),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.03},
     "pwr_2":   {"title": "+6% Power",    "desc": "+6% ATK и +6% HP всем юнитам колоды",         "cost": 300,  "req": "pwr_1",   "pos": (2.25, 2.62),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.06},
     "pwr_3":   {"title": "+9% Power",    "desc": "+9% ATK и +9% HP всем юнитам колоды",         "cost": 550,  "req": "pwr_2",   "pos": (3.35, 1.96),   "branch": "power",      "color": (215, 45, 125), "rim": (255, 128, 190), "icon": "power",      "val": 1.09},
@@ -525,12 +545,22 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
     ),
     (
         "v4.0.1",
-        "🧬 36 Трейтов + крутка x5/x10, 🧪 12 Модификаторов, 🌳 32 узла Дерева и Конструктор /linkbot",
+        "🧬 38 Трейтов + крутка x5/x10, 🧪 12 Модификаторов, 🌳 32 узла Дерева и Конструктор /linkbot",
         "• 🧬 Ребаланс и расширение Трейтов (28 ➔ 36): усилены Tactician, Phoenix, Golden, Swift Strike, Commander, Plague, Crystal Miner и Reaper! Добавлены 8 новых трейтов: Sturdy, Fury, Sniper, Leech, Guardian, Bloodlust, Chronos (0.5%) и второй Ethereal — 🌀 Celestial (0.1%)!\n"
         "• 🎲 Массовая крутка трейтов x5 / x10 с умным Авто-стопом: при выпадении редкого трейта крутка мгновенно останавливается, а оставшиеся токены или гемы не списываются!\n"
         "• 🧪 Расширены модификаторы боя (5 ➔ 12): +5 хардкорных дебаффов с жирными наградами (Крит врагов, Вампиризм, Проклятие, Огненная арена, Стеклянная пушка) и +2 тактических баффа (Броня отряда, Тренировка +50% XP) + кнопка сброса.\n"
         "• 🌳 Обновлено Дерево навыков (22 ➔ 32 узла): добавлены 2 новые ветки — 🧬 Trait Luck (x1.1–x1.5 к шансам редких трейтов) и ⚔️ Squad Power (+3%–+15% ATK/HP всей колоде)!\n"
         "• 🤖 Глобальный реворк /linkbot: чистый шаблон под любую тематику, свои фракции/ранги/стороны боя, отключаемая и переименовываемая механика захвата и свободное создание/удаление мап (локаций)!",
+    ),
+    (
+        "v4.0.2",
+        "💸 Ребаланс экономики, 🌌👑 2 Ультра-трейта (0.05% / 0.01%), 🔥 Бафф Клан-Войн и 🤖 Анти-кликер",
+        "• 💸 Исправлена инфляция монет: формула наград переведена на сложение (без мультипликативного взрыва), смягчён потолок бонуса рангов (x4.0), перебалансированы здания кланов и скидка Торговца.\n"
+        "• 🔴 Все 8 дебафф-модификаторов боя стали заметно сложнее (2.2x HP, 1.65x статы ИИ, 12% реген, 40% крит x1.8, 40% вампиризм, -75% хил/вамп, Огненная арена 10%/2% и Стеклянная пушка x2.1 с первым ходом врага).\n"
+        "• 🧬 Усиленный нерф 16 старших трейтов + анти-стак аур и капы на колоду (+20% 💰, +10%/+2 💎, +25% 🦠) + 2 новых ультра-редких трейта (всего 38): 🌌 Cosmic Singularity (0.05%) и 👑 Apex Sovereign (0.01%)!\n"
+        "• 🔥 Бафф наград Клановых Войн: повышены награды Топ-10, бонус MVP (+150💎/+5🧬) и все 4 личные вехи!\n"
+        "• 🦃 Ребаланс Upgraded Turkey Toilet: стал в 3 раза реже (0.35%) и значительно сильнее по статам.\n"
+        "• 🤖 Добавлена трёхуровневая защита от автокликеров: плавающая кнопка «Ещё бой», детектор ровных интервалов и быстрая 1-клик Эмодзи-капча!",
     ),
 ]
 
@@ -619,14 +649,14 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "clan_create_coins": "5000",
     "clan_create_gems": "250",
     "last_clan_war_week": "",
-    "trait_roll_gems": "30",
+    "trait_roll_gems": "35",
     "merchant_enabled": "1",
     "merchant_last_day": "",
     "merchant_next_ts": "0",
     "merchant_limited_ids": "[]",
     "merchant_limited_price_gems": "15000",
     "merchant_limited_stock": "2",
-    "merchant_crate_discount_pct": "50",
+    "merchant_crate_discount_pct": "35",
     "endgame_threshold": "5000",
     "endgame_hp_base_pct": "15",
     "endgame_atk_base_pct": "12",
@@ -645,6 +675,9 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "p_elite_price": "1200",
     "p_elite_bonus": "22",
     "battle_delay_sec": "1.5",
+    "anti_autoclicker": "1",
+    "anticlick_min_battles": "12",
+    "anticlick_max_battles": "18",
     "wb_cooldown_sec": "60",
     "wb_power_hit_gems": "15",
     "wb_reset_cd_gems": "10",
@@ -655,7 +688,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "ai_med_mult": "0.88",
     "ai_hard_mult": "1.08",
     "ai_nightmare_mult": "1.35",
-    "ai_crazy_mult": "1.75",
+    "ai_crazy_mult": "2.8",
     "ai_rank_exp": "0.22",
     "lvl_atk_pct": "1.0",
     "lvl_hp_pct": "1.0",
@@ -715,7 +748,7 @@ SETTING_CATEGORIES: Dict[str, Tuple[str, List[str]]] = {
         [
             "ai_easy_mult", "ai_med_mult", "ai_hard_mult", "ai_nightmare_mult", "ai_crazy_mult",
             "ai_rank_exp", "endgame_threshold", "endgame_hp_base_pct", "endgame_atk_base_pct",
-            "endgame_step_pct", "endgame_smart_focus_pct", "battle_delay_sec",
+            "endgame_step_pct", "endgame_smart_focus_pct", "battle_delay_sec", "anti_autoclicker", "anticlick_min_battles", "anticlick_max_battles",
             "single_dmg_mult", "splash_side_pct", "aoe_dmg_pct", "movable_dodge_pct",
             "infect_reanim_pct", "infect_mark_bonus",
         ],
@@ -808,6 +841,9 @@ SETTING_META: Dict[str, Tuple[str, str, float, float]] = {
     "daily_base_coins": ("🎁 База ежедневки (💰)", "int", 10, 50000),
     "market_comm_pct": ("🏛 Комиссия Трейд Плазы (%)", "int", 0, 50),
     "battle_delay_sec": ("⏱ Пауза хода в бою (сек)", "float", 0.5, 4.0),
+    "anti_autoclicker": ("🤖 Защита от автокликера (1=ВКЛ, 0=ВЫКЛ)", "int", 0, 1),
+    "anticlick_min_battles": ("🤖 Капча: мин. боёв до проверки", "int", 5, 100),
+    "anticlick_max_battles": ("🤖 Капча: макс. боёв до проверки", "int", 6, 150),
     "wb_cooldown_sec": ("🌍 КД Мирового Босса (сек)", "int", 5, 600),
 }
 
@@ -851,36 +887,36 @@ PARASITES: Dict[str, Tuple[str, str]] = {
 
 SKIBIDI_RANKS: List[Tuple[str, int, float, float, int]] = [
     ("🚽 Skibidi Rookie I", 0, 0.80, 1.00, 0),
-    ("🚽 Skibidi Rookie II", 50, 0.85, 1.05, 2),
-    ("🚽 Skibidi Rookie III", 100, 0.90, 1.10, 4),
-    ("🚽 Skibidi Rookie IV", 150, 0.95, 1.15, 6),
-    ("🪖 Skibidi Trooper I", 200, 1.00, 1.20, 10),
-    ("🪖 Skibidi Trooper II", 300, 1.05, 1.25, 13),
-    ("🪖 Skibidi Trooper III", 400, 1.10, 1.30, 16),
-    ("🪖 Skibidi Trooper IV", 500, 1.15, 1.35, 20),
-    ("🦾 Skibidi Mutant I", 650, 1.20, 1.40, 25),
-    ("🦾 Skibidi Mutant II", 800, 1.30, 1.50, 30),
-    ("🦾 Skibidi Mutant III", 950, 1.40, 1.60, 35),
-    ("🦾 Skibidi Mutant IV", 1100, 1.50, 1.70, 40),
-    ("🧪 Skibidi Scientist I", 1300, 1.80, 1.80, 45),
-    ("🧪 Skibidi Scientist II", 1500, 2.50, 1.90, 50),
-    ("🧪 Skibidi Scientist III", 1700, 3.20, 2.00, 55),
-    ("🧪 Skibidi Scientist IV", 1900, 4.00, 2.10, 60),
-    ("🕶 G-Squad I", 2200, 5.00, 2.50, 70),
-    ("🕶 G-Squad II", 2500, 6.50, 2.80, 75),
-    ("🕶 G-Squad III", 2800, 8.00, 3.20, 80),
-    ("🕶 G-Squad IV", 3100, 10.00, 3.60, 90),
-    ("👑 G-Toilet I", 3500, 13.00, 4.00, 100),
-    ("👑 G-Toilet II", 4000, 15.00, 4.50, 110),
-    ("👑 G-Toilet III", 4500, 17.00, 5.00, 120),
-    ("👑 G-Toilet IV", 5000, 20.00, 5.50, 135),
-    ("🌌 Astro Skibidi I", 5700, 24.00, 6.00, 150),
-    ("🌌 Astro Skibidi II", 6500, 28.00, 6.50, 165),
-    ("🌌 Astro Skibidi III", 7400, 32.00, 7.00, 180),
-    ("🌌 Astro Skibidi IV", 8400, 36.00, 7.50, 200),
-    ("🌌 Astro Skibidi V", 9500, 40.00, 8.00, 225),
-    ("🌌 Astro Skibidi VI", 10000, 60.00, 9.00, 250),
-    ("🌌 Astro Skibidi VII", 15000, 72.00, 10.00, 300),
+    ("🚽 Skibidi Rookie II", 50, 0.85, 1.10, 2),
+    ("🚽 Skibidi Rookie III", 100, 0.90, 1.20, 4),
+    ("🚽 Skibidi Rookie IV", 150, 0.95, 1.30, 6),
+    ("🪖 Skibidi Trooper I", 200, 1.00, 1.40, 10),
+    ("🪖 Skibidi Trooper II", 300, 1.05, 1.50, 13),
+    ("🪖 Skibidi Trooper III", 400, 1.10, 1.60, 16),
+    ("🪖 Skibidi Trooper IV", 500, 1.15, 1.70, 20),
+    ("🦾 Skibidi Mutant I", 650, 1.20, 1.80, 25),
+    ("🦾 Skibidi Mutant II", 800, 1.30, 1.90, 30),
+    ("🦾 Skibidi Mutant III", 950, 1.40, 2.00, 35),
+    ("🦾 Skibidi Mutant IV", 1100, 1.50, 2.10, 40),
+    ("🧪 Skibidi Scientist I", 1300, 1.80, 2.20, 45),
+    ("🧪 Skibidi Scientist II", 1500, 2.50, 2.30, 50),
+    ("🧪 Skibidi Scientist III", 1700, 3.20, 2.40, 55),
+    ("🧪 Skibidi Scientist IV", 1900, 4.00, 2.50, 60),
+    ("🕶 G-Squad I", 2200, 5.00, 2.60, 70),
+    ("🕶 G-Squad II", 2500, 6.50, 2.70, 75),
+    ("🕶 G-Squad III", 2800, 8.00, 2.80, 80),
+    ("🕶 G-Squad IV", 3100, 10.00, 2.90, 90),
+    ("👑 G-Toilet I", 3500, 13.00, 3.00, 100),
+    ("👑 G-Toilet II", 4000, 15.00, 3.10, 110),
+    ("👑 G-Toilet III", 4500, 17.00, 3.20, 120),
+    ("👑 G-Toilet IV", 5000, 20.00, 3.30, 135),
+    ("🌌 Astro Skibidi I", 5700, 24.00, 3.40, 150),
+    ("🌌 Astro Skibidi II", 6500, 28.00, 3.50, 165),
+    ("🌌 Astro Skibidi III", 7400, 32.00, 3.60, 180),
+    ("🌌 Astro Skibidi IV", 8400, 36.00, 3.70, 200),
+    ("🌌 Astro Skibidi V", 9500, 40.00, 3.80, 225),
+    ("🌌 Astro Skibidi VI", 10000, 60.00, 3.90, 250),
+    ("🌌 Astro Skibidi VII", 15000, 72.00, 4.00, 300),
 ]
 
 DIFFICULTIES: Dict[str, Tuple[str, str, float, int, int]] = {
@@ -895,19 +931,20 @@ TG_MODES: Dict[str, str] = {"easy": "🟢 Easy", "med": "🟡 Medium", "hard": "
 
 # 12 модификаторов боя:
 # key -> (label, coin_delta, trophy_delta, infect_bonus, extra_dict)
+# 12 модификаторов боя (v4.0.2 — хардкорные дебаффы и сбалансированные бонусы)
 BATTLE_MODS: Dict[str, Tuple[str, float, float, int, Dict[str, float]]] = {
-    "mod_enemy_hp":     ("🔴 1.5x HP врагов (+30%💰/🏆, +8%🦠)",            0.30, 0.30, 8, {}),
-    "mod_enemy_stats":  ("🔴 1.25x Статы ИИ (+25%💰/🏆, +6%🦠)",            0.25, 0.25, 6, {}),
-    "mod_enemy_regen":  ("🔴 Реген врагов 5%/ход (+30%💰/🏆, +8%🦠)",       0.30, 0.30, 8, {}),
-    "mod_enemy_crit":   ("🔴 💥 Крит врагов 25% x1.5 (+25%💰/🏆, +6%🦠)",   0.25, 0.25, 6, {}),
-    "mod_enemy_vamp":   ("🔴 🩸 Вампиризм врагов 20% (+30%💰/🏆, +8%🦠)",   0.30, 0.30, 8, {}),
-    "mod_curse_heal":   ("🔴 ☠️ Проклятие: хил -50% (+25%💰/🏆, +6%💎)",    0.25, 0.25, 0, {"gem_ch": 6.0}),
-    "mod_fire_arena":   ("🔴 🔥 Огненная арена 4%/ход (+30%💰, +25%⭐XP)",  0.30, 0.00, 0, {"xp": 0.25}),
-    "mod_glass_cannon": ("🔴 ⚡ Стекл. пушка: урон x1.6 (+35%💰,+8%🦠,+20%XP)", 0.35, 0.00, 8, {"xp": 0.20}),
-    "mod_player_hp":    ("🟢 1.3x HP вашей колоды (-30%💰)",               -0.30, 0.00, 0, {}),
-    "mod_player_crit":  ("🟢 +20% Крит игрока (-25%💰)",                   -0.25, 0.00, 0, {}),
-    "mod_player_armor": ("🟢 🛡 Броня отряда -20% ур. (-25%💰)",           -0.25, 0.00, 0, {}),
-    "mod_training_xp":  ("🟢 ⭐ Тренировка +50% XP (-20%💰)",              -0.20, 0.00, 0, {"xp": 0.50}),
+    "mod_enemy_hp":     ("🔴 2.2x HP врагов (+15%💰/🏆, +6%🦠)",               0.15, 0.15, 6, {}),
+    "mod_enemy_stats":  ("🔴 1.65x Статы ИИ (+18%💰/🏆, +6%🦠)",               0.18, 0.18, 6, {}),
+    "mod_enemy_regen":  ("🔴 Реген врагов 12%/ход (+15%💰/🏆, +5%🦠)",         0.15, 0.15, 5, {}),
+    "mod_enemy_crit":   ("🔴 💥 Крит врагов 40% x1.8 (+15%💰/🏆, +5%🦠)",      0.15, 0.15, 5, {}),
+    "mod_enemy_vamp":   ("🔴 🩸 Вампиризм врагов 40% (+15%💰/🏆, +6%🦠)",      0.15, 0.15, 6, {}),
+    "mod_curse_heal":   ("🔴 ☠️ Проклятие: хил/вамп -75% (+15%💰/🏆, +4%💎)",  0.15, 0.15, 0, {"gem_ch": 4.0}),
+    "mod_fire_arena":   ("🔴 🔥 Огн. арена 10%/2% (+15%💰, +20%⭐XP)",         0.15, 0.00, 0, {"xp": 0.20}),
+    "mod_glass_cannon": ("🔴 ⚡ Пушка: враг x2.1 1-м, ты x1.1 (+20%💰,+6%🦠)", 0.20, 0.00, 6, {"xp": 0.15}),
+    "mod_player_hp":    ("🟢 1.3x HP вашей колоды (-30%💰)",                  -0.30, 0.00, 0, {}),
+    "mod_player_crit":  ("🟢 +20% Крит игрока (-25%💰)",                      -0.25, 0.00, 0, {}),
+    "mod_player_armor": ("🟢 🛡 Броня отряда -20% ур. (-25%💰)",              -0.25, 0.00, 0, {}),
+    "mod_training_xp":  ("🟢 ⭐ Тренировка +50% XP (-20%💰)",                 -0.20, 0.00, 0, {"xp": 0.50}),
 }
 
 CLEAN_FACTIONS: Dict[str, str] = {
@@ -974,6 +1011,7 @@ class BotRuntimeContext:
     users_in_battle: Set[int] = field(default_factory=set)
     user_battle_locks: Dict[int, asyncio.Lock] = field(default_factory=dict)
     user_trait_locks: Dict[int, asyncio.Lock] = field(default_factory=dict)
+    ac_state: Dict[int, Dict[str, Any]] = field(default_factory=dict)
     user_last_battle_ts: Dict[int, float] = field(default_factory=dict)
     active_trades: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     wb_hit_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -2878,8 +2916,8 @@ class Database:
                 for m in members:
                     uid = int(m["user_id"])
                     is_mvp = uid == mvp_uid
-                    tot_g = r_gems + (100 if is_mvp else 0)
-                    tot_tok = r_toks + (3 if is_mvp else 0)
+                    tot_g = r_gems + (150 if is_mvp else 0)
+                    tot_tok = r_toks + (5 if is_mvp else 0)
                     await conn.execute(
                         "UPDATE users SET coins = coins + ?, gems = gems + ?, trait_tokens = trait_tokens + ? WHERE user_id = ?",
                         (r_coins, tot_g, tot_tok, uid),
@@ -5069,7 +5107,7 @@ def build_player_unit(item: Dict[str, Any], hp_mult: float = 1.0, clan_stat_mult
 
 
 def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str]) -> None:
-    """Применяет до 2 Бустеров + ауру трейта 🟡 Commander (не тратит лимит Бустеров!)."""
+    """Применяет до 2 Бустеров + ТОЛЬКО 1 сильнейшую ауру трейта (Sovereign / Celestial / Commander)."""
     applied = 0
     for u in team:
         if has_class(u, "Booster"):
@@ -5084,19 +5122,24 @@ def apply_boosters_team(team: List[Dict[str, Any]], label: str, logs: List[str])
                     ally["atk"] = int(ally["atk"] * dm)
             logs.append(f"✨ {esc(label)}: <b>{esc(u['name'])}</b> баффает отряд (⚔️x{dm} ❤️x{hm})")
 
-    # Ауры трейтов Commander (+14%) и Celestial (+20%)
+    # Анти-стак аур v4.0.2: работает только 1 сильнейшая аура ATK/HP в команде
+    best_aura_u = None
+    best_aura_pct = 0.0
     for u in team:
         tr = get_trait(u.get("trait"))
-        if tr and tr.get("aura_pct"):
-            am = 1.0 + float(tr["aura_pct"]) / 100.0
-            for ally in team:
-                ally["hp"] = int(ally["hp"] * am)
-                ally["max_hp"] = ally["hp"]
-                if parse_card_classes(ally["class_type"]) != ["Booster"]:
-                    ally["atk"] = int(ally["atk"] * am)
-            logs.append(f"{tr['emoji']} {esc(label)}: <b>{esc(u['name'])}</b> [{tr['name']}] усиливает команду (+{int(tr['aura_pct'])}%)!")
-        if tr and tr.get("team_dmg_red"):
-            logs.append(f"{tr['emoji']} {esc(label)}: <b>{esc(u['name'])}</b> [{tr['name']}] защищает отряд (-{int(tr['team_dmg_red'])}% урона)!")
+        if tr and float(tr.get("aura_pct", 0)) > best_aura_pct:
+            best_aura_pct = float(tr["aura_pct"])
+            best_aura_u = (u, tr)
+    if best_aura_u and best_aura_pct > 0:
+        au, atr = best_aura_u
+        am = 1.0 + best_aura_pct / 100.0
+        for ally in team:
+            ally["hp"] = int(ally["hp"] * am)
+            ally["max_hp"] = ally["hp"]
+            if parse_card_classes(ally["class_type"]) != ["Booster"]:
+                ally["atk"] = int(ally["atk"] * am)
+        logs.append(f"{atr['emoji']} {esc(label)}: <b>{esc(au['name'])}</b> [{atr['name']}] усиливает команду (+{int(best_aura_pct)}%)!")
+
 
 
 def fmt_combat_unit(idx: int, u: Dict[str, Any], slot1_actions: int = 1) -> str:
@@ -5176,27 +5219,36 @@ def perform_combat_turn(
     smart_focus_pct: float = 0.0,
     battle_flags: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Выполняет ход команды с поддержкой 36 Трейтов, 12 Модификаторов боя и отключаемого захвата."""
-    bflags = battle_flags or {}
+    """Выполняет ход команды: все классы, 38 Трейтов (вкл. Singularity & Sovereign), анти-стак Guardian и 12 модов v4.0.2."""
+    bf = battle_flags or {}
+    cap_enabled = allow_infect and is_capture_enabled()
     dodge_base = cfg_float("movable_dodge_pct")
     reanim_ch = cfg_float("infect_reanim_pct")
     mark_bonus = cfg_float("infect_mark_bonus")
-    cap_allowed = bool(allow_infect and is_capture_enabled())
+
+    # Анти-стак Guardian: берём только 1 сильнейшую ауру снижения урона у защищающейся команды
+    def_team_red = max(
+        (float((get_trait(u.get("trait")) or {}).get("team_dmg_red", 0)) for u in def_team if u["hp"] > 0),
+        default=0.0,
+    )
+    if (not is_player) and bf.get("player_armor"):
+        def_team_red += 20.0
+    def_team_red = min(50.0, def_team_red)
 
     def try_phoenix_revive(unit: Dict[str, Any]) -> bool:
         tr = get_trait(unit.get("trait"))
         if tr and tr.get("revive_pct") and not unit.get("revived"):
             unit["revived"] = True
             unit["hp"] = max(15, int(unit["max_hp"] * float(tr["revive_pct"]) / 100.0))
-            if tr.get("revive_atk_pct"):
-                unit["atk"] = max(1, int(round(unit["atk"] * (1.0 + float(tr["revive_atk_pct"]) / 100.0))))
             unit["burn"] = 0
+            if tr.get("revive_atk_pct"):
+                unit["atk"] = int(round(unit["atk"] * (1.0 + float(tr["revive_atk_pct"]) / 100.0)))
             logs.append(f"{tr['emoji']}🔥 <b>{esc(unit['name'])}</b> [{tr['name']}] возрождается (❤️{unit['hp']})!")
             return True
         return False
 
     def try_reanimate(dead_enemy: Dict[str, Any], killer: Optional[Dict[str, Any]]) -> None:
-        if dead_enemy.get("is_converted") or not is_capture_enabled():
+        if dead_enemy.get("is_converted"):
             return
         has_inf = bool(dead_enemy.get("infect_mark") or (killer and has_class(killer, "Infect")))
         if not has_inf:
@@ -5217,22 +5269,22 @@ def perform_combat_turn(
             })
             logs.append(f"🦠🔄 <b>{esc(dead_enemy['name'])}</b> переманен в бой (❤️{c_hp})!")
 
-    # Регенерация (Regenerator), тики ожога (Fire/Pyro) и мод «🔥 Огненная арена» (4%/ход)
+    # Регенерация (Regenerator), Огненная арена (игрок 10% / враг 2%) и тики горения
+    heal_curse_mult = 0.25 if (is_player and bf.get("curse_heal")) else 1.0
     for u in atk_team:
         if u["hp"] <= 0:
             continue
         utr = get_trait(u.get("trait"))
         if utr and utr.get("regen_pct") and u["hp"] < u["max_hp"]:
-            rg = max(3, int(u["max_hp"] * float(utr["regen_pct"]) / 100.0))
-            if is_player and bflags.get("curse_heal"):
-                rg = max(1, int(rg * 0.5))
+            rg = max(1, int(u["max_hp"] * float(utr["regen_pct"]) / 100.0 * heal_curse_mult))
             u["hp"] = min(u["max_hp"], u["hp"] + rg)
-        if bflags.get("fire_arena"):
-            admg = max(3, int(u["max_hp"] * 0.04))
-            u["hp"] = max(0, u["hp"] - admg)
+        if bf.get("fire_arena"):
+            fa_pct = 0.10 if is_player else 0.02
+            fa_d = max(5, int(u["max_hp"] * fa_pct))
+            u["hp"] = max(0, u["hp"] - fa_d)
             if u["hp"] <= 0 and not try_phoenix_revive(u):
-                logs.append(f"🔥 <b>{esc(u['name'])}</b> погиб от Огненной арены (-{admg}) ☠️")
-                if not is_player and cap_allowed and not u.get("is_converted"):
+                logs.append(f"🔥 <b>{esc(u['name'])}</b> сгорел на арене (-{fa_d}) ☠️")
+                if not is_player and cap_enabled and not u.get("is_converted"):
                     extra_b = mark_bonus if u.get("infect_mark") else 0.0
                     _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
                 continue
@@ -5240,12 +5292,11 @@ def perform_combat_turn(
             bd = u["burn"]
             u["hp"] = max(0, u["hp"] - bd)
             u["burn"] = 0
-            if u["hp"] <= 0:
-                if not try_phoenix_revive(u):
-                    logs.append(f"🔥 <b>{esc(u['name'])}</b> сгорел (-{bd}) ☠️")
-                    if not is_player and cap_allowed and not u.get("is_converted"):
-                        extra_b = mark_bonus if u.get("infect_mark") else 0.0
-                        _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
+            if u["hp"] <= 0 and not try_phoenix_revive(u):
+                logs.append(f"🔥 <b>{esc(u['name'])}</b> сгорел (-{bd}) ☠️")
+                if not is_player and cap_enabled and not u.get("is_converted"):
+                    extra_b = mark_bonus if u.get("infect_mark") else 0.0
+                    _try_infect_enemy(u, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
 
     atk_alive = [u for u in atk_team if u["hp"] > 0]
     def_alive = [u for u in def_team if u["hp"] > 0]
@@ -5258,12 +5309,6 @@ def perform_combat_turn(
     if actor_tr.get("extra_hit") and (random.random() * 100.0) < float(actor_tr["extra_hit"]):
         actions_cnt += 1
 
-    # Считаем командную ауру защиты Guardian (-8% вх. урона за каждого живого Guardian в def_team)
-    def_guardian_red = min(
-        35.0,
-        sum(float((get_trait(d.get("trait")) or {}).get("team_dmg_red", 0)) for d in def_team if d["hp"] > 0),
-    )
-
     for act_i in range(actions_cnt):
         def_alive = [u for u in def_team if u["hp"] > 0]
         atk_alive = [u for u in atk_team if u["hp"] > 0]
@@ -5272,7 +5317,7 @@ def perform_combat_turn(
 
         classes = parse_card_classes(actor["class_type"])
         eff_crit_ch = crit_chance + (float(actor_tr.get("crit_ch", 0)) / 100.0)
-        eff_crit_mult = max(1.5, float(actor_tr.get("crit_mult", 1.5)))
+        eff_crit_mult = float(bf.get("enemy_crit_mult", 1.5)) if (not is_player and bf.get("enemy_crit_mult")) else max(1.5, float(actor_tr.get("crit_mult", 1.5)))
         is_crit = eff_crit_ch > 0 and random.random() < eff_crit_ch
 
         berserk_m = 1.0
@@ -5280,8 +5325,9 @@ def perform_combat_turn(
             lost_ratio = max(0.0, 1.0 - (actor["hp"] / actor["max_hp"]))
             berserk_m = 1.0 + (float(actor_tr["berserk_pct"]) / 100.0) * lost_ratio
 
-        glass_m = 1.6 if bflags.get("glass_cannon") else 1.0
-        base_dmg = max(1, int(actor["atk"] * berserk_m * glass_m * (eff_crit_mult if is_crit else 1.0)))
+        # Стеклянная пушка v4.0.2: враги бьют x2.1, игрок x1.1
+        gc_mult = (1.1 if is_player else 2.1) if bf.get("glass_cannon") else 1.0
+        base_dmg = max(1, int(actor["atk"] * berserk_m * gc_mult * (eff_crit_mult if is_crit else 1.0)))
         crit_tag = " 💥CRIT!" if is_crit else ""
         multi_tag = f" ⚡[{act_i + 1}/{actions_cnt}]" if actions_cnt > 1 else ""
 
@@ -5299,17 +5345,6 @@ def perform_combat_turn(
                 return min(pool, key=lambda x: x["hp"])
             return random.choice(pool)
 
-        def _on_actor_kill() -> None:
-            if actor["hp"] <= 0:
-                return
-            if actor_tr.get("kill_atk_pct"):
-                actor["atk"] = max(1, int(round(actor["atk"] * (1.0 + float(actor_tr["kill_atk_pct"]) / 100.0))))
-            if actor_tr.get("kill_heal_pct"):
-                kh = max(5, int(actor["max_hp"] * float(actor_tr["kill_heal_pct"]) / 100.0))
-                if is_player and bflags.get("curse_heal"):
-                    kh = max(1, int(kh * 0.5))
-                actor["hp"] = min(actor["max_hp"], actor["hp"] + kh)
-
         def hit_target(target: Dict[str, Any], amount: int, apply_burn: bool = False) -> Tuple[bool, bool]:
             tgt_tr = get_trait(target.get("trait")) or {}
             tot_dodge = (dodge_base if has_class(target, "Movable") else 0.0) + float(tgt_tr.get("dodge_pct", 0))
@@ -5323,12 +5358,9 @@ def perform_combat_turn(
                 dmg_calc *= 1.0 + float(actor_tr["exec_pct"]) / 100.0
             if actor_tr.get("boss_pct") and get_rarity(target["rarity"])["weight"] >= 6:
                 dmg_calc *= 1.0 + float(actor_tr["boss_pct"]) / 100.0
-            if not actor_tr.get("pierce"):
-                tot_red = float(tgt_tr.get("dmg_red", 0)) + def_guardian_red
-                if (not is_player) and bflags.get("player_armor"):
-                    tot_red += 20.0
-                if tot_red > 0:
-                    dmg_calc *= max(0.30, 1.0 - tot_red / 100.0)
+            total_red = (float(tgt_tr.get("dmg_red", 0)) if not actor_tr.get("pierce") else 0.0) + def_team_red
+            if total_red > 0:
+                dmg_calc *= max(0.35, 1.0 - min(60.0, total_red) / 100.0)
 
             real = min(target["hp"], max(1, int(round(dmg_calc))))
             target["hp"] = max(0, target["hp"] - real)
@@ -5341,12 +5373,11 @@ def perform_combat_turn(
                     record_dmg(extra_exec)
                     logs.append(f"🔴💀 <b>{esc(actor['name'])}</b> [Reaper] казнит {esc(target['name'])}!")
 
-            # Вампиризм от трейта (Vampiric/Leech/Bloodlust) или мода врагов (mod_enemy_vamp)
-            vamp_pct = float(actor_tr.get("lifesteal", 0)) + (20.0 if ((not is_player) and bflags.get("enemy_vamp")) else 0.0)
-            if vamp_pct > 0 and actor["hp"] > 0:
-                vh = max(1, int(real * vamp_pct / 100.0))
-                if is_player and bflags.get("curse_heal"):
-                    vh = max(1, int(vh * 0.5))
+            # Вампиризм (у игрока режется Проклятием -75%; у врагов мод 40% вампиризм!)
+            ls_pct = float(actor_tr.get("lifesteal", 0)) + (40.0 if ((not is_player) and bf.get("enemy_vamp")) else 0.0)
+            if ls_pct > 0 and actor["hp"] > 0:
+                ls_mult = 0.25 if (is_player and bf.get("curse_heal")) else 1.0
+                vh = max(1, int(real * (ls_pct / 100.0) * ls_mult))
                 actor["hp"] = min(actor["max_hp"], actor["hp"] + vh)
 
             if tgt_tr.get("thorns_pct") and actor["hp"] > 0:
@@ -5359,16 +5390,20 @@ def perform_combat_turn(
             if should_burn and target["hp"] > 0:
                 target["burn"] += max(5, int(real * 0.45))
 
-            if "Infect" in classes or (bool(actor_tr.get("plague_mark_ch")) and (random.random() * 100.0) < float(actor_tr["plague_mark_ch"])):
-                if is_capture_enabled():
-                    target["infect_mark"] = True
+            if "Infect" in classes or (actor_tr.get("plague_mark_ch") and (random.random() * 100.0) < float(actor_tr["plague_mark_ch"])):
+                target["infect_mark"] = True
 
             if target["hp"] <= 0:
                 if try_phoenix_revive(target):
                     return False, False
-                _on_actor_kill()
+                if actor_tr.get("kill_atk_pct") and actor["hp"] > 0:
+                    actor["atk"] = int(round(actor["atk"] * (1.0 + float(actor_tr["kill_atk_pct"]) / 100.0)))
+                if actor_tr.get("kill_heal_pct") and actor["hp"] > 0:
+                    kh_m = 0.25 if (is_player and bf.get("curse_heal")) else 1.0
+                    kh = max(1, int(actor["max_hp"] * float(actor_tr["kill_heal_pct"]) / 100.0 * kh_m))
+                    actor["hp"] = min(actor["max_hp"], actor["hp"] + kh)
                 if is_player and not target.get("is_converted"):
-                    if cap_allowed:
+                    if cap_enabled:
                         extra_b = mark_bonus if target.get("infect_mark") else 0.0
                         _try_infect_enemy(target, infected_drops, infect_bonus_pct + extra_b, infect_mult, logs)
                     try_reanimate(target, actor)
@@ -5398,7 +5433,7 @@ def perform_combat_turn(
             continue
 
         if has_attack_cls:
-            inf_ico = " 🧬" if (has_infect and is_capture_enabled()) else ""
+            inf_ico = " 🧬" if has_infect else ""
             fire_ico = " +🔥" if has_fire else ""
             if has_aoe:
                 aoe_d = max(1, int(base_dmg * (cfg_float("aoe_dmg_pct") / 100.0)))
@@ -5432,14 +5467,14 @@ def perform_combat_turn(
                     lead_ico = "🔥" if has_fire else ("🦠" if has_infect else ("🕷" if has_movable else "🎯"))
                     logs.append(f"{lead_ico} <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{dmg_v}){fire_ico}{inf_ico}{crit_tag}{' ☠️' if killed else ''}")
 
-        heal_bonus = (1.0 + (float(actor_tr.get("heal_pct", 0)) / 100.0)) * (0.5 if (is_player and bflags.get("curse_heal")) else 1.0)
+        heal_bonus = (1.0 + (float(actor_tr.get("heal_pct", 0)) / 100.0)) * heal_curse_mult
         if has_medic:
             allies = sorted([a for a in atk_alive if a["hp"] > 0], key=lambda x: x["hp"] / max(1, x["max_hp"]))
             others = [a for a in allies if a is not actor]
             pool = others if others else allies
             max_targets = 2 if has_attack_cls else 3
             heal_ratio = 0.35 if has_attack_cls else 0.55
-            heal_val = max(5, int(base_dmg * heal_ratio * actor["heal_eff"] * heal_bonus))
+            heal_val = max(3, int(base_dmg * heal_ratio * actor["heal_eff"] * heal_bonus))
             healed_n, cleansed = 0, 0
             for ally in pool[:max_targets]:
                 if ally["hp"] < ally["max_hp"] or ally.get("burn", 0) > 0:
@@ -5464,7 +5499,7 @@ def perform_combat_turn(
             if others:
                 t = min(others, key=lambda x: x["hp"] / max(1, x["max_hp"]))
                 heal_ratio = 0.45 if has_attack_cls else 1.0
-                heal = max(5, int(base_dmg * heal_ratio * actor["heal_eff"] * heal_bonus))
+                heal = max(3, int(base_dmg * heal_ratio * actor["heal_eff"] * heal_bonus))
                 t["hp"] = min(t["max_hp"], t["hp"] + heal)
                 actor["heal_eff"] = max(0.30, round(actor["heal_eff"] - 0.03, 2))
                 record_dmg(heal)
@@ -5475,6 +5510,7 @@ def perform_combat_turn(
                 killed, dodged = hit_target(t, d)
                 if not dodged:
                     logs.append(f"💗 <b>{esc(actor['name'])}</b>{multi_tag} ➔ {esc(t['name'])} (-{d}){' ☠️' if killed else ''}")
+
 
 
 
@@ -5829,11 +5865,11 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool):
         )
     else:
         body = (
-            f"🚽 <b>{esc(brand_name)} (v4.0.1)</b>\n"
+            f"🚽 <b>{esc(brand_name)} (v4.0.2)</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"• Сражайся 4×4, штурмуй <b>📷 Cam HQ / 🔊 Spk HQ</b> и бей <b>👹 Мирового Босса</b>!\n"
             f"• Вступай в <b>🏰 Кланы</b> (в «<b>🌐 Мультиплеер</b>»), качай 8 клановых зданий и побеждай в <b>🔥 Клановых Войнах</b>!\n"
-            f"• Крути <b>🧬 36 Трейтов</b> (вплоть до 🌀 Overlord & Celestial 0.1%) и лови <b>🕵️‍♂️ Странствующего Торговца</b> (раз в день на 10 мин., крейты -50%)!\n"
+            f"• Крути <b>🧬 38 Трейтов</b> (вплоть до 🌌 Singularity 0.05% & 👑 Sovereign 0.01%) и лови <b>🕵️‍♂️ Странствующего Торговца</b> (раз в день на 10 мин., крейты -50%)!\n"
             f"• Заходи в <b>🏛 Трейд Плазу</b> (Стенды, LF/FT, Трейды, 🎫 Геймпассы) и вводи промокоды через /promo!"
             f"{tg_note}{gift}\n\n"
             f"👇 Используй меню снизу (вернуть меню — /start)."
@@ -6411,7 +6447,7 @@ async def cb_prof_daily(cb: CallbackQuery):
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
     base_d = cfg_int("daily_base_coins")
-    coins = int((base_d + min(streak, 10) * 35) * c_mult * tb["coins"] * gp_coins * c_bon["coins_mult"])
+    coins = calc_additive_coins(base_coins=(base_d + min(streak, 10) * 35), gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], event_coins=c_mult)
     gems_won = 8 + min(streak, 7) * 3
     tok_bonus = 1 if streak % 7 == 0 else 0
     await db.update_user(uid, last_daily=now, daily_streak=streak)
@@ -6844,7 +6880,7 @@ async def render_traits_hub(target: Message | CallbackQuery, uid: int, flt: str 
         f"🧬 <b>МАСТЕРСКАЯ ТРЕЙТОВ — {flt_lbl} ({page + 1}/{tp})</b>",
         f"💎 Gems: <b>{u['gems']:,}</b> | 🧬 Токены: <b>{tokens}</b> | Цена: <b>{roll_gems} 💎</b> или <b>1 🧬</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"<i>Нажмите на юнита, чтобы выкрутить один из {len(TRAITS)} трейтов (x1 / x5 / x10 с Авто-стопом, до 🌀 Overlord & Celestial 0.1%)!</i>\n",
+        f"<i>Нажмите на юнита, чтобы выкрутить один из {len(TRAITS)} трейтов (x1 / x5 / x10 с Авто-стопом, до 🌌 Singularity 0.05% & 👑 Sovereign 0.01%)!</i>\n",
     ]
     rows: List[List[InlineKeyboardButton]] = [[
         InlineKeyboardButton(text="• 🛡 Колода •" if flt == "deck" else "🛡 Колода", callback_data="trh:hub:deck:0"),
@@ -7990,11 +8026,11 @@ async def render_clan_war(target: Message | CallbackQuery, uid: int):
     lines.extend([
         "",
         "🎁 <b>Награды конца недели (при вкладе ≥ 100 CP):</b>",
-        "• 🥇 1 место: +400💎, +5000💰, 10🧬, 5💎-пар., 1🎫 Ваучер",
-        "• 🥈 2 место: +250💎, +3000💰, 6🧬, 3💎-пар.",
-        "• 🥉 3 место: +160💎, +2000💰, 4🧬, 2💎-пар.",
-        "• 4–5: +100💎 +1200💰 +2🧬 | 6–10: +50💎 +600💰 +1🧬",
-        "• 🏆 MVP клана (#1 внутри Топ-5): +100💎 и +3🧬!",
+        "• 🥇 1 место: +550💎, +7500💰, 15🧬, 6💎-пар., 1🎫 Ваучер",
+        "• 🥈 2 место: +350💎, +4500💰, 10🧬, 4💎-пар.",
+        "• 🥉 3 место: +220💎, +3000💰, 7🧬, 3💎-пар.",
+        "• 4–5: +140💎 +1800💰 +4🧬 | 6–10: +75💎 +1000💰 +2🧬",
+        "• 🏆 MVP клана (#1 внутри Топ-5): +150💎 и +5🧬!",
         "",
         f"🎯 <b>Ваши личные вехи недели</b> (ваш вклад: <b>{my_cp:,} CP</b>):",
     ])
@@ -8210,9 +8246,9 @@ async def finish_clan_war_week(bot: Bot, force: bool = False) -> Tuple[bool, str
         for m in eligible:
             muid = m["user_id"]
             is_mvp = muid == mvp_uid
-            tot_g = rg + (100 if is_mvp else 0)
+            tot_g = rg + (150 if is_mvp else 0)
             tot_c = rc
-            tot_t = rtok + (3 if is_mvp else 0)
+            tot_t = rtok + (5 if is_mvp else 0)
             await db.add_gems(muid, tot_g)
             await db.add_coins(muid, tot_c)
             await db.add_trait_tokens(muid, tot_t)
@@ -8223,7 +8259,7 @@ async def finish_clan_war_week(bot: Bot, force: bool = False) -> Tuple[bool, str
                 pk = random.choice(list(GAMEPASSES.keys()))
                 await db.give_voucher(muid, pk)
                 gp_txt = f"\n🎫 Бонус за 1-е место: ваучер <b>{GAMEPASSES[pk][0]}</b>!"
-            mvp_txt = "\n🏆 <b>БОНУС MVP КЛАНА:</b> +100 💎 и +3 🧬 Токена!" if is_mvp else ""
+            mvp_txt = "\n🏆 <b>БОНУС MVP КЛАНА:</b> +150 💎 и +5 🧬 Токенов!" if is_mvp else ""
             rewarded_users += 1
             try:
                 await bot.send_message(
@@ -8710,7 +8746,7 @@ async def _deliver_battle_final(msg: Optional[Message], origin: Message, text: s
 
 
 def _sum_deck_trait_bonuses(deck: List[Dict[str, Any]]) -> Dict[str, float]:
-    """Считает экономические/инфект бонусы от трейтов в колоде (Golden, Overlord, Plague, Crystal Miner)."""
+    """Считает экономические/инфект бонусы от трейтов в колоде с жёсткими капами v4.0.2."""
     coins_pct = infect_pct = gem_ch = gem_flat = 0.0
     for c in deck:
         tr = get_trait(c.get("trait"))
@@ -8720,7 +8756,262 @@ def _sum_deck_trait_bonuses(deck: List[Dict[str, Any]]) -> Dict[str, float]:
         infect_pct += float(tr.get("infect_pct", 0))
         gem_ch += float(tr.get("gem_ch", 0))
         gem_flat += float(tr.get("gem_flat", 0))
+    # Жёсткие потолки v4.0.2 на всю колоду: +20% 💰, +10% шанс / +2 💎, +25% 🦠
+    coins_pct = min(20.0, coins_pct)
+    gem_ch = min(10.0, gem_ch)
+    gem_flat = min(2.0, gem_flat)
+    infect_pct = min(25.0, infect_pct)
     return {"coins_mult": 1.0 + coins_pct / 100.0, "infect_pct": infect_pct, "gem_ch": gem_ch, "gem_flat": gem_flat}
+
+
+def calc_additive_coins(
+    base_coins: float,
+    rank_mult: float = 1.0,
+    diff_mult: float = 1.0,
+    gp_coins: float = 1.0,
+    tree_coins: float = 1.0,
+    mod_coin_d: float = 0.0,
+    clan_coins: float = 1.0,
+    trait_coins: float = 1.0,
+    event_coins: float = 1.0,
+    is_endgame: bool = False,
+) -> int:
+    """
+    Новая формула монет v4.0.2 (сложение вместо перемножения):
+    Base * RankMult * DiffMult * DoubleCoins * max(0.25, 1 + SumBonuses) * battle_coins_mult.
+    """
+    sum_bonuses = (
+        max(0.0, float(tree_coins) - 1.0)
+        + float(mod_coin_d)
+        + max(0.0, float(clan_coins) - 1.0)
+        + max(0.0, float(trait_coins) - 1.0)
+        + max(0.0, float(event_coins) - 1.0)
+        + (0.15 if is_endgame else 0.0)
+    )
+    pool_mult = max(0.25, 1.0 + sum_bonuses)
+    total = float(base_coins) * float(rank_mult) * float(diff_mult) * float(gp_coins) * pool_mult * cfg_float("battle_coins_mult")
+    return max(10, int(round(total)))
+
+
+# -------------------- 🤖 ТРЁХУРОВНЕВАЯ ЗАЩИТА ОТ АВТОКЛИКЕРОВ (v4.0.2) --------------------
+
+AC_EMOJI_POOL: List[Tuple[str, str, str]] = [
+    ("fire",   "🔥", "🔥 Огонь"),
+    ("water",  "💧", "💧 Вода"),
+    ("clover", "🍀", "🍀 Клевер"),
+    ("bolt",   "⚡", "⚡ Молния"),
+    ("shield", "🛡", "🛡 Щит"),
+    ("skull",  "💀", "💀 Череп"),
+    ("star",   "🌟", "🌟 Звезда"),
+    ("target", "🎯", "🎯 Цель"),
+    ("ice",    "❄️", "❄️ Лёд"),
+    ("crown",  "👑", "👑 Корона"),
+]
+
+
+def _get_ac_state(uid: int) -> Dict[str, Any]:
+    store = get_ctx().ac_state
+    st = store.get(uid)
+    if st is None:
+        mn = max(5, cfg_int("anticlick_min_battles"))
+        mx = max(mn + 1, cfg_int("anticlick_max_battles"))
+        st = {
+            "last_end_ts": 0.0,
+            "intervals": [],
+            "battles_since": 0,
+            "next_check": random.randint(mn, mx),
+            "cd_until": 0.0,
+            "pending": None,
+        }
+        store[uid] = st
+    return st
+
+
+def _record_battle_end(uid: int) -> None:
+    """Фиксирует момент завершения боя для детектора ровных интервалов."""
+    _get_ac_state(uid)["last_end_ts"] = time.monotonic()
+
+
+def build_battle_fin_kb(again_text: str, again_cb: str, back_text: str, back_cb: str) -> InlineKeyboardMarkup:
+    """Уровень 1 анти-кликера: случайно меняет позицию кнопки «Ещё бой» и «В меню»."""
+    btn_again = InlineKeyboardButton(text=again_text, callback_data=again_cb)
+    btn_back = InlineKeyboardButton(text=back_text, callback_data=back_cb)
+    if cfg_int("anti_autoclicker") != 1:
+        return InlineKeyboardMarkup(inline_keyboard=[[btn_again, btn_back]])
+    layout = random.randint(0, 3)
+    if layout == 0:
+        rows = [[btn_again, btn_back]]
+    elif layout == 1:
+        rows = [[btn_back, btn_again]]
+    elif layout == 2:
+        rows = [[btn_again], [btn_back]]
+    else:
+        rows = [[btn_back], [btn_again]]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _create_ac_captcha(st: Dict[str, Any], resume_cb: str, reason: str, attempts: int = 0) -> Tuple[str, InlineKeyboardMarkup]:
+    chosen = random.sample(AC_EMOJI_POOL, 6)
+    target = random.choice(chosen)
+    random.shuffle(chosen)
+    tok = uuid.uuid4().hex[:8]
+    st["pending"] = {
+        "token": tok,
+        "target_key": target[0],
+        "target_label": target[2],
+        "attempts": attempts,
+        "resume_cb": resume_cb,
+        "reason": reason,
+    }
+    row1 = [InlineKeyboardButton(text=e[1], callback_data=f"ac:ans:{tok}:{e[0]}") for e in chosen[:3]]
+    row2 = [InlineKeyboardButton(text=e[1], callback_data=f"ac:ans:{tok}:{e[0]}") for e in chosen[3:]]
+    txt = (
+        f"🤖 <b>ПРОВЕРКА АНТИ-АВТОКЛИКЕР</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"Чтобы продолжить бой, нажмите на: <b>{target[2]}</b>\n"
+        f"Попытка: <b>{attempts + 1} / 3</b>\n"
+        f"<i>При 3 ошибках подряд бои блокируются на 10 минут.</i>"
+    )
+    return txt, InlineKeyboardMarkup(inline_keyboard=[row1, row2])
+
+
+async def _check_anti_autoclicker(cb: CallbackQuery, resume_cb: str) -> bool:
+    """
+    Уровни 2 и 3 анти-кликера.
+    Возвращает True, если можно сразу запускать бой, или False, если показана капча / действует КД.
+    """
+    if cfg_int("anti_autoclicker") != 1:
+        return True
+    uid = cb.from_user.id
+    st = _get_ac_state(uid)
+    now_e = time.time()
+    if st["cd_until"] > now_e:
+        left = int(st["cd_until"] - now_e)
+        await cb.answer(
+            f"🤖 Анти-кликер: бои заблокированы ещё на {fmt_time_left(left)}!",
+            show_alert=True,
+        )
+        return False
+
+    if st.get("pending"):
+        p = st["pending"]
+        txt, kb = _create_ac_captcha(st, resume_cb, p.get("reason", "check"), int(p.get("attempts", 0)))
+        await render_view(cb, txt, kb)
+        await cb.answer("🤖 Сначала пройдите короткую проверку!", show_alert=False)
+        return False
+
+    # Уровень 2: детектор подозрительно ровных интервалов (std < 0.70с за 5 боёв)
+    now_m = time.monotonic()
+    suspicious = False
+    if st["last_end_ts"] > 0:
+        gap = now_m - st["last_end_ts"]
+        if 0.2 <= gap <= 90.0:
+            st["intervals"].append(round(gap, 3))
+            if len(st["intervals"]) > 5:
+                st["intervals"] = st["intervals"][-5:]
+            if len(st["intervals"]) >= 5:
+                mean = sum(st["intervals"]) / len(st["intervals"])
+                var = sum((x - mean) ** 2 for x in st["intervals"]) / len(st["intervals"])
+                std = math.sqrt(var)
+                if std < 0.70:
+                    suspicious = True
+
+    st["battles_since"] = int(st.get("battles_since", 0)) + 1
+    if suspicious or st["battles_since"] >= int(st.get("next_check", 15)):
+        reason = "ровные интервалы" if suspicious else "плановая проверка"
+        txt, kb = _create_ac_captcha(st, resume_cb, reason, attempts=0)
+        await render_view(cb, txt, kb)
+        await cb.answer("🤖 Быстрая проверка в 1 клик!", show_alert=False)
+        return False
+    return True
+
+
+async def _launch_battle_by_cb(cb: CallbackQuery, resume_cb: str) -> bool:
+    """Запускает бой напрямую по сохранённому callback_data после успешной капчи."""
+    parts = resume_cb.split(":")
+    if parts[0] == "btl" and len(parts) >= 3:
+        diff_key = parts[2]
+        if diff_key not in DIFFICULTIES or not await db.list_cards():
+            await cb.answer("Режим или карты недоступны!", show_alert=True)
+            return False
+        deck = await _try_reserve_battle_slot(cb)
+        if deck:
+            asyncio.create_task(run_4v4_battle_task(get_ctx(), cb.message, cb.from_user.id, diff_key, deck))
+            return True
+    elif parts[0] == "hq" and len(parts) >= 4:
+        zone, diff_key = parts[2], parts[3]
+        zobj = get_hq_zone(zone)
+        if not zobj or not zobj.get("active", 1) or diff_key not in HQ_DIFFS:
+            await cb.answer("Локация недоступна!", show_alert=True)
+            return False
+        stage = await db.get_hq_stage(zone, diff_key)
+        if not stage or not await db.list_hq_enemies(zone=zone):
+            await cb.answer("Этап локации или враги не настроены!", show_alert=True)
+            return False
+        deck = await _try_reserve_battle_slot(cb)
+        if deck:
+            asyncio.create_task(run_hq_battle_task(get_ctx(), cb.message, cb.from_user.id, zone, diff_key, deck))
+            return True
+    elif parts[0] == "tg" and len(parts) >= 3:
+        mode_key = parts[2]
+        if cfg_str("tg_enabled") != "1" or mode_key not in TG_MODES or not cfg_id_list(f"tg_enemies_{mode_key}"):
+            await cb.answer("Ивент-режим недоступен!", show_alert=True)
+            return False
+        deck = await _try_reserve_battle_slot(cb)
+        if deck:
+            asyncio.create_task(run_tg_battle_task(get_ctx(), cb.message, cb.from_user.id, mode_key, deck))
+            return True
+    return False
+
+
+@router.callback_query(F.data.startswith("ac:ans:"))
+async def cb_ac_answer(cb: CallbackQuery):
+    """Обработчик 1-клик Эмодзи-капчи анти-автокликера."""
+    _, _, tok, picked = cb.data.split(":")
+    uid = cb.from_user.id
+    st = _get_ac_state(uid)
+    pend = st.get("pending")
+    if not pend or pend.get("token") != tok:
+        await cb.answer("Проверка устарела — нажмите «Играть» снова.", show_alert=False)
+        return
+
+    if picked == pend["target_key"]:
+        resume_cb = pend["resume_cb"]
+        st["pending"] = None
+        st["battles_since"] = 0
+        st["intervals"] = []
+        mn = max(5, cfg_int("anticlick_min_battles"))
+        mx = max(mn + 1, cfg_int("anticlick_max_battles"))
+        st["next_check"] = random.randint(mn, mx)
+        if await _launch_battle_by_cb(cb, resume_cb):
+            try:
+                await cb.answer("✅ Проверка пройдена! Запускаем бой...")
+            except Exception:
+                pass
+        return
+
+    attempts = int(pend.get("attempts", 0)) + 1
+    if attempts >= 3:
+        st["pending"] = None
+        st["cd_until"] = time.time() + 600.0
+        st["intervals"] = []
+        st["battles_since"] = 0
+        try:
+            await db.log_admin(uid, f"🤖 Анти-кликер: КД 10м игроку {uid} (3 промаха капчи, причина: {pend.get('reason', '')})")
+        except Exception:
+            pass
+        await render_view(
+            cb,
+            "🚫 <b>СРАБОТАЛА ЗАЩИТА ОТ АВТОКЛИКЕРА!</b>\n"
+            "Вы ошиблись 3 раза подряд. Доступ к боям временно ограничен на <b>10 минут</b>.",
+        )
+        await cb.answer("🚫 3 ошибки! КД на бои 10 минут.", show_alert=True)
+        return
+
+    txt, kb = _create_ac_captcha(st, pend["resume_cb"], pend.get("reason", "check"), attempts=attempts)
+    await render_view(cb, txt, kb)
+    await cb.answer(f"❌ Неверно! Осталось попыток: {3 - attempts}", show_alert=False)
+
 
 
 @router.callback_query(F.data.startswith("btl:go:"))
@@ -8730,6 +9021,8 @@ async def cb_btl_go(cb: CallbackQuery):
         return
     if not await db.list_cards():
         await cb.answer("В базе пока нет ни одной карты!", show_alert=True)
+        return
+    if not await _check_anti_autoclicker(cb, cb.data):
         return
     deck = await _try_reserve_battle_slot(cb)
     if not deck:
@@ -8752,6 +9045,8 @@ async def cb_hq_go(cb: CallbackQuery):
     if not stage or not await db.list_hq_enemies(zone=zone):
         await cb.answer("Этап локации или враги не настроены!", show_alert=True)
         return
+    if not await _check_anti_autoclicker(cb, cb.data):
+        return
     deck = await _try_reserve_battle_slot(cb)
     if not deck:
         return
@@ -8772,6 +9067,8 @@ async def cb_tg_go(cb: CallbackQuery):
     if mode_key not in TG_MODES or not cfg_id_list(f"tg_enemies_{mode_key}"):
         await cb.answer("Враги для этой сложности ивента не настроены!", show_alert=True)
         return
+    if not await _check_anti_autoclicker(cb, cb.data):
+        return
     deck = await _try_reserve_battle_slot(cb)
     if not deck:
         return
@@ -8781,6 +9078,7 @@ async def cb_tg_go(cb: CallbackQuery):
         pass
     ctx = get_ctx()
     asyncio.create_task(run_tg_battle_task(ctx, cb.message, cb.from_user.id, mode_key, deck))
+
 
 
 async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, diff_key: str, deck: List[Dict[str, Any]]) -> None:
@@ -8822,8 +9120,9 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
         mod_inf_b = sum(v[3] for k, v in BATTLE_MODS.items() if mods.get(k)) if is_capture_enabled() else 0
         mod_xp_d = sum(v[4].get("xp", 0.0) for k, v in BATTLE_MODS.items() if mods.get(k))
         mod_gem_d = sum(v[4].get("gem_ch", 0.0) for k, v in BATTLE_MODS.items() if mods.get(k))
-        enemy_crit_ch = 0.25 if mods.get("mod_enemy_crit") else 0.0
+        enemy_crit_ch = 0.40 if mods.get("mod_enemy_crit") else 0.0
         battle_flags = {
+            "enemy_crit_mult": 1.8 if mods.get("mod_enemy_crit") else 1.5,
             "enemy_vamp": bool(mods.get("mod_enemy_vamp")),
             "curse_heal": bool(mods.get("mod_curse_heal")),
             "fire_arena": bool(mods.get("mod_fire_arena")),
@@ -8839,13 +9138,13 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             return
         if mods.get("mod_enemy_hp"):
             for e in t2:
-                e["hp"] = int(e["hp"] * 1.5)
+                e["hp"] = int(e["hp"] * 2.2)
                 e["max_hp"] = e["hp"]
         if mods.get("mod_enemy_stats"):
             for e in t2:
-                e["hp"] = int(e["hp"] * 1.25)
+                e["hp"] = int(e["hp"] * 1.65)
                 e["max_hp"] = e["hp"]
-                e["atk"] = int(e["atk"] * 1.25)
+                e["atk"] = int(e["atk"] * 1.65)
 
         logs: List[str] = []
         apply_boosters_team(t1, u["full_name"], logs)
@@ -8883,18 +9182,33 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 winner = 1
                 break
 
-            perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, crit_ch, True, tb["slot1_actions"], 0.0, battle_flags)
-            if not any(x["hp"] > 0 for x in t2):
-                winner = 1
-                break
-            if mods.get("mod_enemy_regen"):
-                for e in t2:
-                    if e["hp"] > 0 and e["hp"] < e["max_hp"]:
-                        e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * 0.05)))
-            perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, enemy_crit_ch, True, 1, smart_focus, battle_flags)
-            if not any(x["hp"] > 0 for x in t1):
-                winner = 2
-                break
+            if mods.get("mod_glass_cannon"):
+                # Стеклянная пушка v4.0.2: враги ходят ПЕРВЫМИ
+                if mods.get("mod_enemy_regen"):
+                    for e in t2:
+                        if e["hp"] > 0 and e["hp"] < e["max_hp"]:
+                            e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * 0.12)))
+                perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, enemy_crit_ch, True, 1, smart_focus, battle_flags)
+                if not any(x["hp"] > 0 for x in t1):
+                    winner = 2
+                    break
+                perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, crit_ch, True, tb["slot1_actions"], 0.0, battle_flags)
+                if not any(x["hp"] > 0 for x in t2):
+                    winner = 1
+                    break
+            else:
+                perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, crit_ch, True, tb["slot1_actions"], 0.0, battle_flags)
+                if not any(x["hp"] > 0 for x in t2):
+                    winner = 1
+                    break
+                if mods.get("mod_enemy_regen"):
+                    for e in t2:
+                        if e["hp"] > 0 and e["hp"] < e["max_hp"]:
+                            e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * 0.12)))
+                perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, total_inf_bonus, eff_inf_mult, enemy_crit_ch, True, 1, smart_focus, battle_flags)
+                if not any(x["hp"] > 0 for x in t1):
+                    winner = 2
+                    break
 
             now_t = time.monotonic()
             min_gap = 1.4 if edits_count == 0 else max(delay, 3.0)
@@ -8933,13 +9247,19 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
 
         fresh_u = await db.get_user(uid)
         if winner == 1:
-            eg_coin_m = 1.25 if is_endgame else 1.0
             coins_won = max(
                 20,
-                int(
-                    random.randint(35, 85) * r_rew_mult * d_rew_scale * max(0.2, 1.0 + mod_coin_d)
-                    * c_event_mult * tb["coins"] * gp_coins * c_bon["coins_mult"] * tr_bon["coins_mult"]
-                    * eg_coin_m * cfg_float("battle_coins_mult")
+                calc_additive_coins(
+                    base_coins=random.randint(35, 80),
+                    rank_mult=r_rew_mult,
+                    diff_mult=d_rew_scale,
+                    gp_coins=gp_coins,
+                    tree_coins=tb["coins"],
+                    mod_coin_d=mod_coin_d,
+                    clan_coins=c_bon["coins_mult"],
+                    trait_coins=tr_bon["coins_mult"],
+                    event_coins=c_event_mult,
+                    is_endgame=is_endgame,
                 ),
             )
             base_tr = random.randint(1, 2) if rank_idx >= 29 else max(5, 18 - int((rank_idx / 28) * 11))
@@ -9015,7 +9335,8 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 f"💥 Урон: <b>{int(total_dmg):,}</b> (карты получили опыт!)",
             ]
 
-        fin_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚔️ Ещё бой", callback_data=f"btl:go:{diff_key}"), InlineKeyboardButton(text="🔙 В меню боя", callback_data="btl:hub")]])
+        _record_battle_end(uid)
+        fin_kb = build_battle_fin_kb("⚔️ Ещё бой", f"btl:go:{diff_key}", "🔙 В меню боя", "btl:hub")
         await _deliver_battle_final(msg, origin, "\n".join(res_lines), fin_kb, flood_until)
     except Exception as exc:
         logger.exception("Battle error: %s", exc)
@@ -9143,9 +9464,13 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         fresh_u = await db.get_user(uid)
         if winner == 1:
             c_min, c_max = max(1, int(stage["coins_min"])), max(1, int(stage["coins_max"]))
-            coins_won = max(
-                10,
-                int(round(random.randint(c_min, max(c_min, c_max)) * c_event_mult * tb["coins"] * gp_coins * c_bon["coins_mult"] * tr_bon["coins_mult"] * cfg_float("battle_coins_mult"))),
+            coins_won = calc_additive_coins(
+                base_coins=random.randint(c_min, max(c_min, c_max)),
+                gp_coins=gp_coins,
+                tree_coins=tb["coins"],
+                clan_coins=c_bon["coins_mult"],
+                trait_coins=tr_bon["coins_mult"],
+                event_coins=c_event_mult,
             )
             g_min, g_max = max(0, int(stage["gems_min"])), max(0, int(stage["gems_max"]))
             gems_won = int(round(random.randint(g_min, max(g_min, g_max)) * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"]) if g_max > 0 else 0
@@ -9210,7 +9535,8 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             await db.update_user(uid, losses=fresh_u["losses"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1))
             res_lines = [f"💀 <b>ПОРАЖЕНИЕ В {esc(zone_title.upper())} ({d_label})</b>", "━━━━━━━━━━━━━━━━━━", f"🏆 Кубки: <b>-{tr_lost}</b>" if tr_lost else "🛡 Кубки не сняты.", f"💥 Урон: <b>{int(total_dmg):,}</b>"]
 
-        fin_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚔️ Ещё штурм", callback_data=f"hq:go:{zone}:{diff_key}"), InlineKeyboardButton(text=f"🔙 В {zone_title}", callback_data=f"hq:hub:{zone}")]])
+        _record_battle_end(uid)
+        fin_kb = build_battle_fin_kb("⚔️ Ещё штурм", f"hq:go:{zone}:{diff_key}", f"🔙 В {zone_title}", f"hq:hub:{zone}")
         await _deliver_battle_final(msg, origin, "\n".join(res_lines), fin_kb, flood_until)
     except Exception as exc:
         logger.exception("HQ battle error: %s", exc)
@@ -9348,7 +9674,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 await db.add_user_currency(uid, tg_cur_id, legs_won)
             new_bal = await db.get_user_currency_bal(uid, tg_cur_id) if tg_cur_id > 0 else 0
             base_c = {"easy": 35, "med": 70, "hard": 130}.get(mode_key, 40)
-            coins_won = int(round(base_c * c_event_mult * tb["coins"] * gp_coins * c_bon["coins_mult"] * tr_bon["coins_mult"] * cfg_float("battle_coins_mult")))
+            coins_won = calc_additive_coins(base_coins=base_c, gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult)
             await db.add_coins(uid, coins_won)
             await db.add_quest_progress(uid, "wins", 1)
             cp_gained = await _award_clan_war_cp_with_traits(uid, 10, deck)
@@ -9408,7 +9734,8 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             await db.update_user(uid, losses=fresh_u["losses"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1))
             res_lines = [f"💀 <b>ПОРАЖЕНИЕ В ИВЕНТЕ ({m_name})</b>", "━━━━━━━━━━━━━━━━━━", "🛡 Кубки в ивенте не снимаются!", f"💥 Урон: <b>{int(total_dmg):,}</b>"]
 
-        fin_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚔️ Ещё бой", callback_data=f"tg:go:{mode_key}"), InlineKeyboardButton(text="🔙 К ивент-боям", callback_data="tg:hub")]])
+        _record_battle_end(uid)
+        fin_kb = build_battle_fin_kb("⚔️ Ещё бой", f"tg:go:{mode_key}", "🔙 К ивент-боям", "tg:hub")
         await _deliver_battle_final(msg, origin, "\n".join(res_lines), fin_kb, flood_until)
     except Exception as exc:
         logger.exception("Event battle error: %s", exc)
@@ -10942,14 +11269,15 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
 
         weak = wb.get("weakness_class") or "Fire"
         booster_mult, b_applied = 1.0, 0
-        aura_mult = 1.0
+        max_aura_pct = 0.0
         for c in deck:
             if has_class(c, "Booster") and b_applied < MAX_BOOSTERS_IN_DECK:
                 b_applied += 1
                 booster_mult *= calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])["b_dmg"]
             ctr = get_trait(c.get("trait"))
-            if ctr and ctr.get("aura_pct"):
-                aura_mult *= 1.0 + float(ctr["aura_pct"]) / 100.0
+            if ctr and float(ctr.get("aura_pct", 0)) > max_aura_pct:
+                max_aura_pct = float(ctr["aura_pct"])
+        aura_mult = 1.0 + max_aura_pct / 100.0
 
         aoe_splash_dmg, other_dmg, shield_bonus_dmg = 0.0, 0.0, 0.0
         for c in deck:
@@ -11167,7 +11495,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     )
 
     txt = (
-        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.0.1)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.0.2)</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"👥 Игроков: <b>{st['users']}</b> | 🏰 Кланов: <b>{st['clans']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
         f"📦 Крейтов: <b>{st['crates']}</b> | 🏛 Стендов: <b>{st['booths']}</b> | 🎟 Промо: <b>{st['promos']}</b>\n"
         f"{cb_line}"
