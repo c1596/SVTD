@@ -155,6 +155,8 @@ DEFAULT_MENU_BUTTONS: Dict[str, str] = {
     "index": "📖 Индекс",
     "tree": "🌳 Дерево",
     "bp": "🎟 Батлпасс",
+    "ev_shop": "🏪 Ивент-Магазин",
+    "ev_report": "📜 Баг-репорт",
     "plaza": "🏛 Плаза",
     "traits": "🧬 Трейты",
     "quests": "📜 Квесты",
@@ -7072,9 +7074,7 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     if len(row4) == 3:
         rows.append([row4[1], row4[2]])
     if cfg_str("tg_enabled") == "1":
-        rows.append([KeyboardButton(text=b["bp"]), KeyboardButton(text=b["event"])])
-    else:
-        rows.append([KeyboardButton(text=b["bp"])])
+        rows.append([KeyboardButton(text=b["event"])])
 
     return ReplyKeyboardMarkup(
         keyboard=rows,
@@ -7085,23 +7085,24 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
 
 
 def event_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
+    """Отдельная клавиатура внутри ивента: Бои, Крейт, Батлпасс, Ивент-Магазин, Баг-репорт и базовые кнопки."""
     b = get_brand_buttons()
-    row2 = [KeyboardButton(text=b["deck"])]
-    if is_admin:
-        row2.append(KeyboardButton(text=b["admin"]))
-    row2.append(KeyboardButton(text=b["inv"]))
-
     rows = [
-        [KeyboardButton(text=b["play"]), KeyboardButton(text=b["crates"]), KeyboardButton(text=b["profile"])],
-        row2,
-        [KeyboardButton(text=b["exit_event"])],
+        [KeyboardButton(text=b.get("play", "⚔️ Играть")), KeyboardButton(text=b.get("crates", "📦 Крейты"))],
+        [KeyboardButton(text=b.get("bp", "🎟 Батлпасс")), KeyboardButton(text=b.get("ev_shop", "🏪 Ивент-Магазин"))],
+        [KeyboardButton(text=b.get("ev_report", "📜 Баг-репорт")), KeyboardButton(text=b.get("deck", "🛡 Колода"))],
+        [KeyboardButton(text=b.get("inv", "🎒 Инвентарь")), KeyboardButton(text=b.get("profile", "👤 Профиль"))],
     ]
+    exit_row = [KeyboardButton(text=b.get("exit_event", "🔙 Выйти из ивента"))]
+    if is_admin:
+        exit_row.append(KeyboardButton(text=b.get("admin", "⚙️ Админ-панель")))
+    rows.append(exit_row)
     return ReplyKeyboardMarkup(
         keyboard=rows,
         resize_keyboard=True,
-        is_persistent=False,
-        input_field_placeholder=f"{cfg_str('tg_name') or '🦃 Event'}...",
+        input_field_placeholder=f"{cfg_str('tg_name') or '🪲 Bug Event'}...",
     )
+
 
 
 def is_user_in_event(u: Optional[Dict[str, Any]]) -> bool:
@@ -7369,7 +7370,6 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
     merch_btn = [InlineKeyboardButton(text="🕵️‍♂️ Торговец ЗДЕСЬ!", callback_data="merch:home")] if merch else []
 
     kb_rows = [
-        [InlineKeyboardButton(text="🎟 Battle Pass (30 ур., PNG)", callback_data="bp:home")],
         [InlineKeyboardButton(text="📰 Апдейт-логи (/updatelog)", callback_data="ulog:0"), InlineKeyboardButton(text="🎟 Промокод", callback_data="promo:ask")],
     ]
     if merch_btn:
@@ -7437,18 +7437,13 @@ async def menu_enter_event(message: Message, state: FSMContext, is_admin: bool):
         f"<b>{esc(tg_name)}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"⚡ Добро пожаловать в ивентовый режим!\n\n"
-        f"• В «<b>{esc(get_menu_btn('play'))}</b>» — 3 ивентовых мода + 🎲 <b>{fmt_pct(cfg_float('bug_chance_pct'))}% шанс Бага боя</b> (🐞 Жук / 💾 Дюп x2 / 🔀 Инверсия)!\n"
-        f"• Баланс: <b>{bal:,} {esc(cur_name)}</b> | 📦 Крейт: {cr_txt}\n"
-        f"• 🏪 В <b>Ивент-Магазине</b> ждут паки 🧬/💎/🎟 и 👑 <b>Гарантированный юнит</b> + 📜 <b>Баг-репорт дня</b>!\n\n"
+        f"• «<b>{esc(get_menu_btn('play'))}</b>» — 3 ивентовых мода + 🎲 <b>{fmt_pct(cfg_float('bug_chance_pct'))}% шанс Бага боя</b>!\n"
+        f"• «<b>{esc(get_menu_btn('crates'))}</b>» — ивентовый крейт: {cr_txt}\n"
+        f"• «<b>{esc(get_menu_btn('bp'))}</b>» — Battle Pass на 30 уровней (живой PNG)\n"
+        f"• «<b>{esc(get_menu_btn('ev_shop'))}</b>» — паки и 👑 Гарантированный юнит (баланс: <b>{bal:,} {esc(cur_name)}</b>)\n"
+        f"• «<b>{esc(get_menu_btn('ev_report'))}</b>» — ежедневный контракт дня и эффекты багов\n\n"
         f"👇 Вернуться обратно — «<b>{esc(get_menu_btn('exit_event'))}</b>».",
         reply_markup=event_reply_kb(is_admin),
-    )
-    await message.answer(
-        "⚡ <i>Быстрый переход по ивенту:</i>",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="⚔️ Бои и Баг-репорт", callback_data="tg:hub"),
-            InlineKeyboardButton(text="🏪 Ивент-Магазин", callback_data="evsh:home"),
-        ]]),
     )
 
 
@@ -18116,6 +18111,73 @@ async def cb_evsh_bclaim(cb: CallbackQuery):
     _, msg = await db.claim_bug_daily_contract(cb.from_user.id)
     await cb.answer(msg, show_alert=True)
     await render_tg_battle_hub(cb, cb.from_user.id)
+
+
+async def render_bug_daily_view(target: Message | CallbackQuery, uid: int):
+    """Отдельный экран ежедневного контракта «📜 Баг-репорт» и сводки Багов боя."""
+    tg_name = cfg_str("tg_name") or "🪲 Bug Event"
+    ev_cur_id = cfg_int("tg_currency_id")
+    cur_obj = await db.get_currency(ev_cur_id) if ev_cur_id else None
+    cur_name = cur_obj["name"] if cur_obj else "🪲 Bug Bytes"
+    bq = await db.get_bug_daily_state(uid)
+    bq_bar = make_bar(bq["progress"], bq["target"], 10)
+    bq_st = "✅ Сдан!" if bq["claimed"] else ("🎁 ГОТОВ К СБОРУ!" if bq["progress"] >= bq["target"] else f"{bq['progress']}/{bq['target']}")
+    bug_ch = cfg_float("bug_chance_pct")
+
+    lines = [
+        f"📜 <b>БАГ-РЕПОРТ ДНЯ — {esc(tg_name)}</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🎯 Контракт: <b>{bq['title']}</b>",
+        f"📊 Прогресс: {bq_bar} <b>{bq_st}</b>",
+        f"🎁 Награда: <b>+{bq['rew_ev']} {esc(cur_name)}</b> и <b>+{bq['rew_bp']} 🎟 BP XP</b>",
+        "",
+        f"🎲 <b>Случайные «Баги боя» (шанс {fmt_pct(bug_ch)}%):</b>",
+    ]
+    for _, (b_ttl, b_desc) in BUG_BATTLE_ANOMALIES.items():
+        lines.append(f"• <b>{b_ttl}:</b> <i>{b_desc}</i>")
+
+    rows: List[List[InlineKeyboardButton]] = []
+    if not bq["claimed"] and bq["progress"] >= bq["target"]:
+        rows.append([InlineKeyboardButton(text=f"🎁 Сдать Баг-репорт (+{bq['rew_ev']} | +{bq['rew_bp']} BP)", callback_data="evsh:bclaim_v")])
+    rows.append([
+        InlineKeyboardButton(text="⚔️ В бой (ивент)", callback_data="tg:hub"),
+        InlineKeyboardButton(text="🔄 Обновить", callback_data="evsh:bview"),
+    ])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.message(MenuBtnFilter("ev_shop", {"🏪 Ивент-Магазин", "🏪 Магазин"}))
+async def menu_event_shop(m: Message, state: FSMContext):
+    await state.clear()
+    if cfg_str("tg_enabled") != "1":
+        await m.answer("❌ Ивент сейчас отключён!")
+        return
+    await render_event_shop(m, m.from_user.id)
+
+
+@router.message(MenuBtnFilter("ev_report", {"📜 Баг-репорт", "📜 Контракт"}))
+async def menu_event_report(m: Message, state: FSMContext):
+    await state.clear()
+    if cfg_str("tg_enabled") != "1":
+        await m.answer("❌ Ивент сейчас отключён!")
+        return
+    await render_bug_daily_view(m, m.from_user.id)
+
+
+@router.callback_query(F.data == "evsh:bview")
+async def cb_evsh_bview(cb: CallbackQuery):
+    if cfg_str("tg_enabled") != "1":
+        await cb.answer("Ивент сейчас отключён!", show_alert=True)
+        return
+    await render_bug_daily_view(cb, cb.from_user.id)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "evsh:bclaim_v")
+async def cb_evsh_bclaim_v(cb: CallbackQuery):
+    _, msg = await db.claim_bug_daily_contract(cb.from_user.id)
+    await cb.answer(msg, show_alert=True)
+    await render_bug_daily_view(cb, cb.from_user.id)
 
 
 # -------------------- ⚙️ АДМИН: BUG EVENT НАСТРОЙКИ И ПРЕСЕТ --------------------
