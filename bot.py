@@ -1495,7 +1495,10 @@ def _get_font(size: int) -> Any:
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
         "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
         "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/verdanab.ttf",
+        "C:/Windows/Fonts/tahomabd.ttf",
         "C:/Windows/Fonts/segoeui.ttf",
     ):
         if os.path.exists(path):
@@ -1880,81 +1883,226 @@ def bp_calc_level(xp: int) -> Tuple[int, int, int]:
     return lvl, x % BP_XP_PER_LEVEL, BP_XP_PER_LEVEL
 
 
-def _draw_bp_reward_icon(draw: ImageDraw.ImageDraw, cx: float, cy: float, kind: str, dim: bool) -> None:
-    """Рисует чёткую векторную иконку награды Battle Pass на Pillow (без эмодзи-квадратов)."""
-    def tone(rgb: Tuple[int, int, int]) -> Tuple[int, int, int]:
-        return tuple(max(22, int(c * 0.40)) for c in rgb) if dim else rgb
+def _bp_shadow_text(
+    draw: ImageDraw.ImageDraw,
+    pos: Tuple[float, float],
+    text: str,
+    font: Any,
+    fill: Tuple[int, int, int],
+    shadow: Tuple[int, int, int] = (10, 12, 20),
+    anchor: str = "mm",
+    dy: int = 4,
+    outline: int = 0,
+) -> None:
+    """Чистая игровая типографика с мягкой объёмной тенью (без мыльной 9-точечной обводки)."""
+    x, y = pos
+    if dy > 0:
+        draw.text((x, y + dy), text, font=font, fill=shadow, anchor=anchor)
+        draw.text((x + 2, y + dy), text, font=font, fill=shadow, anchor=anchor)
+    if outline > 0:
+        for ox, oy in ((-outline, 0), (outline, 0), (0, -outline), (0, outline)):
+            draw.text((x + ox, y + oy), text, font=font, fill=shadow, anchor=anchor)
+    draw.text((x, y), text, font=font, fill=fill, anchor=anchor)
+
+
+def _bp_vgrad_box(
+    img: Image.Image,
+    box: Tuple[int, int, int, int],
+    radius: int,
+    top_rgb: Tuple[int, int, int],
+    bot_rgb: Tuple[int, int, int],
+) -> None:
+    """Рисует гладкий вертикальный градиент внутри скруглённого прямоугольника."""
+    x1, y1, x2, y2 = box
+    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+    grad = Image.new("RGB", (1, bh))
+    px = grad.load()
+    for yy in range(bh):
+        t = yy / max(1, bh - 1)
+        px[0, yy] = (
+            int(top_rgb[0] + (bot_rgb[0] - top_rgb[0]) * t),
+            int(top_rgb[1] + (bot_rgb[1] - top_rgb[1]) * t),
+            int(top_rgb[2] + (bot_rgb[2] - top_rgb[2]) * t),
+        )
+    grad = grad.resize((bw, bh), getattr(Image, "Resampling", Image).BILINEAR)
+    mask = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius, fill=255)
+    img.paste(grad, (x1, y1), mask)
+
+
+def _bp_draw_sparkle(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color: Tuple[int, int, int] = (255, 255, 255)) -> None:
+    """4-лучевая глянцевая звезда-блик."""
+    ir = r * 0.28
+    pts = [
+        (cx, cy - r), (cx + ir, cy - ir), (cx + r, cy), (cx + ir, cy + ir),
+        (cx, cy + r), (cx - ir, cy + ir), (cx - r, cy), (cx - ir, cy - ir),
+    ]
+    draw.polygon(pts, fill=color)
+
+
+def _bp_draw_crown(draw: ImageDraw.ImageDraw, cx: float, cy: float, s: float = 1.0) -> None:
+    pts = [
+        (cx - 26 * s, cy + 16 * s), (cx - 32 * s, cy - 14 * s),
+        (cx - 12 * s, cy + 2 * s),  (cx, cy - 22 * s),
+        (cx + 12 * s, cy + 2 * s),  (cx + 32 * s, cy - 14 * s),
+        (cx + 26 * s, cy + 16 * s),
+    ]
+    draw.polygon(pts, fill=(255, 212, 48), outline=(120, 68, 8))
+    draw.line(pts + [pts[0]], fill=(120, 68, 8), width=max(2, int(4 * s)))
+    draw.rounded_rectangle([cx - 27 * s, cy + 11 * s, cx + 27 * s, cy + 21 * s], radius=int(4 * s), fill=(224, 152, 18), outline=(120, 68, 8), width=max(2, int(3 * s)))
+    for ox, oy in ((-32 * s, -15 * s), (0, -23 * s), (32 * s, -15 * s)):
+        draw.ellipse([cx + ox - 5 * s, cy + oy - 5 * s, cx + ox + 5 * s, cy + oy + 5 * s], fill=(255, 245, 170), outline=(120, 68, 8), width=2)
+    draw.ellipse([cx - 5 * s, cy + 12 * s, cx + 5 * s, cy + 20 * s], fill=(235, 58, 92))
+
+
+def _bp_draw_lock_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float, gold: bool = False) -> None:
+    """Аккуратный игровой значок замка в углу карточки."""
+    bg = (74, 48, 22) if gold else (34, 42, 62)
+    bd = (242, 198, 72) if gold else (126, 146, 186)
+    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=bg, outline=bd, width=4)
+    shackle = (255, 224, 118) if gold else (210, 222, 242)
+    body = (248, 188, 38) if gold else (188, 202, 226)
+    draw.arc([cx - 11, cy - 17, cx + 11, cy + 3], start=180, end=360, fill=shackle, width=5)
+    draw.rounded_rectangle([cx - 14, cy - 5, cx + 14, cy + 15], radius=5, fill=body, outline=(36, 26, 16), width=3)
+    draw.ellipse([cx - 3, cy + 2, cx + 3, cy + 8], fill=(36, 26, 16))
+
+
+def _bp_draw_check_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float) -> None:
+    """Сочная зелёная печать-галочка для собранных наград."""
+    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(32, 196, 102), outline=(205, 255, 222), width=4)
+    draw.line([(cx - 12, cy + 1), (cx - 3, cy + 11), (cx + 13, cy - 10)], fill=(255, 255, 255), width=7, joint="curve")
+
+
+def _draw_bp_reward_icon(draw: ImageDraw.ImageDraw, cx: float, cy: float, kind: str) -> None:
+    """Рисует сочную многослойную векторную иконку награды в 2x масштабе (с бликами и объёмом)."""
+    # Мягкая тень под иконкой
+    draw.ellipse([cx - 48, cy + 38, cx + 48, cy + 58], fill=(12, 16, 28))
 
     if kind == "coins":
-        draw.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], fill=tone((255, 205, 38)), outline=tone((150, 96, 12)), width=4)
-        draw.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], outline=tone((255, 240, 145)), width=2)
-        _draw_text_outlined(draw, (cx, cy + 1), "$", _get_font(26), tone((255, 250, 195)), stroke=2)
+        # Стопка объёмных золотых монет
+        for dy in (18, 2, -14):
+            draw.ellipse([cx - 44, cy + dy - 18, cx + 44, cy + dy + 22], fill=(184, 114, 12), outline=(92, 52, 6), width=4)
+            draw.ellipse([cx - 44, cy + dy - 24, cx + 44, cy + dy + 14], fill=(255, 204, 34), outline=(140, 82, 10), width=4)
+            draw.ellipse([cx - 32, cy + dy - 16, cx + 32, cy + dy + 6], outline=(255, 240, 152), width=3)
+        _bp_shadow_text(draw, (cx, cy - 19), "$", _get_font(36), (255, 250, 208), shadow=(148, 86, 10), dy=3)
+        _bp_draw_sparkle(draw, cx + 38, cy - 30, 14, (255, 250, 195))
+
     elif kind == "gems":
-        _draw_gem_icon(draw, cx, cy, 24)
-        if dim:
-            draw.polygon([(cx, cy - 24), (cx + 19, cy), (cx, cy + 24), (cx - 19, cy)], fill=(38, 86, 106), outline=(18, 42, 58))
+        # Настоящий 6-гранный игровой кристалл (стиль Brawl Stars / Clash)
+        top = (cx, cy - 52)
+        ul = (cx - 38, cy - 16)
+        ur = (cx + 38, cy - 16)
+        ll = (cx - 28, cy + 30)
+        lr = (cx + 28, cy + 30)
+        bot = (cx, cy + 50)
+        mid_l = (cx - 16, cy - 8)
+        mid_r = (cx + 16, cy - 8)
+        mid_b = (cx, cy + 20)
+        draw.polygon([top, ur, lr, bot, ll, ul], fill=(20, 148, 212), outline=(8, 46, 86))
+        draw.polygon([top, ul, mid_l], fill=(145, 242, 255))
+        draw.polygon([top, mid_l, mid_r], fill=(195, 252, 255))
+        draw.polygon([top, mid_r, ur], fill=(82, 216, 252))
+        draw.polygon([ul, mid_l, mid_b, ll], fill=(42, 182, 238))
+        draw.polygon([mid_l, mid_r, mid_b], fill=(104, 230, 255))
+        draw.polygon([mid_r, ur, lr, mid_b], fill=(26, 152, 218))
+        draw.polygon([ll, mid_b, bot], fill=(16, 114, 186))
+        draw.polygon([mid_b, lr, bot], fill=(12, 92, 160))
+        outline_pts = [top, ur, lr, bot, ll, ul, top]
+        draw.line(outline_pts, fill=(10, 48, 88), width=5, joint="curve")
+        _bp_draw_sparkle(draw, cx - 22, cy - 32, 16, (255, 255, 255))
+
     elif kind == "tokens":
-        pts_a = [(cx - 14, cy - 22), (cx + 14, cy - 7), (cx - 14, cy + 7), (cx + 14, cy + 22)]
-        pts_b = [(cx + 14, cy - 22), (cx - 14, cy - 7), (cx + 14, cy + 7), (cx - 14, cy + 22)]
-        draw.line(pts_a, fill=tone((115, 245, 255)), width=6)
-        draw.line(pts_b, fill=tone((195, 110, 255)), width=6)
-        for py in (-14, 0, 14):
-            draw.line([(cx - 10, cy + py), (cx + 10, cy + py)], fill=tone((255, 242, 165)), width=3)
+        # Светящийся медальон-токен со спиралью ДНК
+        draw.ellipse([cx - 48, cy - 48, cx + 48, cy + 48], fill=(42, 26, 92), outline=(146, 98, 255), width=6)
+        draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38], fill=(24, 18, 56), outline=(86, 235, 255), width=4)
+        pts_a = [(cx - 18, cy - 28), (cx + 18, cy - 9), (cx - 18, cy + 9), (cx + 18, cy + 28)]
+        pts_b = [(cx + 18, cy - 28), (cx - 18, cy - 9), (cx + 18, cy + 9), (cx - 18, cy + 28)]
+        for py in (-18, 0, 18):
+            draw.line([(cx - 13, cy + py), (cx + 13, cy + py)], fill=(255, 235, 130), width=5)
+        draw.line(pts_a, fill=(92, 245, 255), width=9, joint="curve")
+        draw.line(pts_b, fill=(215, 108, 255), width=9, joint="curve")
+        _bp_draw_sparkle(draw, cx + 34, cy - 34, 14, (190, 250, 255))
+
     elif kind == "dust":
-        star = [
-            (cx, cy - 25), (cx + 7, cy - 8), (cx + 24, cy - 4), (cx + 10, cy + 7),
-            (cx + 14, cy + 24), (cx, cy + 14), (cx - 14, cy + 24), (cx - 10, cy + 7),
-            (cx - 24, cy - 4), (cx - 7, cy - 8),
-        ]
-        draw.polygon(star, fill=tone((245, 175, 255)), outline=tone((105, 35, 130)))
+        # Магический кластер сияющей пыли и кристаллов
+        draw.ellipse([cx - 44, cy - 36, cx + 44, cy + 44], fill=(86, 30, 128))
+        draw.ellipse([cx - 32, cy - 26, cx + 32, cy + 34], fill=(148, 52, 206))
+        _bp_draw_sparkle(draw, cx, cy, 42, (252, 178, 255))
+        _bp_draw_sparkle(draw, cx, cy, 24, (255, 244, 255))
+        _bp_draw_sparkle(draw, cx - 34, cy - 26, 15, (255, 210, 255))
+        _bp_draw_sparkle(draw, cx + 36, cy + 18, 13, (175, 240, 255))
+        draw.ellipse([cx + 24, cy - 32, cx + 34, cy - 22], fill=(255, 235, 140))
+
     elif kind == "xp_books":
-        draw.rounded_rectangle([cx - 21, cy - 22, cx + 21, cy + 22], radius=6, fill=tone((48, 128, 245)), outline=tone((18, 46, 105)), width=3)
-        draw.rectangle([cx - 15, cy - 20, cx - 10, cy + 20], fill=tone((28, 82, 185)))
-        _draw_text_outlined(draw, (cx + 3, cy + 1), "XP", _get_font(18), tone((255, 242, 145)), stroke=2)
+        # Объёмный 3D-фолиант XP со страницами и золотыми уголками
+        draw.rounded_rectangle([cx - 40, cy - 42, cx + 42, cy + 46], radius=12, fill=(22, 62, 148), outline=(10, 28, 72), width=5)
+        draw.rounded_rectangle([cx - 32, cy + 28, cx + 38, cy + 42], radius=6, fill=(242, 235, 212))
+        draw.rounded_rectangle([cx - 40, cy - 46, cx + 36, cy + 32], radius=12, fill=(44, 134, 248), outline=(16, 48, 118), width=5)
+        draw.rounded_rectangle([cx - 40, cy - 46, cx - 22, cy + 32], radius=8, fill=(24, 86, 198), outline=(16, 48, 118), width=4)
+        # Золотая окантовка и закладка
+        draw.polygon([(cx + 8, cy + 30), (cx + 22, cy + 30), (cx + 22, cy + 52), (cx + 15, cy + 44), (cx + 8, cy + 52)], fill=(235, 58, 72))
+        draw.rounded_rectangle([cx - 14, cy - 28, cx + 26, cy + 14], radius=8, fill=(28, 96, 208), outline=(255, 218, 86), width=4)
+        _bp_shadow_text(draw, (cx + 6, cy - 7), "XP", _get_font(30), (255, 242, 148), shadow=(16, 44, 108), dy=3)
+
     elif kind == "parasite":
-        draw.ellipse([cx - 20, cy - 16, cx + 20, cy + 20], fill=tone((52, 52, 62)), outline=tone((20, 20, 26)), width=3)
-        for ox, oy in ((-8, -4), (8, -4), (0, 6), (-11, 8), (11, 8)):
-            draw.ellipse([cx + ox - 5, cy + oy - 5, cx + ox + 5, cy + oy + 5], fill=tone((235, 50, 65)))
+        # Био-контейнер паразита с ядром
+        draw.rounded_rectangle([cx - 34, cy - 48, cx + 34, cy + 46], radius=24, fill=(38, 42, 58), outline=(130, 148, 178), width=5)
+        draw.rounded_rectangle([cx - 24, cy - 30, cx + 24, cy + 28], radius=16, fill=(92, 24, 42), outline=(245, 68, 88), width=4)
+        draw.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=(255, 66, 86))
+        draw.ellipse([cx - 7, cy - 9, cx + 1, cy - 1], fill=(255, 198, 205))
+        draw.rounded_rectangle([cx - 26, cy - 52, cx + 26, cy - 36], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
+        draw.rounded_rectangle([cx - 26, cy + 34, cx + 26, cy + 50], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
+
     elif kind == "title":
-        draw.rounded_rectangle([cx - 26, cy - 16, cx + 26, cy + 16], radius=8, fill=tone((145, 65, 235)), outline=tone((245, 215, 110)), width=3)
-        _draw_text_outlined(draw, (cx, cy + 1), "TAG", _get_font(16), tone((255, 250, 210)), stroke=2)
+        # Королевская лента-титул с короной
+        draw.polygon([(cx - 56, cy + 4), (cx - 36, cy - 16), (cx - 36, cy + 24)], fill=(120, 44, 198))
+        draw.polygon([(cx + 56, cy + 4), (cx + 36, cy - 16), (cx + 36, cy + 24)], fill=(120, 44, 198))
+        draw.rounded_rectangle([cx - 44, cy - 22, cx + 44, cy + 26], radius=14, fill=(158, 62, 242), outline=(255, 222, 92), width=5)
+        _bp_draw_crown(draw, cx, cy - 30, 0.58)
+        _bp_shadow_text(draw, (cx, cy + 3), "TITLE", _get_font(24), (255, 248, 205), shadow=(72, 24, 122), dy=3)
+
     else:
-        # Финальная карта сезона (card_free30 / card_prem30)
+        # Финальный коллекционный юнит Lvl.30
         is_ex = kind == "card_prem30"
-        c_fill = tone((235, 72, 175) if is_ex else (225, 48, 52))
-        c_rim = tone((255, 222, 95) if is_ex else (255, 150, 120))
-        draw.rounded_rectangle([cx - 21, cy - 27, cx + 21, cy + 27], radius=7, fill=c_fill, outline=c_rim, width=4)
-        crown = [(cx - 13, cy + 6), (cx - 11, cy - 10), (cx - 4, cy - 2), (cx, cy - 13), (cx + 4, cy - 2), (cx + 11, cy - 10), (cx + 13, cy + 6)]
-        draw.polygon(crown, fill=tone((255, 230, 80)), outline=tone((95, 55, 10)))
+        c_bg = (212, 46, 152) if is_ex else (218, 44, 52)
+        c_in = (132, 22, 108) if is_ex else (138, 22, 32)
+        c_rim = (255, 224, 88) if is_ex else (255, 148, 112)
+        draw.rounded_rectangle([cx - 40, cy - 52, cx + 40, cy + 50], radius=14, fill=c_bg, outline=c_rim, width=6)
+        draw.rounded_rectangle([cx - 28, cy - 38, cx + 28, cy + 20], radius=10, fill=c_in, outline=c_rim, width=3)
+        _bp_draw_crown(draw, cx, cy - 10, 0.85)
+        _bp_shadow_text(draw, (cx, cy + 34), "UNIT", _get_font(20), (255, 248, 205), shadow=(60, 12, 36), dy=2)
+        _bp_draw_sparkle(draw, cx + 38, cy - 44, 16, (255, 246, 165))
+        _bp_draw_sparkle(draw, cx - 38, cy + 34, 12, (255, 220, 245))
 
 
 def render_battle_pass_image(u: Dict[str, Any], bp_st: Dict[str, Any], page: int = 0) -> bytes:
-    """Генерирует живую PNG-ленту Battle Pass (5 уровней на экране, Free + Premium + тема из Магазина Престижа)."""
-    w, h = 1420, 760
+    """
+    Генерирует сочную игровую PNG-ленту Battle Pass с 2x суперсэмплингом (антиалиасинг),
+    центральной шкалой уровней между Free и Premium и 3D-карточками наград.
+    """
+    W, H = 2840, 1520
     theme_key = str(u.get("ui_theme") or "default")
     th = PRESTIGE_THEMES.get(theme_key, PRESTIGE_THEMES["default"])
-    img = Image.new("RGB", (w, h), th["bg"])
-    draw = ImageDraw.Draw(img)
+
+    # 1. Яркий игровой фон выбранной темы Престижа с диагональными полосами
+    img = Image.new("RGB", (W, H), th["bg"])
     tr, tg, tb_ = th["top"]
     dr, dg, db_ = th["delta"]
-    for y in range(0, h, 4):
-        ratio = y / h
-        draw.line(
-            [(0, y), (w, y)],
-            fill=(
-                max(0, min(255, int(tr + dr * ratio))),
-                max(0, min(255, int(tg + dg * ratio))),
-                max(0, min(255, int(tb_ + db_ * ratio))),
-            ),
-            width=4,
-        )
-    for gx in range(36, w, 120):
-        for gy in range(36, h, 120):
-            draw.polygon(_hex_points(gx, gy, 24), outline=th["hex"])
+    bot_c = (
+        max(0, min(255, tr + dr)),
+        max(0, min(255, tg + dg)),
+        max(0, min(255, tb_ + db_)),
+    )
+    _bp_vgrad_box(img, (0, 0, W, H), 0, (tr, tg, tb_), bot_c)
+    draw = ImageDraw.Draw(img)
 
-    # Тёмная подложка основной панели для контраста
-    draw.rounded_rectangle([24, 18, w - 24, 126], radius=18, fill=(18, 22, 34), outline=(250, 200, 65), width=3)
-    draw.rounded_rectangle([24, 144, w - 24, h - 22], radius=20, fill=(16, 19, 30), outline=(85, 96, 128), width=3)
+    # Диагональные игровые полосы и тонкая гекс-сетка на фоне
+    stripe_c = tuple(max(0, min(255, int(c * 0.90))) for c in th["bg"])
+    for sx in range(-H, W + H, 220):
+        draw.polygon([(sx, 0), (sx + 95, 0), (sx - H + 95, H), (sx - H, H)], fill=stripe_c)
+    for gx in range(80, W, 220):
+        for gy in range(80, H, 220):
+            draw.polygon(_hex_points(gx, gy, 44), outline=th["hex"])
 
     cur_lvl = int(bp_st["level"])
     xp_in = int(bp_st["xp_in_lvl"])
@@ -1962,62 +2110,115 @@ def render_battle_pass_image(u: Dict[str, Any], bp_st: Dict[str, Any], page: int
     is_prem = bool(bp_st["premium"])
     c_free: Set[int] = set(bp_st["claimed_free"])
     c_prem: Set[int] = set(bp_st["claimed_prem"])
-    s_name = (cfg_str("bp_season_name") or "SEASON 1: BUGGED OUT").upper()[:32]
+    s_name = (cfg_str("bp_season_name") or "SEASON 1: BUGGED OUT").upper()[:28]
 
-    f_hdr = _get_font(30)
-    f_sub = _get_font(19)
-    f_lvl = _get_font(20)
-    f_card = _get_font(22)
-    f_tag = _get_font(15)
-    f_row = _get_font(22)
+    # 2. Верхняя игровая шапка-баннер (с 3D-тенью и золотой кромкой)
+    draw.rounded_rectangle([54, 46, W - 54, 294], radius=36, fill=(10, 14, 24))
+    _bp_vgrad_box(img, (54, 36, W - 54, 282), 36, (30, 42, 74), (16, 22, 42))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([54, 36, W - 54, 282], radius=36, outline=(255, 206, 68), width=6)
 
-    _draw_text_outlined(draw, (48, 52), f"BATTLE PASS  |  {s_name}", f_hdr, (255, 255, 255), anchor="lm", stroke=3)
-    _draw_text_outlined(
-        draw, (48, 94),
-        f"LVL {cur_lvl} / {BP_MAX_LEVEL}    |    PAGE {page + 1} / {BP_MAX_LEVEL // BP_PER_PAGE}",
-        f_sub, (180, 235, 255), anchor="lm", stroke=2,
+    # Крупный 3D-гексагон текущего уровня слева в шапке
+    lv_cx, lv_cy = 186, 158
+    draw.polygon(_hex_points(lv_cx, lv_cy + 10, 88), fill=(12, 16, 28))
+    draw.polygon(_hex_points(lv_cx, lv_cy, 88), fill=(255, 210, 58))
+    draw.polygon(_hex_points(lv_cx, lv_cy, 76), fill=(36, 168, 248) if not is_prem else (228, 144, 18))
+    _bp_shadow_text(draw, (lv_cx, lv_cy - 22), "LEVEL", _get_font(24), (225, 245, 255), dy=3)
+    _bp_shadow_text(draw, (lv_cx, lv_cy + 18), f"{cur_lvl}", _get_font(60), (255, 255, 255), dy=5)
+
+    # Заголовок сезона и страница
+    _bp_shadow_text(draw, (308, 102), f"BATTLE PASS  •  {s_name}", _get_font(56), (255, 255, 255), anchor="lm", dy=5)
+    _bp_shadow_text(
+        draw, (308, 158),
+        f"TIER {cur_lvl} / {BP_MAX_LEVEL}    •    PAGE {page + 1} / {BP_MAX_LEVEL // BP_PER_PAGE}",
+        _get_font(32), (168, 228, 255), anchor="lm", dy=3,
     )
 
-    # Статус-бейдж справа в шапке
-    if is_prem:
-        draw.rounded_rectangle([w - 315, 32, w - 44, 76], radius=14, fill=(215, 152, 22), outline=(255, 240, 145), width=3)
-        _draw_text_outlined(draw, (w - 180, 54), "PREMIUM ACTIVE", _get_font(21), (255, 255, 255), stroke=2)
-    else:
-        draw.rounded_rectangle([w - 315, 32, w - 44, 76], radius=14, fill=(52, 62, 86), outline=(140, 156, 190), width=2)
-        _draw_text_outlined(draw, (w - 180, 54), "FREE PASS", _get_font(21), (220, 228, 242), stroke=2)
-
-    # Полоса опыта BP XP
-    bx1, by1, bx2, by2 = 540, 82, w - 44, 110
-    draw.rounded_rectangle([bx1, by1, bx2, by2], radius=12, fill=(32, 38, 56), outline=(90, 108, 145), width=2)
+    # 3D-полоса опыта BP XP
+    bx1, by1, bx2, by2 = 308, 198, W - 640, 252
+    draw.rounded_rectangle([bx1, by1 + 4, bx2, by2 + 6], radius=26, fill=(8, 12, 22))
+    draw.rounded_rectangle([bx1, by1, bx2, by2], radius=26, fill=(22, 30, 52), outline=(88, 118, 174), width=4)
     ratio_xp = 1.0 if cur_lvl >= BP_MAX_LEVEL else max(0.0, min(1.0, xp_in / max(1, xp_nx)))
-    fill_w = int((bx2 - bx1 - 6) * ratio_xp)
-    if fill_w > 8:
-        draw.rounded_rectangle([bx1 + 3, by1 + 3, bx1 + 3 + fill_w, by2 - 3], radius=9, fill=(66, 215, 125))
-    xp_lbl = "MAX LEVEL REACHED!" if cur_lvl >= BP_MAX_LEVEL else f"BP XP: {xp_in} / {xp_nx} to Lvl.{cur_lvl + 1}"
-    _draw_text_outlined(draw, ((bx1 + bx2) / 2, (by1 + by2) / 2), xp_lbl, _get_font(16), (255, 255, 255), stroke=2)
+    fw = int((bx2 - bx1 - 12) * ratio_xp)
+    if fw > 24:
+        _bp_vgrad_box(img, (bx1 + 6, by1 + 6, bx1 + 6 + fw, by2 - 6), 20, (92, 248, 156), (28, 184, 96))
+        draw = ImageDraw.Draw(img)
+    xp_lbl = "MAX LEVEL REACHED!" if cur_lvl >= BP_MAX_LEVEL else f"{xp_in} / {xp_nx} BP XP  →  LVL {cur_lvl + 1}"
+    _bp_shadow_text(draw, ((bx1 + bx2) / 2, (by1 + by2) / 2), xp_lbl, _get_font(28), (255, 255, 255), dy=3)
 
-    # Левые метки рядов
-    draw.rounded_rectangle([42, 245, 168, 435], radius=16, fill=(30, 62, 108), outline=(110, 185, 255), width=3)
-    _draw_text_outlined(draw, (105, 325), "FREE", f_row, (235, 248, 255), stroke=2)
-    _draw_text_outlined(draw, (105, 358), "TRACK", _get_font(16), (155, 215, 255), stroke=2)
+    # Статус-бейдж справа в шапке
+    sx1, sy1, sx2, sy2 = W - 596, 84, W - 92, 232
+    draw.rounded_rectangle([sx1, sy1 + 10, sx2, sy2 + 10], radius=28, fill=(10, 12, 22))
+    if is_prem:
+        _bp_vgrad_box(img, (sx1, sy1, sx2, sy2), 28, (255, 210, 62), (206, 122, 14))
+        draw = ImageDraw.Draw(img)
+        draw.rounded_rectangle([sx1, sy1, sx2, sy2], radius=28, outline=(255, 246, 176), width=5)
+        _bp_draw_crown(draw, sx1 + 66, (sy1 + sy2) / 2 - 4, 0.9)
+        _bp_shadow_text(draw, (sx1 + 300, sy1 + 54), "PREMIUM", _get_font(44), (255, 255, 255), shadow=(112, 58, 6), dy=4)
+        _bp_shadow_text(draw, (sx1 + 300, sy1 + 106), "PASS ACTIVE", _get_font(26), (255, 245, 195), shadow=(112, 58, 6), dy=3)
+    else:
+        _bp_vgrad_box(img, (sx1, sy1, sx2, sy2), 28, (54, 92, 162), (30, 52, 102))
+        draw = ImageDraw.Draw(img)
+        draw.rounded_rectangle([sx1, sy1, sx2, sy2], radius=28, outline=(146, 196, 255), width=5)
+        _bp_shadow_text(draw, ((sx1 + sx2) / 2, sy1 + 56), "FREE PASS", _get_font(44), (255, 255, 255), dy=4)
+        _bp_shadow_text(draw, ((sx1 + sx2) / 2, sy1 + 108), "UPGRADE FOR PREMIUM", _get_font(22), (255, 226, 118), dy=3)
 
-    draw.rounded_rectangle([42, 470, 168, 690], radius=16, fill=(108, 68, 16) if is_prem else (46, 36, 54), outline=(255, 212, 72), width=3)
-    _draw_text_outlined(draw, (105, 565), "PREMIUM", _get_font(20), (255, 232, 120), stroke=2)
-    _draw_text_outlined(draw, (105, 598), "TRACK", _get_font(16), (255, 200, 95), stroke=2)
+    # 3. Координаты двух треков + ЦЕНТРАЛЬНОЙ ДОРОЖКИ УРОВНЕЙ МЕЖДУ НИМИ
+    free_y1, free_y2 = 336, 766
+    mid_y = 856
+    prem_y1, prem_y2 = 946, 1436
 
-    # 5 колонок уровней
+    # Левые ярлыки рядов (сочные 3D-плашки)
+    # FREE TRACK
+    draw.rounded_rectangle([54, free_y1 + 12, 332, free_y2 + 12], radius=30, fill=(14, 34, 72))
+    _bp_vgrad_box(img, (54, free_y1, 332, free_y2), 30, (48, 134, 242), (24, 74, 168))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([54, free_y1, 332, free_y2], radius=30, outline=(156, 216, 255), width=5)
+    _bp_shadow_text(draw, (193, (free_y1 + free_y2) / 2 - 24), "FREE", _get_font(54), (255, 255, 255), shadow=(12, 38, 92), dy=5)
+    _bp_shadow_text(draw, (193, (free_y1 + free_y2) / 2 + 34), "REWARDS", _get_font(28), (195, 232, 255), shadow=(12, 38, 92), dy=3)
+
+    # PREMIUM TRACK
+    draw.rounded_rectangle([54, prem_y1 + 12, 332, prem_y2 + 12], radius=30, fill=(68, 34, 8))
+    if is_prem:
+        _bp_vgrad_box(img, (54, prem_y1, 332, prem_y2), 30, (248, 186, 36), (176, 94, 12))
+    else:
+        _bp_vgrad_box(img, (54, prem_y1, 332, prem_y2), 30, (124, 58, 168), (64, 28, 102))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([54, prem_y1, 332, prem_y2], radius=30, outline=(255, 224, 96), width=6)
+    _bp_draw_crown(draw, 193, prem_y1 + 122, 1.35)
+    _bp_shadow_text(draw, (193, prem_y1 + 242), "PREMIUM", _get_font(44), (255, 246, 196), shadow=(56, 22, 68), dy=5)
+    _bp_shadow_text(draw, (193, prem_y1 + 298), "PASS TRACK", _get_font(26), (255, 218, 118), shadow=(56, 22, 68), dy=3)
+
+    # 4. 5 колонок уровней
     start_lvl = page * BP_PER_PAGE + 1
-    col_x0, col_step, card_w = 195, 238, 214
+    col_x0, col_step, card_w = 382, 486, 446
 
-    # Линия прогресса между кружками уровней
-    line_y = 194
-    draw.line([(col_x0 + card_w / 2, line_y), (col_x0 + 4 * col_step + card_w / 2, line_y)], fill=(58, 66, 92), width=8)
+    # Центральная шкала прогресса между Free и Premium
+    bar_x1 = col_x0 + card_w / 2
+    bar_x2 = col_x0 + 4 * col_step + card_w / 2
+    draw.rounded_rectangle([bar_x1 - 24, mid_y - 22, bar_x2 + 24, mid_y + 22], radius=22, fill=(14, 18, 32), outline=(66, 82, 124), width=4)
     for i in range(4):
         lv_a = start_lvl + i
+        x_a = col_x0 + i * col_step + card_w / 2
+        x_b = col_x0 + (i + 1) * col_step + card_w / 2
         if cur_lvl >= lv_a + 1:
-            x_a = col_x0 + i * col_step + card_w / 2
-            x_b = col_x0 + (i + 1) * col_step + card_w / 2
-            draw.line([(x_a, line_y), (x_b, line_y)], fill=(72, 228, 138), width=8)
+            draw.rectangle([x_a, mid_y - 12, x_b, mid_y + 12], fill=(64, 232, 134))
+        elif cur_lvl == lv_a and cur_lvl < BP_MAX_LEVEL:
+            prog_w = (x_b - x_a) * (xp_in / max(1, xp_nx))
+            if prog_w > 4:
+                draw.rectangle([x_a, mid_y - 12, x_a + prog_w, mid_y + 12], fill=(64, 212, 255))
+
+    kind_meta = {
+        "coins":       ("COINS",     (248, 188, 28)),
+        "gems":        ("GEMS",      (42, 196, 248)),
+        "tokens":      ("TOKENS",    (168, 92, 255)),
+        "dust":        ("DUST",      (226, 98, 248)),
+        "xp_books":    ("XP BOOK",   (66, 152, 255)),
+        "parasite":    ("PARASITE",  (238, 68, 86)),
+        "title":       ("TITLE",     (198, 88, 255)),
+        "card_free30": ("MYTHIC",    (242, 62, 68)),
+        "card_prem30": ("EXCLUSIVE", (255, 86, 196)),
+    }
 
     for i in range(BP_PER_PAGE):
         lv = start_lvl + i
@@ -2026,63 +2227,98 @@ def render_battle_pass_image(u: Dict[str, Any], bp_st: Dict[str, Any], page: int
         x1 = col_x0 + i * col_step
         cx = x1 + card_w / 2
         reached = cur_lvl >= lv
+        is_milestone = (lv % 5 == 0)
 
-        # Кружок номера уровня
-        c_bg = (45, 198, 112) if reached else (40, 46, 66)
-        c_bd = (190, 255, 210) if reached else (110, 122, 152)
-        draw.ellipse([cx - 32, line_y - 26, cx + 32, line_y + 26], fill=c_bg, outline=c_bd, width=3)
-        _draw_text_outlined(draw, (cx, line_y), f"L.{lv}", f_lvl, (255, 255, 255), stroke=2)
+        # Объёмный гексагон уровня на центральной дорожке
+        draw.polygon(_hex_points(cx, mid_y + 7, 58), fill=(10, 14, 24))
+        if reached:
+            draw.polygon(_hex_points(cx, mid_y, 58), fill=(198, 255, 220))
+            draw.polygon(_hex_points(cx, mid_y, 50), fill=(36, 198, 108))
+        elif lv == cur_lvl + 1:
+            draw.polygon(_hex_points(cx, mid_y, 58), fill=(162, 238, 255))
+            draw.polygon(_hex_points(cx, mid_y, 50), fill=(38, 146, 232))
+        else:
+            draw.polygon(_hex_points(cx, mid_y, 58), fill=(255, 212, 74) if is_milestone else (112, 128, 168))
+            draw.polygon(_hex_points(cx, mid_y, 50), fill=(52, 62, 92))
+        _bp_shadow_text(draw, (cx, mid_y), f"{lv}", _get_font(42), (255, 255, 255), dy=4)
 
         spec = BP_REWARDS[lv]
         for track_key, y1, y2, claimed_set, need_prem in (
-            ("free", 245, 435, c_free, False),
-            ("prem", 470, 690, c_prem, True),
+            ("free", free_y1, free_y2, c_free, False),
+            ("prem", prem_y1, prem_y2, c_prem, True),
         ):
             kind, _, png_lbl, _ = spec[track_key]
+            k_title, accent = kind_meta.get(kind, ("REWARD", (120, 180, 255)))
             is_claimed = lv in claimed_set
             can_claim = reached and (not is_claimed) and (is_prem or not need_prem)
             is_locked = (not reached) or (need_prem and not is_prem)
 
+            # Палитра 3D-карточки (сочная, объёмная, без унылой черноты!)
             if is_claimed:
-                bg = (24, 68, 48)
-                rim = (95, 238, 145)
-                badge_bg, badge_txt = (36, 152, 82), "CLAIMED"
-                dim = False
+                top_bg, bot_bg = (28, 92, 64), (18, 56, 40)
+                rim_col = (92, 242, 152)
+                pill_top, pill_bot, pill_txt = (38, 184, 98), (24, 132, 68), "CLAIMED"
             elif can_claim:
-                bg = (96, 72, 22) if need_prem else (38, 76, 116)
-                rim = (255, 222, 72)
-                badge_bg, badge_txt = (232, 168, 24), "READY!"
-                dim = False
+                top_bg, bot_bg = ((132, 86, 24), (72, 42, 14)) if need_prem else ((44, 102, 168), (24, 58, 108))
+                rim_col = (255, 224, 72)
+                pill_top, pill_bot, pill_txt = (74, 228, 118), (36, 174, 78), "CLAIM!"
             else:
-                bg = (30, 32, 46)
-                rim = (86, 78, 52) if need_prem else (66, 74, 98)
-                badge_bg = (74, 52, 86) if (need_prem and not is_prem) else (48, 54, 72)
-                badge_txt = "PREMIUM" if (need_prem and not is_prem) else "LOCKED"
-                dim = True
+                if need_prem:
+                    top_bg, bot_bg = (68, 42, 92), (38, 22, 58)
+                    rim_col = (242, 192, 68) if is_milestone else (188, 144, 62)
+                    pill_top, pill_bot, pill_txt = (128, 68, 172), (82, 40, 118), "PREMIUM"
+                else:
+                    top_bg, bot_bg = (40, 62, 104), (24, 38, 68)
+                    rim_col = (128, 198, 255) if is_milestone else (86, 118, 168)
+                    pill_top, pill_bot, pill_txt = (58, 78, 118), (38, 52, 84), f"LVL {lv}"
 
+            # Внешняя 3D-фаска и ореол готовности
             if can_claim:
-                draw.rounded_rectangle([x1 - 4, y1 - 4, x1 + card_w + 4, y2 + 4], radius=18, fill=(255, 218, 75))
-            draw.rounded_rectangle([x1, y1, x1 + card_w, y2], radius=15, fill=bg, outline=rim, width=3)
+                draw.rounded_rectangle([x1 - 10, y1 - 10, x1 + card_w + 10, y2 + 12], radius=34, fill=(255, 214, 58))
+            draw.rounded_rectangle([x1, y1 + 12, x1 + card_w, y2 + 12], radius=28, fill=(10, 14, 26))
+            _bp_vgrad_box(img, (x1, y1, x1 + card_w, y2), 28, top_bg, bot_bg)
+            draw = ImageDraw.Draw(img)
 
-            icon_y = y1 + 66 if not need_prem else y1 + 78
-            _draw_bp_reward_icon(draw, cx, icon_y, kind, dim=dim)
-            if is_locked:
-                _draw_padlock(draw, cx + 68, y1 + 28)
+            # Цветная верхняя акцентная полоска карточки (индикатор категории награды)
+            _bp_vgrad_box(img, (x1 + 18, y1 + 14, x1 + card_w - 18, y1 + 32), 9, accent, tuple(max(0, int(c * 0.72)) for c in accent))
+            draw = ImageDraw.Draw(img)
 
-            kind_title = {
-                "coins": "COINS", "gems": "GEMS", "tokens": "TOKENS",
-                "dust": "DUST", "xp_books": "XP BOOK", "parasite": "PARASITE",
-                "title": "SEASON TAG", "card_free30": "MYTHIC CARD", "card_prem30": "EXCLUSIVE",
-            }.get(kind, "REWARD")
-            lbl_y = y1 + 114 if not need_prem else y1 + 132
-            _draw_text_outlined(draw, (cx, lbl_y), png_lbl, f_card, (255, 255, 255) if not dim else (168, 174, 190), stroke=2)
-            _draw_text_outlined(draw, (cx, lbl_y + 24), kind_title, _get_font(13), (205, 222, 248) if not dim else (126, 134, 152), stroke=1)
+            # Мягкий глянцевый блик за иконкой
+            icon_y = y1 + (156 if not need_prem else 178)
+            glow_r = 76
+            glow_c = tuple(min(255, int(top_bg[j] * 0.65 + accent[j] * 0.35)) for j in range(3))
+            draw.ellipse([cx - glow_r, icon_y - glow_r, cx + glow_r, icon_y + glow_r], fill=glow_c)
 
-            draw.rounded_rectangle([x1 + 26, y2 - 36, x1 + card_w - 26, y2 - 10], radius=9, fill=badge_bg)
-            _draw_text_outlined(draw, (cx, y2 - 23), badge_txt, f_tag, (255, 255, 255), stroke=1)
+            draw.rounded_rectangle([x1, y1, x1 + card_w, y2], radius=28, outline=rim_col, width=6 if (can_claim or is_milestone) else 4)
 
+            # Сочная иконка награды (всегда яркая и вкусная!)
+            _draw_bp_reward_icon(draw, cx, icon_y, kind)
+
+            # Угловой статус-бейдж (замочек или зелёная печать)
+            if is_claimed:
+                _bp_draw_check_badge(draw, x1 + card_w - 44, y1 + 56)
+            elif is_locked:
+                _bp_draw_lock_badge(draw, x1 + card_w - 44, y1 + 56, gold=need_prem)
+            elif can_claim:
+                _bp_draw_sparkle(draw, x1 + card_w - 42, y1 + 56, 20, (255, 245, 145))
+
+            # Крупная подпись количества и типа награды
+            val_y = y1 + (266 if not need_prem else 306)
+            _bp_shadow_text(draw, (cx, val_y), png_lbl, _get_font(48), (255, 255, 255), dy=4)
+            _bp_shadow_text(draw, (cx, val_y + 44), k_title, _get_font(24), (218, 234, 255) if not need_prem else (255, 230, 165), dy=3)
+
+            # Нижняя 3D-пилюля статуса
+            px1, py1, px2, py2 = x1 + 48, y2 - 74, x1 + card_w - 48, y2 - 20
+            draw.rounded_rectangle([px1, py1 + 5, px2, py2 + 5], radius=20, fill=(10, 14, 24))
+            _bp_vgrad_box(img, (px1, py1, px2, py2), 20, pill_top, pill_bot)
+            draw = ImageDraw.Draw(img)
+            _bp_shadow_text(draw, (cx, (py1 + py2) / 2), pill_txt, _get_font(26), (255, 255, 255), dy=3)
+
+    # 5. Даунскейл 2x -> 1x (идеальное сглаживание всех краёв и шрифтов)
+    resample_lanczos = getattr(Image, "Resampling", Image).LANCZOS
+    final_img = img.resize((1420, 760), resample_lanczos)
     buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    final_img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
 
 
@@ -7125,7 +7361,7 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
         gift = f"\n\n🎁 <b>Стартовый набор:</b> {start_c:,} 💰{_cap_gift}{st_txt}"
 
     tg_note = (
-        f"\n• 🦃 Активен <b>{esc(cfg_str('tg_name') or 'Thanksgiving Event')}</b> — жми «{esc(get_menu_btn('event'))}» снизу!"
+        f"\n• 🎉 Активен <b>{esc(cfg_str('tg_name') or '🪲 Bug Event')}</b> — жми «{esc(get_menu_btn('event'))}» снизу!"
         if cfg_str("tg_enabled") == "1"
         else ""
     )
@@ -7200,15 +7436,15 @@ async def menu_enter_event(message: Message, state: FSMContext, is_admin: bool):
     await message.answer(
         f"<b>{esc(tg_name)}</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🍂 Добро пожаловать в ивентовый режим!\n\n"
-        f"• ⚔️ В «<b>{esc(get_menu_btn('play'))}</b>» — 3 ивентовых мода + 🎲 <b>{fmt_pct(cfg_float('bug_chance_pct'))}% шанс Бага боя</b> (🐞 Жук / 💾 Дюп x2 / 🔀 Инверсия)!\n"
-        f"• 💾 Баланс: <b>{bal:,} {esc(cur_name)}</b> | 📦 Крейт: {cr_txt}\n"
+        f"⚡ Добро пожаловать в ивентовый режим!\n\n"
+        f"• В «<b>{esc(get_menu_btn('play'))}</b>» — 3 ивентовых мода + 🎲 <b>{fmt_pct(cfg_float('bug_chance_pct'))}% шанс Бага боя</b> (🐞 Жук / 💾 Дюп x2 / 🔀 Инверсия)!\n"
+        f"• Баланс: <b>{bal:,} {esc(cur_name)}</b> | 📦 Крейт: {cr_txt}\n"
         f"• 🏪 В <b>Ивент-Магазине</b> ждут паки 🧬/💎/🎟 и 👑 <b>Гарантированный юнит</b> + 📜 <b>Баг-репорт дня</b>!\n\n"
         f"👇 Вернуться обратно — «<b>{esc(get_menu_btn('exit_event'))}</b>».",
         reply_markup=event_reply_kb(is_admin),
     )
     await message.answer(
-        "🪲 <i>Быстрый переход по ивенту:</i>",
+        "⚡ <i>Быстрый переход по ивенту:</i>",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="⚔️ Бои и Баг-репорт", callback_data="tg:hub"),
             InlineKeyboardButton(text="🏪 Ивент-Магазин", callback_data="evsh:home"),
@@ -7695,7 +7931,7 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
         f"🌟 Престиж: <b>{u.get('prestige_stars', 0):,}</b> | ✨ Пыль: <b>{u.get('dust', 0):,}</b> | 📘 Книги XP: <b>{u.get('xp_books', 0)}</b>\n"
         f"🎟 Battle Pass: <b>Lvl.{bp_p_st['level']}/{BP_MAX_LEVEL}</b> ({'👑 Premium' if bp_p_st['premium'] else '🆓 Free'})\n"
         + (f"🏷 Титул: <b>{esc(u['prestige_title'])}</b>\n" if u.get("prestige_title") else "")
-        + ("🚀 <b>Буст новичка (&lt;1500 🏆): x2 XP картам!</b>\n" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else "")
+        + ("🚀 <b>Буст новичка (&lt;1500 🏆): x2 XP картам и +50% BP XP!</b>\n" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else "")
         + (f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['item'])}: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n" if is_capture_enabled() else "")
         + f"🎫 Геймпассы: <b>{gp_names}</b> (Ваучеров: <b>{len(vouchers)}</b>)\n"
         f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | ⚔️<b>+{int(round((tb['squad_power'] - 1) * 100))}%</b> | 🧬<b>x{tb['trait_luck']}</b> | 🟢<b>x{tb['luck']}</b> | 🟡<b>x{tb['coins']}</b> | 🔴<b>x{tb['speed']}</b>\n\n"
@@ -9885,11 +10121,11 @@ async def render_tg_battle_hub(target: Message | CallbackQuery, uid: int):
     lines = [
         f"⚔️ <b>{esc(tg_name)} — БОИ</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"💾 Баланс: <b>{bal:,} {esc(cur_name)}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>",
+        f"Баланс: <b>{bal:,} {esc(cur_name)}</b> | 💎 Gems: <b>{u.get('gems', 0):,}</b>",
         f"🎲 Шанс «Бага боя»: <b>{fmt_pct(bug_ch)}%</b> <i>(🐞 Жук / 💾 Дюп x2 / 🔀 Инверсия)</i>",
-        f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | 🟠🦠x{tb['infect']} | 🔴⚡x{tb['speed']}{gp_c_tag}",
+        f"🌳 Дерево: 🟣 Слот #1 <b>x{tb['slot1_actions']}</b> | 🟠 🦠x{tb['infect']} | 🔴 ⚡x{tb['speed']}{gp_c_tag}",
         f"\n📜 <b>Баг-репорт дня:</b> {bq['title']}",
-        f"   {bq_bar} <b>{bq_st}</b> (Награда: +{bq['rew_ev']} {esc(cur_name)}, +{bq['rew_bp']} 🎟BP)",
+        f"   {bq_bar} <b>{bq_st}</b> (Награда: +{bq['rew_ev']} {esc(cur_name)}, +{bq['rew_bp']} 🎟 BP)",
     ]
     if allow_inf:
         lines.append(f"🦠 Паразит на бой: <b>{p_label}</b> | 🎯 Пити: <b>+{u['pity_bonus']}%</b>")
@@ -9915,11 +10151,11 @@ async def render_tg_battle_hub(target: Message | CallbackQuery, uid: int):
             eff_ch = calc_infect_chance(base_ch, tot_bonus, eff_inf_mult)
             inf_line = f"\n   └ 🦠 Инфект: {get_rarity(inf_card['rarity'])['emoji']} <b>{esc(inf_card['name'])}</b> — <b>{fmt_pct(eff_ch)}%</b>"
         lines.append(f"• <b>{mlabel}</b> (👾 {t_sz} шт., x{fmt_pct(mult)} | {r_min}–{r_max} {esc(cur_name)})\n   └ Враги: {e_preview}{inf_line}")
-        rows.append([InlineKeyboardButton(text=f"{mlabel} — {r_min}–{r_max} {cur_name[:12]}", callback_data=f"tg:go:{mk}")])
+        rows.append([InlineKeyboardButton(text=f"{mlabel} — {r_min}–{r_max} {cur_name[:22]}", callback_data=f"tg:go:{mk}")])
 
     bot_row = [
         InlineKeyboardButton(text="🏪 Ивент-Магазин", callback_data="evsh:home"),
-        InlineKeyboardButton(text="📦 Ивент-Крейт", callback_data="lab:home"),
+        InlineKeyboardButton(text="📦 Ивент-Крейт", callback_data="evcr:home"),
     ]
     if allow_inf:
         bot_row.append(InlineKeyboardButton(text="🦠 Паразит", callback_data="tg:par"))
@@ -11111,7 +11347,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             await db.update_user(uid, wins=fresh_u["wins"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1), infections_success=fresh_u["infections_success"] + got_inf_cnt, pity_bonus=new_pity)
 
             res_lines = [
-                f"🪲🏆 <b>ПОБЕДА В {esc(tg_name.upper())}!</b> ({m_name})",
+                f"🏆 <b>ПОБЕДА В {esc(tg_name.upper())}!</b> ({m_name})",
                 "━━━━━━━━━━━━━━━━━━",
             ]
             if bug_key:
@@ -11119,7 +11355,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 gb_s = f" (+{gb_gems} 💎 за Жука!)" if gb_gems > 0 else ""
                 res_lines.append(f"🎲 <b>Сработал Баг: {b_ttl}</b>{gb_s}")
             res_lines.extend([
-                f"💾 Награда: <b>+{legs_won:,} {esc(cur_name)}</b> (Всего: <b>{new_bal:,}</b>)",
+                f"Награда: <b>+{legs_won:,} {esc(cur_name)}</b> (Всего: <b>{new_bal:,}</b>)",
                 f"💰 Монеты: <b>+{coins_won:,}</b>",
                 f"💥 Урон: <b>{int(total_dmg):,}</b>",
             ])
@@ -11261,7 +11497,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     as_ids = get_user_crate_autosell(u, cr["id"])
 
     lines = [
-        f"🦃📦 <b>{esc(cr['name'])}</b>",
+        f"📦 <b>{esc(cr['name'])}</b>",
         f"<i>{esc(cr['description'])}</i>" if cr["description"] else "",
         f"💵 Цена: <b>{cr['price']} {esc(cr_cur_name)}</b> | Баланс: <b>{bal:,}</b>",
         f"✨ Шанс Shiny: <b>{fmt_pct(cfg_float('shiny_chance_pct'))}%</b> <i>(Luck не влияет)</i>",
@@ -11280,7 +11516,7 @@ async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
     if has_open25:
         rows.append([InlineKeyboardButton(text=f"⚡ Открыть x25 ({cr['price'] * 25:,})", callback_data=f"cr:o:{cr['id']}:25")])
     rows.append([InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cr['id']}"), InlineKeyboardButton(text="🏪 Ивент-Магазин", callback_data="evsh:home")])
-    rows.append([InlineKeyboardButton(text="⚔️ К ивент-боям", callback_data="tg:hub"), InlineKeyboardButton(text="🔄 Обновить", callback_data="lab:home")])
+    rows.append([InlineKeyboardButton(text="⚔️ К ивент-боям", callback_data="tg:hub"), InlineKeyboardButton(text="🔄 Обновить", callback_data="evcr:home")])
     await render_view(target, "\n".join(x for x in lines if x != ""), InlineKeyboardMarkup(inline_keyboard=rows), photo=cr.get("photo_id") or None)
 
 
@@ -11540,9 +11776,10 @@ async def cb_cr_open(cb: CallbackQuery):
 
     txt, photo = await _execute_crate_roll(uid, cid, amt, pre_paid=False)
     as_ids = get_user_crate_autosell(await db.get_user(uid), cid)
+    back_cr_cb = "evcr:home" if (cfg_str("tg_enabled") == "1" and cid == cfg_int("tg_crate_id")) else "lab:home"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"🔁 Ещё x{amt}", callback_data=f"cr:o:{cid}:{amt}"), InlineKeyboardButton(text=f"💵 Автопродажа ({len(as_ids)})", callback_data=f"cr:as:{cid}")],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data="lab:home")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data=back_cr_cb)],
     ])
     await render_view(cb, txt, kb, photo=photo)
     await cb.answer("🎉 Открыто!")
@@ -14736,7 +14973,7 @@ async def render_adm_tg_home(target: Message | CallbackQuery):
         return f"🦠 {esc(c['name'])} ({ch}%)" if c else "🦠 по убитым врагам"
 
     txt = (
-        f"🦃 <b>РЕДАКТОР THANKSGIVING EVENT</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"🎉 <b>РЕДАКТОР ИВЕНТА — {esc(tg_name)}</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"• Статус: <b>{'🟢 ВКЛ' if tg_on else '🔴 ВЫКЛ'}</b> | <b>{esc(tg_name)}</b>\n"
         f"• Валюта: <b>{esc(cur_name)}</b> | Крейт: <b>{esc(cr_label)}</b>\n"
         f"• Заражение: <b>{'🟢 ВКЛ' if allow_inf else '🔴 ВЫКЛ'}</b>\n\n"
@@ -15055,7 +15292,7 @@ async def cb_atg_ann(cb: CallbackQuery, bot: Bot):
     await cb.answer(f"📢 Рассылаю анонс ({len(uids)} игрокам)...", show_alert=True)
     for uid in uids:
         try:
-            await bot.send_message(uid, f"🦃🎉 <b>{esc(tg_name.upper())} АКТИВЕН!</b>\nЖми «{esc(get_menu_btn('event'))}» в меню (/start)!")
+            await bot.send_message(uid, f"🎉 <b>{esc(tg_name.upper())} АКТИВЕН!</b>\nЖми «{esc(get_menu_btn('event'))}» в меню (/start)!")
             await asyncio.sleep(0.03)
         except Exception:
             pass
@@ -17058,7 +17295,7 @@ async def render_prestige_shop(target: Message | CallbackQuery, uid: int, tab: s
         if cur_title != "Нет":
             rows.append([InlineKeyboardButton(text="➖ Снять текущий титул", callback_data="prs:buy:title:none:titles")])
     elif tab == "themes":
-        lines.append("<i>Темы меняют стиль PNG-картинки Дерева навыков (и будущего Battle Pass)!</i>\n")
+        lines.append("<i>Темы меняют стиль PNG-картинки Дерева навыков и Battle Pass!</i>\n")
         for k, th in PRESTIGE_THEMES.items():
             is_own = (k == "default") or (k in owned_th)
             is_eq = cur_theme == k
@@ -17552,11 +17789,17 @@ async def cb_bp_claim(cb: CallbackQuery):
     if cnt <= 0:
         await cb.answer("Сейчас нет доступных наград для сбора!", show_alert=True)
         return
-    await cb.answer(f"🎁 Забрано наград: {cnt}!", show_alert=False)
-    await cb.message.answer(
-        f"🎟🎁 <b>НАГРАДЫ BATTLE PASS ПОЛУЧЕНЫ ({cnt} шт.):</b>\n"
-        + "\n".join(f"• {x}" for x in items)
-    )
+    plain_items = [re.sub(r"<[^>]+>", "", x) for x in items]
+    short_alert = f"🎁 Забрано ({cnt}): " + ", ".join(plain_items)
+    has_big = any(("Юнит:" in x or "Титул:" in x) for x in items)
+    if (not has_big) and len(short_alert) <= 190:
+        await cb.answer(short_alert, show_alert=True)
+    else:
+        await cb.answer(f"🎁 Забрано наград: {cnt}!", show_alert=False)
+        await cb.message.answer(
+            f"🎟🎁 <b>НАГРАДЫ BATTLE PASS ПОЛУЧЕНЫ ({cnt} шт.):</b>\n"
+            + "\n".join(f"• {x}" for x in items)
+        )
     await render_battle_pass(cb, cb.from_user.id, page)
 
 
@@ -17806,12 +18049,12 @@ async def render_event_shop(target: Message | CallbackQuery, uid: int):
 
     lines = [
         f"🏪 <b>ИВЕНТ-МАГАЗИН — {esc(tg_name)}</b>",
-        f"💾 Ваш баланс: <b>{bal:,} {esc(cur_name)}</b>",
+        f"Баланс: <b>{bal:,} {esc(cur_name)}</b>",
         "━━━━━━━━━━━━━━━━━━",
         "<b>Лимитированные паки недели:</b>",
     ]
     rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text="📦 Открыть Ивент-Крейт (без лимита)", callback_data="lab:home")]
+        [InlineKeyboardButton(text="📦 Открыть Ивент-Крейт (без лимита)", callback_data="evcr:home")]
     ]
     for ik, (title, _, _, price, wlim) in BUG_SHOP_ITEMS.items():
         used = bought_w.get(ik, 0)
@@ -17831,13 +18074,22 @@ async def render_event_shop(target: Message | CallbackQuery, uid: int):
             f"<i>Страховка от невезения в крейтах — 100% получение юнита!</i>"
         )
         if not guar_taken:
-            rows.append([InlineKeyboardButton(text=f"👑 Забрать {guar_card['name'][:16]} ({guar_price:,})", callback_data="evsh:buy:unit_guar")])
+            rows.append([InlineKeyboardButton(text=f"👑 Забрать {guar_card['name'][:26]} ({guar_price:,})", callback_data="evsh:buy:unit_guar")])
 
     rows.append([
         InlineKeyboardButton(text="⚔️ К ивент-боям", callback_data="tg:hub"),
         InlineKeyboardButton(text="🔄 Обновить", callback_data="evsh:home"),
     ])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "evcr:home")
+async def cb_evcr_home(cb: CallbackQuery):
+    if cfg_str("tg_enabled") != "1":
+        await cb.answer("Ивент сейчас отключён!", show_alert=True)
+        return
+    await render_event_crate_hub(cb, cb.from_user.id)
+    await cb.answer()
 
 
 @router.callback_query(F.data == "evsh:home")
