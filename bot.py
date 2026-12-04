@@ -577,7 +577,7 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
         "• 🎟 Первый Battle Pass + 👑 Premium Pass на 30 уровней с живой PNG-лентой (поддерживает темы Престижа!), сбором всех наград в 1 клик и торгуемым ваучером 👑 Premium BP на Плазе!\n"
         "• 💬 Мультиплеер в групповых чатах: ⚔️ дуэли /duel (обычные и ⚖️ Fair Mode на 1-м уровне), 🐞 внезапные Glitch-дропы и 👹 совместные мини-рейды /chatboss с защитой от абуза!\n"
         "• 🏆 Еженедельный мягкий сброс Топ-15 кубков + Лига Престижа (🌟 Звёзды, значок недели, 1 активный титул, 4 PNG-темы и сезонная карта)!\n"
-        "• ♻️ Кузница Пыли (переплавка дубликатов в ✨ Пыль ➔ 📘 Книги XP и 🧬 Токены), 🚀 x2 XP / +50% BP XP буст новичкам до 1 500 🏆 и раздел 📺 Verse Talk!",
+        "• ♻️ Кузница Пыли (переплавка дубликатов в ✨ Пыль ➔ 📘 Книги XP и 🧬 Токены), 🚀 x2 XP / +25% BP XP буст новичкам до 1 500 🏆 и раздел 📺 Verse Talk!",
     ),
 ]
 
@@ -671,7 +671,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "prestige_card_cost": "35",
     "bp_season_num": "1",
     "bp_season_name": "Season 1: Bugged Out",
-    "bp_premium_price": "1800",
+    "bp_premium_price": "2000",
     "bp_free_card_id": "0",
     "bp_prem_card_id": "0",
     "bug_chance_pct": "30",
@@ -1754,41 +1754,44 @@ def render_upgrade_tree_image(u: Dict[str, Any]) -> bytes:
 # ==============================================================================
 
 BP_MAX_LEVEL = 30
-BP_XP_PER_LEVEL = 100
+BP_BASE_XP = 250
+BP_STEP_XP = 50
 BP_PER_PAGE = 5
 
-# Награды 30 уровней Battle Pass:
+# Мощно баффнутые награды 30 уровней Battle Pass под сложную шкалу 29 250 BP XP:
+# Free итог: 9 500 💰, 500 💎, 21 🧬, 1 150 ✨, 30 📘, 5🦠+4☣️, 🔴 Mythic Lvl.30
+# Prem итог: 18 000 💰, 2 200 💎, 60 🧬, 1 600 ✨, 29 📘, 6☣️+13💎-пар., 🏷 Титул, 👑 Exclusive Lvl.30
 # level -> {"free": (kind, val, png_lbl, txt_lbl), "prem": (kind, val, png_lbl, txt_lbl)}
 BP_REWARDS: Dict[int, Dict[str, Tuple[str, Any, str, str]]] = {
-    1:  {"free": ("coins", 150, "150", "150 💰"),               "prem": ("gems", 25, "25", "25 💎")},
-    2:  {"free": ("dust", 15, "15", "15 ✨ Пыли"),              "prem": ("xp_books", 1, "x1", "1x 📘 Книга XP")},
-    3:  {"free": ("gems", 10, "10", "10 💎"),                   "prem": ("tokens", 2, "x2", "2x 🧬 Токена")},
-    4:  {"free": ("xp_books", 1, "x1", "1x 📘 Книга XP"),       "prem": ("coins", 400, "400", "400 💰")},
-    5:  {"free": ("tokens", 1, "x1", "1x 🧬 Токен"),            "prem": ("gems", 45, "45", "45 💎")},
-    6:  {"free": ("coins", 200, "200", "200 💰"),               "prem": ("dust", 40, "40", "40 ✨ Пыли")},
-    7:  {"free": ("parasite", "common:2", "x2", "2x 🦠 Пар."),  "prem": ("parasite", "upgraded:3", "x3", "3x ☣️ Пар.")},
-    8:  {"free": ("gems", 12, "12", "12 💎"),                   "prem": ("xp_books", 2, "x2", "2x 📘 Книги XP")},
-    9:  {"free": ("dust", 20, "20", "20 ✨ Пыли"),              "prem": ("tokens", 3, "x3", "3x 🧬 Токена")},
-    10: {"free": ("tokens", 2, "x2", "2x 🧬 Токена"),           "prem": ("gems", 70, "70", "70 💎")},
-    11: {"free": ("coins", 250, "250", "250 💰"),               "prem": ("coins", 700, "700", "700 💰")},
-    12: {"free": ("xp_books", 1, "x1", "1x 📘 Книга XP"),       "prem": ("dust", 55, "55", "55 ✨ Пыли")},
-    13: {"free": ("gems", 15, "15", "15 💎"),                   "prem": ("tokens", 3, "x3", "3x 🧬 Токена")},
-    14: {"free": ("dust", 25, "25", "25 ✨ Пыли"),              "prem": ("xp_books", 2, "x2", "2x 📘 Книги XP")},
-    15: {"free": ("gems", 25, "25", "25 💎"),                   "prem": ("title", "t_bp_s1", "TITLE", "🏷 Титул «🪲 Glitch Hunter»")},
-    16: {"free": ("coins", 300, "300", "300 💰"),               "prem": ("gems", 60, "60", "60 💎")},
-    17: {"free": ("parasite", "upgraded:2", "x2", "2x ☣️ Пар."),"prem": ("parasite", "elite:2", "x2", "2x 💎-Пар.")},
-    18: {"free": ("xp_books", 2, "x2", "2x 📘 Книги XP"),       "prem": ("tokens", 4, "x4", "4x 🧬 Токена")},
-    19: {"free": ("dust", 30, "30", "30 ✨ Пыли"),              "prem": ("coins", 1000, "1000", "1 000 💰")},
-    20: {"free": ("tokens", 3, "x3", "3x 🧬 Токена"),           "prem": ("gems", 100, "100", "100 💎")},
-    21: {"free": ("coins", 400, "400", "400 💰"),               "prem": ("dust", 80, "80", "80 ✨ Пыли")},
-    22: {"free": ("gems", 20, "20", "20 💎"),                   "prem": ("xp_books", 3, "x3", "3x 📘 Книги XP")},
-    23: {"free": ("dust", 40, "40", "40 ✨ Пыли"),              "prem": ("tokens", 5, "x5", "5x 🧬 Токенов")},
-    24: {"free": ("xp_books", 2, "x2", "2x 📘 Книги XP"),       "prem": ("coins", 1500, "1500", "1 500 💰")},
-    25: {"free": ("tokens", 3, "x3", "3x 🧬 Токена"),           "prem": ("gems", 130, "130", "130 💎")},
-    26: {"free": ("coins", 500, "500", "500 💰"),               "prem": ("parasite", "elite:3", "x3", "3x 💎-Пар.")},
-    27: {"free": ("gems", 30, "30", "30 💎"),                   "prem": ("dust", 120, "120", "120 ✨ Пыли")},
-    28: {"free": ("dust", 50, "50", "50 ✨ Пыли"),              "prem": ("tokens", 6, "x6", "6x 🧬 Токенов")},
-    29: {"free": ("xp_books", 3, "x3", "3x 📘 Книги XP"),       "prem": ("gems", 160, "160", "160 💎")},
+    1:  {"free": ("coins", 500, "500", "500 💰"),                "prem": ("gems", 120, "120", "120 💎")},
+    2:  {"free": ("dust", 60, "60", "60 ✨ Пыли"),               "prem": ("xp_books", 5, "x5", "5x 📘 Книг XP")},
+    3:  {"free": ("gems", 35, "35", "35 💎"),                    "prem": ("tokens", 5, "x5", "5x 🧬 Токенов")},
+    4:  {"free": ("xp_books", 3, "x3", "3x 📘 Книги XP"),        "prem": ("coins", 2000, "2K", "2 000 💰")},
+    5:  {"free": ("tokens", 3, "x3", "3x 🧬 Токена"),            "prem": ("gems", 180, "180", "180 💎")},
+    6:  {"free": ("coins", 800, "800", "800 💰"),                "prem": ("dust", 200, "200", "200 ✨ Пыли")},
+    7:  {"free": ("parasite", "common:5", "x5", "5x 🦠 Пар."),   "prem": ("parasite", "upgraded:6", "x6", "6x ☣️ Пар.")},
+    8:  {"free": ("gems", 50, "50", "50 💎"),                    "prem": ("xp_books", 6, "x6", "6x 📘 Книг XP")},
+    9:  {"free": ("dust", 100, "100", "100 ✨ Пыли"),            "prem": ("tokens", 7, "x7", "7x 🧬 Токенов")},
+    10: {"free": ("tokens", 4, "x4", "4x 🧬 Токена"),            "prem": ("gems", 250, "250", "250 💎")},
+    11: {"free": ("coins", 1200, "1.2K", "1 200 💰"),            "prem": ("coins", 3500, "3.5K", "3 500 💰")},
+    12: {"free": ("xp_books", 4, "x4", "4x 📘 Книги XP"),        "prem": ("dust", 300, "300", "300 ✨ Пыли")},
+    13: {"free": ("gems", 65, "65", "65 💎"),                    "prem": ("tokens", 8, "x8", "8x 🧬 Токенов")},
+    14: {"free": ("dust", 150, "150", "150 ✨ Пыли"),            "prem": ("xp_books", 8, "x8", "8x 📘 Книг XP")},
+    15: {"free": ("gems", 100, "100", "100 💎"),                 "prem": ("title", "t_bp_s1", "TITLE", "🏷 Титул «🪲 Glitch Hunter»")},
+    16: {"free": ("coins", 1600, "1.6K", "1 600 💰"),            "prem": ("gems", 250, "250", "250 💎")},
+    17: {"free": ("parasite", "upgraded:4", "x4", "4x ☣️ Пар."), "prem": ("parasite", "elite:5", "x5", "5x 💎-Пар.")},
+    18: {"free": ("xp_books", 5, "x5", "5x 📘 Книг XP"),         "prem": ("tokens", 10, "x10", "10x 🧬 Токенов")},
+    19: {"free": ("dust", 200, "200", "200 ✨ Пыли"),            "prem": ("coins", 5000, "5K", "5 000 💰")},
+    20: {"free": ("tokens", 6, "x6", "6x 🧬 Токенов"),           "prem": ("gems", 350, "350", "350 💎")},
+    21: {"free": ("coins", 2200, "2.2K", "2 200 💰"),            "prem": ("dust", 450, "450", "450 ✨ Пыли")},
+    22: {"free": ("gems", 110, "110", "110 💎"),                 "prem": ("xp_books", 10, "x10", "10x 📘 Книг XP")},
+    23: {"free": ("dust", 280, "280", "280 ✨ Пыли"),            "prem": ("tokens", 12, "x12", "12x 🧬 Токенов")},
+    24: {"free": ("xp_books", 8, "x8", "8x 📘 Книг XP"),         "prem": ("coins", 7500, "7.5K", "7 500 💰")},
+    25: {"free": ("tokens", 8, "x8", "8x 🧬 Токенов"),           "prem": ("gems", 450, "450", "450 💎")},
+    26: {"free": ("coins", 3200, "3.2K", "3 200 💰"),            "prem": ("parasite", "elite:8", "x8", "8x 💎-Пар.")},
+    27: {"free": ("gems", 140, "140", "140 💎"),                 "prem": ("dust", 650, "650", "650 ✨ Пыли")},
+    28: {"free": ("dust", 360, "360", "360 ✨ Пыли"),            "prem": ("tokens", 18, "x18", "18x 🧬 Токенов")},
+    29: {"free": ("xp_books", 10, "x10", "10x 📘 Книг XP"),      "prem": ("gems", 600, "600", "600 💎")},
     30: {"free": ("card_free30", 1, "MYTHIC", "🔴 Финальный Юнит BP"), "prem": ("card_prem30", 1, "EXCL", "👑 Эксклюзивный Юнит BP")},
 }
 
@@ -1812,7 +1815,7 @@ BUG_BATTLE_ANOMALIES: Dict[str, Tuple[str, str]] = {
     ),
     "code_inversion": (
         "🔀 ИНВЕРСИЯ КОДА",
-        "У всех юнитов ATK x1.6 и +35% крит! Быстрая катка, +25% ивент-валюты и +10 BP XP!",
+        "У всех юнитов ATK x1.6 и +35% крит! Быстрая катка, +25% ивент-валюты и +5 BP XP!",
     ),
 }
 
@@ -1821,17 +1824,17 @@ BUG_BATTLE_ANOMALIES: Dict[str, Tuple[str, str]] = {
 BUG_SHOP_ITEMS: Dict[str, Tuple[str, str, int, int, int]] = {
     "tok2":    ("🧬 2x Токена трейтов",      "tokens",   2,   120, 5),
     "gems40":  ("💎 40 Gems",                "gems",     40,  150, 5),
-    "bpxp150": ("🎟 Бустер +150 BP XP",      "bp_xp",    150, 100, 5),
+    "bpxp100": ("🎟 Бустер +100 BP XP",      "bp_xp",    100, 250, 3),
     "books3":  ("📘 3x Книги XP (+1500 XP)", "xp_books", 3,   90,  5),
 }
 
 # Ежедневный контракт «Баг-репорт» (1 случайный на сутки для всех игроков):
 # (key, ev_type, title, target, rew_ev_cur, rew_bp_xp)
 BUG_DAILY_CONTRACTS: List[Tuple[str, str, str, int, int, int]] = [
-    ("bug_wins_3", "bug_wins",     "⚔️ Выиграй 3 боя в ивенте",            3,    80,  60),
-    ("bug_mh_2",   "bug_med_hard", "🔥 Выиграй 2 боя на Medium / Hard",    2,    110, 80),
-    ("bug_anom_1", "bug_anomaly",  "🎲 Победи в 1 бою с Баг-аномалией",    1,    100, 75),
-    ("bug_dmg_4k", "bug_dmg",      "💥 Нанеси 4 000 урона в ивент-боях",   4000, 90,  65),
+    ("bug_wins_3", "bug_wins",     "⚔️ Выиграй 3 боя в ивенте",            3,    80,  45),
+    ("bug_mh_2",   "bug_med_hard", "🔥 Выиграй 2 боя на Medium / Hard",    2,    110, 65),
+    ("bug_anom_1", "bug_anomaly",  "🎲 Победи в 1 бою с Баг-аномалией",    1,    100, 55),
+    ("bug_dmg_4k", "bug_dmg",      "💥 Нанеси 4 000 урона в ивент-боях",   4000, 90,  50),
 ]
 
 
@@ -1855,7 +1858,7 @@ CHAT_MIN_REG_PLAYERS = 3
 CHAT_DUEL_MAX_COINS_STAKE = 500
 CHAT_DUEL_MAX_GEMS_STAKE = 15
 CHAT_DUEL_MAX_STAKED_PER_DAY = 3
-CHAT_DUEL_MAX_BP_REWARDS_PER_DAY = 5
+CHAT_DUEL_MAX_BP_REWARDS_PER_DAY = 3
 CHAT_DROP_MAX_PER_DAY = 8
 CHAT_BOSS_MAX_PER_DAY = 3
 CHAT_BOSS_DURATION_SEC = 300   # 5 минут
@@ -1876,13 +1879,28 @@ CHAT_DROP_EMOJIS: List[Tuple[str, str, str]] = [
 
 
 
+def bp_xp_for_level(lvl: int) -> int:
+    """Опыт, необходимый для перехода с (lvl-1) на lvl (нарастающая шкала: 250 .. 1 700)."""
+    lv = max(1, min(BP_MAX_LEVEL, int(lvl)))
+    return BP_BASE_XP + (lv - 1) * BP_STEP_XP
+
+
+BP_TOTAL_XP = sum(bp_xp_for_level(lv) for lv in range(1, BP_MAX_LEVEL + 1))
+
+
 def bp_calc_level(xp: int) -> Tuple[int, int, int]:
     """Возвращает (текущий_уровень 0..30, xp_внутри_уровня, xp_нужно_до_следующего)."""
-    x = max(0, int(xp))
-    lvl = min(BP_MAX_LEVEL, x // BP_XP_PER_LEVEL)
-    if lvl >= BP_MAX_LEVEL:
-        return BP_MAX_LEVEL, BP_XP_PER_LEVEL, BP_XP_PER_LEVEL
-    return lvl, x % BP_XP_PER_LEVEL, BP_XP_PER_LEVEL
+    rem = max(0, int(xp))
+    lvl = 0
+    for lv in range(1, BP_MAX_LEVEL + 1):
+        need = bp_xp_for_level(lv)
+        if rem >= need:
+            rem -= need
+            lvl = lv
+        else:
+            return lvl, rem, need
+    last_need = bp_xp_for_level(BP_MAX_LEVEL)
+    return BP_MAX_LEVEL, last_need, last_need
 
 
 def _bp_shadow_text(
@@ -5533,16 +5551,16 @@ class Database:
         return bool((await self.get_bp_state(uid))["premium"])
 
     async def add_bp_xp(self, uid: int, base_xp: int) -> Tuple[int, int, int]:
-        """Начисляет BP XP (с +50% бустом новичка до 1 500 🏆). Возвращает (получено_xp, стар_ур, нов_ур)."""
+        """Начисляет BP XP (с +25% бустом новичка до 1 500 🏆). Возвращает (получено_xp, стар_ур, нов_ур)."""
         if base_xp <= 0:
             return 0, 0, 0
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
             d = await self._sync_user_bp_season(conn, uid)
-            mult = 1.5 if int(d.get("trophies") or 0) < NEWBIE_BOOST_MAX_TROPHIES else 1.0
+            mult = 1.25 if int(d.get("trophies") or 0) < NEWBIE_BOOST_MAX_TROPHIES else 1.0
             gained = max(1, int(round(base_xp * mult)))
             old_xp = int(d.get("bp_xp") or 0)
-            max_xp = BP_MAX_LEVEL * BP_XP_PER_LEVEL
+            max_xp = BP_TOTAL_XP
             new_xp = min(max_xp, old_xp + gained)
             old_lvl = bp_calc_level(old_xp)[0]
             new_lvl = bp_calc_level(new_xp)[0]
@@ -5631,7 +5649,7 @@ class Database:
                         sn_s = f" [#{serial:04d}]" if serial else ""
                         extra_notes.append(f"{rar['emoji']} Юнит: <b>{esc(card['name'])}{sn_s}</b>")
                     else:
-                        fg, ft = (600, 18) if is_p30 else (250, 8)
+                        fg, ft = (1500, 35) if is_p30 else (700, 18)
                         tot["gems"] += fg
                         tot["tokens"] += ft
                         extra_notes.append(f"🎁 Компенсация Lvl.30: +{fg}💎 +{ft}🧬")
@@ -7683,7 +7701,7 @@ async def cb_q_claim(cb: CallbackQuery):
     if not ok:
         await cb.answer("Квест ещё не выполнен или уже забран!", show_alert=True)
         return
-    bp_q, _, _ = await db.add_bp_xp(cb.from_user.id, 40 if period == "daily" else 120)
+    bp_q, _, _ = await db.add_bp_xp(cb.from_user.id, 30 if period == "daily" else 100)
     await cb.answer(f"🎁 Получено +{rg} 💎, +{rc} 💰 и +{bp_q} 🎟BP XP!", show_alert=True)
     await render_quests(cb, cb.from_user.id, period)
 
@@ -7926,7 +7944,7 @@ async def build_profile_text(u: Dict[str, Any], is_self: bool = True) -> str:
         f"🌟 Престиж: <b>{u.get('prestige_stars', 0):,}</b> | ✨ Пыль: <b>{u.get('dust', 0):,}</b> | 📘 Книги XP: <b>{u.get('xp_books', 0)}</b>\n"
         f"🎟 Battle Pass: <b>Lvl.{bp_p_st['level']}/{BP_MAX_LEVEL}</b> ({'👑 Premium' if bp_p_st['premium'] else '🆓 Free'})\n"
         + (f"🏷 Титул: <b>{esc(u['prestige_title'])}</b>\n" if u.get("prestige_title") else "")
-        + ("🚀 <b>Буст новичка (&lt;1500 🏆): x2 XP картам и +50% BP XP!</b>\n" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else "")
+        + ("🚀 <b>Буст новичка (&lt;1500 🏆): x2 XP картам и +25% BP XP!</b>\n" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else "")
         + (f"{get_capture_meta()['emoji']} {esc(get_capture_meta()['item'])}: Обыч. <b>{u['p_common']}</b> | Улучш. <b>{u['p_upgraded']}</b> | Элит. <b>{u['p_elite']}</b>\n" if is_capture_enabled() else "")
         + f"🎫 Геймпассы: <b>{gp_names}</b> (Ваучеров: <b>{len(vouchers)}</b>)\n"
         f"🌳 Дерево: 🟣Слот#1 <b>x{tb['slot1_actions']}</b> | ⚔️<b>+{int(round((tb['squad_power'] - 1) * 100))}%</b> | 🧬<b>x{tb['trait_luck']}</b> | 🟢<b>x{tb['luck']}</b> | 🟡<b>x{tb['coins']}</b> | 🔴<b>x{tb['speed']}</b>\n\n"
@@ -7994,7 +8012,7 @@ async def cb_prof_daily(cb: CallbackQuery):
     await db.update_user(uid, last_daily=now, daily_streak=streak)
     await db.add_coins(uid, coins)
     await db.add_gems(uid, gems_won)
-    bp_g, _, _ = await db.add_bp_xp(uid, 35)
+    bp_g, _, _ = await db.add_bp_xp(uid, 25)
     if tok_bonus:
         await db.add_trait_tokens(uid, tok_bonus)
     par_txt = ""
@@ -10837,7 +10855,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             await db.add_coins(uid, coins_won)
             await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
-            bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, 20 if (is_endgame or diff_key in ("nightmare", "crazy")) else 15)
+            bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, 10 if (is_endgame or diff_key in ("nightmare", "crazy")) else 6)
 
             cp_gained = await _award_clan_war_cp_with_traits(uid, 20 if is_endgame else 10, deck)
 
@@ -11055,7 +11073,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             if tr_won > 0:
                 await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
-            bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, 20 if diff_key in ("insane", "crazy") else 15)
+            bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, 10 if diff_key in ("insane", "crazy") else 6)
             cp_gained = await _award_clan_war_cp_with_traits(uid, 20 if is_endgame else 10, deck)
 
             rew_cid = int(stage.get("reward_card_id") or 0)
@@ -11193,7 +11211,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             for unit in t1 + t2:
                 unit["atk"] = max(1, int(round(unit["atk"] * 1.60)))
             bug_crit_bonus = 0.35
-            logs.append("🔀 <b>ИНВЕРСИЯ КОДА! Всем ATK x1.6 и +35% крит (+25% лута, +10 BP)!</b>")
+            logs.append("🔀 <b>ИНВЕРСИЯ КОДА! Всем ATK x1.6 и +35% крит (+25% лута, +5 BP)!</b>")
 
         apply_boosters_team(t1, u["full_name"], logs)
         apply_boosters_team(t2, f"Event {m_name}", logs)
@@ -11298,7 +11316,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             if bug_key:
                 await db.add_bug_daily_progress(uid, "bug_anomaly", 1)
 
-            bp_base = (20 if mode_key == "hard" else 15) + (10 if bug_key == "code_inversion" else 0)
+            bp_base = (12 if mode_key == "hard" else 8) + (5 if bug_key == "code_inversion" else 0)
             bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, bp_base)
             cp_gained = await _award_clan_war_cp_with_traits(uid, 10, deck)
 
@@ -11408,7 +11426,6 @@ async def _execute_crate_roll(uid: int, cid: int, amt: int, pre_paid: bool = Fal
 
     await db.add_quest_progress(uid, "crates", amt)
     await db.add_clan_war_cp(uid, 5 * amt)
-    await db.add_bp_xp(uid, 3 * amt)
 
     pool = [co for co, _ in probs]
     weights = [p for _, p in probs]
@@ -12989,7 +13006,7 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         # Начисление CP в Клановую Войну (+15 CP за каждые 10k урона, минимум +3 CP за удар)
         boss_cp_base = max(3, int((score_dmg / 10000.0) * 15))
         await _award_clan_war_cp_with_traits(uid, boss_cp_base, deck)
-        await db.add_bp_xp(uid, 15)
+        await db.add_bp_xp(uid, 4)
 
         milestones = list(wb.get("milestones", []))
         newly_hit_ms = [ms for ms in (75, 50, 25) if ms not in milestones and ((new_hp / max(1, wb["max_hp"])) * 100.0) <= ms]
@@ -17222,7 +17239,7 @@ async def finish_trophy_season_week(bot: Bot, force: bool = False) -> Tuple[bool
         if not spec:
             continue
         _, st_rew, g_rew, tok_rew = spec
-        bp_rew = 300 if rank == 1 else (250 if rank == 2 else (200 if rank == 3 else (150 if rank <= 10 else 100)))
+        bp_rew = 200 if rank == 1 else (160 if rank == 2 else (130 if rank == 3 else (90 if rank <= 10 else 60)))
         badge = "👑 #1" if rank == 1 else ("🥈 #2" if rank == 2 else ("🥉 #3" if rank == 3 else "🏆 Top-15"))
         await db.update_user(uid, trophies=new_tr, prestige_badge=badge)
         await db.add_prestige_stars(uid, st_rew)
@@ -17683,8 +17700,8 @@ async def _build_bp_caption_and_kb(u: Dict[str, Any], bp_st: Dict[str, Any], pag
 
     c_free = set(bp_st["claimed_free"])
     c_prem = set(bp_st["claimed_prem"])
-    xp_line = "🏆 <b>МАКСИМАЛЬНЫЙ УРОВЕНЬ!</b>" if lvl >= BP_MAX_LEVEL else f"✨ Опыт: <b>{bp_st['xp_in_lvl']} / {bp_st['xp_next']} BP XP</b>"
-    nb_tag = " | 🚀 <b>Новичок +50% BP XP!</b>" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else ""
+    xp_line = "🏆 <b>МАКСИМАЛЬНЫЙ УРОВЕНЬ!</b>" if lvl >= BP_MAX_LEVEL else f"✨ Опыт: <b>{bp_st['xp_in_lvl']:,} / {bp_st['xp_next']:,} BP XP</b>"
+    nb_tag = " | 🚀 <b>Новичок +25% BP XP!</b>" if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else ""
 
     lines = [
         f"🎟 <b>BATTLE PASS — {esc(s_name)}</b>",
@@ -17815,8 +17832,9 @@ async def cb_bp_buyprem(cb: CallbackQuery):
         f"━━━━━━━━━━━━━━━━━━\n"
         f"Цена: <b>{price:,} 💎 Gems</b> (на весь текущий сезон)\n"
         f"Вы откроете все 30 уровней нижней ветки:\n"
-        f"• 💎 ~950 Gems + 💰 ~12 000 Монет\n"
-        f"• 🧬 42 Токена трейтов + ✨ 500 Пыли + 📘 22 Книги XP\n"
+        f"• 💎 <b>2 200 Gems</b> (полностью окупает пасс!) + 💰 <b>18 000 Монет</b>\n"
+        f"• 🧬 <b>60 Токенов трейтов</b> + ✨ <b>1 600 Пыли</b> + 📘 <b>29 Книг XP</b>\n"
+        f"• 💎 <b>13x Элит.</b> и ☣️ <b>6x Улучш.</b> паразитов\n"
         f"• 🏷 Сезонный титул «🪲 Glitch Hunter» (Lvl.15)\n"
         f"• 👑 Эксклюзивный финальный юнит (Lvl.30)!\n\n"
         f"<i>💡 Также можно купить/продать торгуемый ваучер 👑 Premium BP в Трейд Плазе!</i>",
@@ -17851,7 +17869,10 @@ async def cb_bp_list(cb: CallbackQuery):
         fl = f"🔴 {esc(f_c['name'])}" if (lv == 30 and f_c) else sp["free"][3]
         pl = f"👑 {esc(p_c['name'])}" if (lv == 30 and p_c) else sp["prem"][3]
         lines.append(f"<b>{lv:02d}.</b> 🆓 {fl}  |  👑 {pl}")
-    lines.append("\n<i>⚡ BP XP капает за победы (+15..20), Мирового Босса (+15), квесты (+40/120), ежедневку (+35) и крейты (+3)!</i>")
+    lines.append(
+        f"\n<i>⚡ Всего на Lvl.30 нужно <b>{BP_TOTAL_XP:,} BP XP</b> (шкала 250 ➔ 1 700 XP/ур.).\n"
+        f"BP XP даётся за Арену/HQ (+6..10), Ивент (+8..12), Босса (+4), квесты (+30/100), Баг-репорт (+45..65) и ежедневку (+25). За крейты BP XP НЕ начисляется!</i>"
+    )
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К живой PNG-ленте", callback_data=f"bp:p:{page}")]])
     await render_view(cb, "\n".join(lines), kb)
     await cb.answer()
@@ -18727,7 +18748,7 @@ async def cb_chat_duel_go(cb: CallbackQuery):
 
     bp_note = ""
     if await db.get_chat_daily_count(win_id, "duel_bp") < CHAT_DUEL_MAX_BP_REWARDS_PER_DAY:
-        bp_g, _, _ = await db.add_bp_xp(win_id, 10)
+        bp_g, _, _ = await db.add_bp_xp(win_id, 5)
         await db.inc_chat_daily_count(win_id, "duel_bp", 1)
         bp_note = f"\n🎟 Победитель получил <b>+{bp_g} BP XP</b>!"
 
@@ -18853,7 +18874,7 @@ async def cb_chat_drop_pick(cb: CallbackQuery):
         await db.add_user_currency(uid, ev_cur_id, amt)
         rew_s = f"<b>+{amt} {esc(cname)}</b>"
     else:
-        bp_g, _, _ = await db.add_bp_xp(uid, 25)
+        bp_g, _, _ = await db.add_bp_xp(uid, 15)
         rew_s = f"<b>+{bp_g} 🎟 BP XP</b>"
 
     u = await db.get_user(uid)
@@ -18920,7 +18941,7 @@ async def _finish_chat_boss(bot: Bot, chat_id: int, cboss: Dict[str, Any], defea
         await db.inc_chat_daily_count(puid, "chat_boss", 1)
         c_rew = random.randint(150, 300) + (100 if idx == 1 else 0)
         await db.add_coins(puid, c_rew)
-        bp_g, _, _ = await db.add_bp_xp(puid, 40)
+        bp_g, _, _ = await db.add_bp_xp(puid, 25)
         if ev_on:
             ev_amt = random.randint(15, 30) + (10 if idx == 1 else 0)
             await db.add_user_currency(puid, ev_cur_id, ev_amt)
