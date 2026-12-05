@@ -650,7 +650,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     # Брендинг бота (меняется владельцем, в т.ч. в дочерних ботах /linkbot)
     "brand_name": "Skibidi Verse: Cards & Infection",
     "brand_welcome": "",
-    "brand_placeholder": "Меню Skibidi Verse v4.5...",
+    "brand_placeholder": "Меню Skibidi Verse v4.6...",
     "brand_buttons_json": "{}",
     "factions_json": "{}",
     "rank_leagues_json": "[]",
@@ -7067,8 +7067,6 @@ class MenuBtnFilter(BaseFilter):
         self.extra = extra or set()
 
     async def __call__(self, message: Message) -> bool:
-        if message.chat and message.chat.type != "private":
-            return False
         txt = (message.text or "").strip()
         if not txt:
             return False
@@ -7098,7 +7096,7 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
         keyboard=rows,
         resize_keyboard=True,
         is_persistent=False,
-        input_field_placeholder=cfg_str("brand_placeholder") or "Меню Skibidi Verse v4.5...",
+        input_field_placeholder=cfg_str("brand_placeholder") or "Меню Skibidi Verse v4.6...",
     )
 
 
@@ -7145,6 +7143,8 @@ class AccessMiddleware(BaseMiddleware):
         token = CURRENT_CTX.set(ctx)
         try:
             tg_user = data.get("event_from_user") or getattr(event, "from_user", None)
+            if tg_user and not tg_user.is_bot:
+                ctx.last_active_ts[tg_user.id] = time.monotonic()
             is_group_msg = bool(
                 isinstance(event, Message)
                 and event.chat
@@ -7152,13 +7152,27 @@ class AccessMiddleware(BaseMiddleware):
             )
             txt_val = (event.text or "").strip() if isinstance(event, Message) else ""
 
-            # Обычные не-командные сообщения в групповых чатах: НЕ спамим ошибками и НЕ регистрируем случайных зрителей
+            # Не-командные сообщения в группах: кнопки меню работают для всех (как раньше), а обычную болтовню пускаем без регистрации зрителей
             if is_group_msg and not txt_val.startswith("/"):
                 existing_u = await db.get_user(tg_user.id) if (tg_user and not tg_user.is_bot) else None
-                if existing_u and not existing_u.get("is_banned") and cfg_str("maintenance") != "1":
-                    data["db_user"] = existing_u
-                    data["is_admin"] = False
-                    return await handler(event, data)
+                is_menu_press = bool(
+                    txt_val and (
+                        txt_val in get_brand_buttons().values()
+                        or txt_val in DEFAULT_MENU_BUTTONS.values()
+                        or txt_val in {"🦃 Ивент", "🪲 Ивент", "🎟 Батлпасс", "🎟 Battle Pass", "🏪 Ивент-Магазин", "📜 Баг-репорт"}
+                    )
+                )
+                if not existing_u and is_menu_press and tg_user and not tg_user.is_bot:
+                    existing_u, _ = await db.ensure_user(tg_user.id, tg_user.username, tg_user.full_name)
+                if existing_u:
+                    is_adm = await db.is_admin(tg_user.id)
+                    if (not existing_u.get("is_banned") or is_adm) and (cfg_str("maintenance") != "1" or is_adm):
+                        if existing_u.get("in_event_mode") and cfg_str("tg_enabled") != "1":
+                            await db.update_user(tg_user.id, in_event_mode=0)
+                            existing_u["in_event_mode"] = 0
+                        data["db_user"] = existing_u
+                        data["is_admin"] = is_adm
+                        return await handler(event, data)
                 return
 
             if tg_user and not tg_user.is_bot:
@@ -7350,22 +7364,8 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
     await state.clear()
     if message.chat.type in ("group", "supergroup"):
         await db.register_chat_player(message.chat.id, message.from_user.id)
-        me = await bot.get_me()
-        bname = cfg_str("brand_name") or "Skibidi Verse"
-        gkb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="🚀 Открыть полную игру в ЛС", url=f"https://t.me/{me.username}?start=grp")
-        ]]) if me.username else None
-        await message.reply(
-            f"💬 <b>{esc(bname)} (v4.5) — Чат-Мультиплеер!</b>\n"
-            f"━━━━━━━━━━━━━━━━━━\n"
-            f"• <code>/duel</code> (ответом на сообщение) — ⚔️ дуэль (Обычная или ⚖️ Fair Mode Lvl.1)\n"
-            f"• <code>/chatboss</code> — 👹 совместный мини-босс чата на 5 минут (раз в 3ч)\n"
-            f"• 🐞 В активных чатах от 5 чел. случайно падают <b>Glitch-Контейнеры</b>!\n\n"
-            f"👇 <i>Колода, Battle Pass, Крейты и Арена — в личных сообщениях бота!</i>",
-            reply_markup=gkb,
-        )
-        return
     _, is_new = await db.ensure_user(message.from_user.id, message.from_user.username, message.from_user.full_name)
+    await db.inc_setting_int("bot_visits", 1)
     await db.update_user(message.from_user.id, in_event_mode=0)
     brand_name = cfg_str("brand_name") or "Skibidi Verse: Cards & Infection"
     custom_welcome = cfg_str("brand_welcome").strip()
@@ -7410,7 +7410,7 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
         )
     else:
         body = (
-            f"🚽 <b>{esc(brand_name)} (v4.5)</b>\n"
+            f"🚽 <b>{esc(brand_name)} (v4.6)</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"• Сражайся 4×4, штурмуй <b>📷 Cam HQ / 🔊 Spk HQ</b> и бей <b>👹 Мирового Босса</b>!\n"
             f"• Вступай в <b>🏰 Кланы</b> (в «<b>🌐 Мультиплеер</b>»), качай 8 клановых зданий и побеждай в <b>🔥 Клановых Войнах</b>!\n"
@@ -10380,7 +10380,7 @@ def calc_additive_coins(
     return max(10, int(round(total)))
 
 
-# -------------------- 🤖 ТРЁХУРОВНЕВАЯ ЗАЩИТА ОТ АВТОКЛИКЕРОВ (v4.5) --------------------
+# -------------------- 🤖 ТРЁХУРОВНЕВАЯ ЗАЩИТА ОТ АВТОКЛИКЕРОВ (v4.6) --------------------
 
 AC_EMOJI_POOL: List[Tuple[str, str, str]] = [
     ("fire",   "🔥", "🔥 Огонь"),
@@ -13173,7 +13173,8 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     )
 
     txt = (
-        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.5)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v4.6)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"🟢 Playing (10м): <b>{get_playing_count()}</b> | 👁 Visits: <b>{cfg_int('bot_visits'):,}</b>\n"
         f"👥 Игроков: <b>{st['users']}</b> | 🏰 Кланов: <b>{st['clans']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
         f"📦 Крейтов: <b>{st['crates']}</b> | 🏛 Стендов: <b>{st['booths']}</b> | 🎟 Промо: <b>{st['promos']}</b>\n"
         f"{cb_line}"
@@ -18453,6 +18454,168 @@ async def cb_avt_send_go(cb: CallbackQuery, bot: Bot):
         pass
 
 
+
+# ==============================================================================
+# 14.9 v4.6: 🗂 ПРЕСЕТЫ КОЛОД, 🔒 ЗАМОК, 📜 ИСТОРИЯ ПЛАЗЫ, 🐷 КОПИЛКА БП, 📊 /stats
+# ==============================================================================
+
+async def render_deck_presets(target: Message | CallbackQuery, uid: int):
+    presets = await db.list_deck_presets(uid)
+    inv_map = {int(c["inv_id"]): c for c in await db.get_inventory(uid)}
+    lines = [
+        f"🗂 <b>ПРЕСЕТЫ КОЛОД ({len(presets)}/{MAX_DECK_PRESETS})</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "<i>Сохраняйте сборки под Арену, Мирового Босса и 💀 Insane Event и переключайте в 1 клик!</i>\n",
+    ]
+    rows: List[List[InlineKeyboardButton]] = []
+    for slot in range(1, MAX_DECK_PRESETS + 1):
+        pr = presets.get(slot)
+        if pr and pr["inv_ids"]:
+            names = [esc(inv_map[i]["name"][:14]) if i in inv_map else "<i>(недоступна)</i>" for i in pr["inv_ids"][:4]]
+            lines.append(f"<b>{slot}. {esc(pr['name'])}</b> ({len(pr['inv_ids'])} карт)\n   └ {', '.join(names)}")
+            rows.append([
+                InlineKeyboardButton(text=f"▶️ {slot}. {pr['name'][:13]}", callback_data=f"dpr:load:{slot}"),
+                InlineKeyboardButton(text="💾", callback_data=f"dpr:save:{slot}"),
+                InlineKeyboardButton(text="✏️", callback_data=f"dpr:ren:{slot}"),
+                InlineKeyboardButton(text="🗑", callback_data=f"dpr:del:{slot}"),
+            ])
+        else:
+            lines.append(f"<b>{slot}.</b> ⬜ <i>[Пустой слот]</i>")
+            rows.append([
+                InlineKeyboardButton(text=f"💾 Сохранить текущую в Слот #{slot}", callback_data=f"dpr:save:{slot}"),
+            ])
+    rows.append([InlineKeyboardButton(text="🔙 К колоде", callback_data="eq:home")])
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == "dpr:home")
+async def cb_dpr_home(cb: CallbackQuery):
+    await render_deck_presets(cb, cb.from_user.id)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("dpr:save:"))
+async def cb_dpr_save(cb: CallbackQuery):
+    slot = int(cb.data.split(":")[2])
+    ok, msg = await db.save_deck_preset(cb.from_user.id, slot)
+    await cb.answer(msg, show_alert=not ok)
+    await render_deck_presets(cb, cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("dpr:load:"))
+async def cb_dpr_load(cb: CallbackQuery):
+    slot = int(cb.data.split(":")[2])
+    ok, msg = await db.load_deck_preset(cb.from_user.id, slot)
+    await cb.answer(msg, show_alert=True)
+    if ok:
+        await render_deck(cb, cb.from_user.id)
+    else:
+        await render_deck_presets(cb, cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("dpr:del:"))
+async def cb_dpr_del(cb: CallbackQuery):
+    slot = int(cb.data.split(":")[2])
+    await db.delete_deck_preset(cb.from_user.id, slot)
+    await cb.answer(f"🗑 Слот #{slot} очищен!")
+    await render_deck_presets(cb, cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("dpr:ren:"))
+async def cb_dpr_ren(cb: CallbackQuery, state: FSMContext):
+    slot = int(cb.data.split(":")[2])
+    await state.set_state(PlayerFSM.preset_name)
+    await state.update_data(slot=slot)
+    await cb.message.answer(f"✏️ Введите название для пресета #{slot} (до 24 симв., напр. <code>👹 На Босса</code>):", reply_markup=fsm_cancel_kb("dpr:home"))
+    await cb.answer()
+
+
+@router.message(PlayerFSM.preset_name)
+async def fsm_dpr_ren(m: Message, state: FSMContext):
+    slot = int((await state.get_data()).get("slot", 1))
+    await state.clear()
+    nm = (m.text or "").strip()
+    if nm:
+        await db.rename_deck_preset(m.from_user.id, slot, nm)
+    await render_deck_presets(m, m.from_user.id)
+
+
+@router.callback_query(F.data.startswith("c:lck:"))
+async def cb_c_lock(cb: CallbackQuery):
+    _, _, iid_s, flt, p_s = cb.data.split(":")
+    ok, state_val = await db.toggle_inv_lock(cb.from_user.id, int(iid_s))
+    if not ok:
+        await cb.answer("Карта не найдена.", show_alert=True)
+        return
+    await cb.answer("🔒 Замок ВКЛЮЧЁН — карта защищена от продажи, пыли, Плазы и трейда!" if state_val else "🔓 Замок снят.", show_alert=False)
+    await render_card_view(cb, cb.from_user.id, int(iid_s), flt, int(p_s))
+
+
+@router.callback_query(F.data == "plaza:hist")
+async def cb_plaza_hist(cb: CallbackQuery):
+    rows_h = await db.list_plaza_history(20)
+    lines = ["📜 <b>ИСТОРИЯ ТРЕЙД ПЛАЗЫ (Последние 20 сделок)</b>", "━━━━━━━━━━━━━━━━━━"]
+    if not rows_h:
+        lines.append("<i>Сделок пока не было.</i>")
+    else:
+        for h in rows_h:
+            dt = datetime.fromtimestamp(h["created_at"]).strftime("%d.%m %H:%M") if h.get("created_at") else "—"
+            ico = "🤝" if h["deal_type"] == "trade" else "🏪"
+            lines.append(f"• [{dt}] {ico} {h['summary']}")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔄 Обновить", callback_data="plaza:hist"), InlineKeyboardButton(text="🔙 В Трейд Плазу", callback_data="plaza:home")]
+    ])
+    await render_view(cb, "\n".join(lines), kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("bp:piggy:"))
+async def cb_bp_piggy(cb: CallbackQuery):
+    page = int(cb.data.split(":")[2])
+    cnt, items = await db.claim_bp_piggy(cb.from_user.id)
+    if cnt <= 0:
+        await cb.answer("🐷 Копилка пока пуста! Набирайте по 1 500 BP XP после 30-го уровня.", show_alert=True)
+        return
+    plain = [re.sub(r"<[^>]+>", "", x) for x in items]
+    short_s = f"🐷 Забрано ({cnt}x): " + ", ".join(plain)
+    if len(short_s) <= 190:
+        await cb.answer(short_s, show_alert=True)
+    else:
+        await cb.answer(f"🐷 Забрано наград из Копилки: {cnt}!", show_alert=False)
+        await cb.message.answer(f"🐷🎁 <b>КОПИЛКА BATTLE PASS ({cnt} наград):</b>\n" + "\n".join(f"• {x}" for x in items))
+    await render_battle_pass(cb, cb.from_user.id, page)
+
+
+@router.callback_query(F.data.startswith("ac:hidx:"))
+async def cb_ac_hidx(cb: CallbackQuery):
+    _, _, cid_s, p_s = cb.data.split(":")
+    cid = int(cid_s)
+    card = await db.get_card(cid)
+    if card:
+        nxt = 0 if int(card.get("hide_from_index") or 0) else 1
+        await db.update_card(cid, hide_from_index=nxt)
+    await render_adm_card_editor(cb, cid, int(p_s))
+    await cb.answer("✅ Видимость в Индексе обновлена!")
+
+
+@router.message(Command("stats"))
+async def cmd_bot_stats(m: Message, state: FSMContext):
+    await state.clear()
+    st = await db.get_stats()
+    playing = get_playing_count()
+    visits = cfg_int("bot_visits")
+    brand = cfg_str("brand_name") or "Skibidi Verse"
+    await m.answer(
+        f"📊 <b>СТАТИСТИКА — {esc(brand)} (v4.6)</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"🟢 <b>Playing (10 мин):</b> <b>{playing:,}</b>\n"
+        f"👁 <b>Visits (/start):</b> <b>{visits:,}</b>\n"
+        f"👥 <b>Всего игроков:</b> <b>{st['users']:,}</b>\n"
+        f"🏰 <b>Кланов:</b> <b>{st['clans']:,}</b> | 🃏 <b>Карт:</b> <b>{st['cards']:,}</b>\n"
+        f"🏛 <b>Активных стендов Плазы:</b> <b>{st['booths']:,}</b>"
+    )
+
+
 @router.callback_query(F.data == "noop")
 async def cb_noop(cb: CallbackQuery):
     await cb.answer()
@@ -19261,7 +19424,7 @@ async def main() -> None:
 
     started_children = await child_manager.start_all_active()
     logger.info(
-        "🚀 Главный бот @%s (v4.5) запущен! Владелец: %s | Дочерних ботов (/linkbot): %s",
+        "🚀 Главный бот @%s (v4.6) запущен! Владелец: %s | Дочерних ботов (/linkbot): %s",
         me.username, OWNER_ID, started_children,
     )
 
