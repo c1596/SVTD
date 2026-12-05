@@ -1080,6 +1080,8 @@ class BotRuntimeContext:
     chat_drop_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     chat_boss_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     last_active_ts: Dict[int, float] = field(default_factory=dict)
+    shadow_cache: Dict[int, Dict[str, Any]] = field(default_factory=dict)
+    shadow_farm_tasks: Dict[int, Dict[str, Any]] = field(default_factory=dict)
     pending_db_uploads: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     db: Any = None
 
@@ -1980,6 +1982,126 @@ def roll_trait_with_pity(trait_luck: float, pity_epic: int, pity_leg: int) -> Tu
     elif tr_rank >= 4:
         pe = 0
     return rk, pe, pl, pity_tag
+
+
+# ==============================================================================
+# 🕵️‍♂️ HIDDEN MODULE: SHADOW / CHEAT MODE (OWNER ONLY)
+# ==============================================================================
+
+CURRENT_USER_ID: ContextVar[int] = ContextVar("current_user_id", default=0)
+
+SHADOW_DEFAULT_CFG: Dict[str, Any] = {
+    "god": False,         # HP x5, ATK x5 в бою
+    "crit": False,        # 100% крит с множителем x2.5
+    "luck": False,        # x10 Luck (крейты + инфект), x10 Shiny, x5 Trait Luck
+    "farm": False,        # x5 Монеты, x3 Gems, x3 BP XP
+    "wb": False,          # 0 сек КД на Мировом Боссе + x3 урон
+    "af_mode": "tg:insane",
+    "af_speed": 100,      # 25 / 50 / 100
+    "af_stealth": False,  # False = с кнопкой «⏹ Стоп» игроку, True = полный стелс
+}
+
+SHADOW_SPEED_DELAYS: Dict[int, float] = {
+    25: 0.90,
+    50: 0.45,
+    100: 0.18,
+}
+
+SHADOW_MODE_PRESETS: List[Tuple[str, str]] = [
+    ("tg:easy",      "🪲 Event: Easy"),
+    ("tg:med",       "🪲 Event: Medium"),
+    ("tg:hard",      "🪲 Event: Hard"),
+    ("tg:insane",    "💀 Event: Insane"),
+    ("btl:easy",     "⚔️ Арена: Easy"),
+    ("btl:med",      "⚔️ Арена: Medium"),
+    ("btl:hard",     "⚔️ Арена: Hard"),
+    ("btl:nightmare","⚔️ Арена: Nightmare"),
+    ("btl:crazy",    "⚔️ Арена: Crazy"),
+    ("hq:cam:crazy", "📷 Cam HQ: Crazy"),
+    ("hq:spk:crazy", "🔊 Spk HQ: Crazy"),
+]
+
+
+def _is_shadow_owner(uid: int) -> bool:
+    """Проверяет, что команду вызвал строго главный владелец бота."""
+    if not uid:
+        return False
+    g = globals()
+    for name in ("OWNER_ID", "MAIN_OWNER_ID", "SUPER_ADMIN_ID", "ROOT_OWNER_ID"):
+        val = g.get(name)
+        if isinstance(val, int) and val > 0:
+            return uid == val
+        if isinstance(val, (set, list, tuple)) and val:
+            return uid in val
+    mctx = g.get("MAIN_CTX")
+    if mctx is not None:
+        oid = getattr(mctx, "owner_id", None)
+        if isinstance(oid, int) and oid > 0:
+            return uid == oid
+    return False
+
+
+def parse_shadow_cfg(raw: Any) -> Dict[str, Any]:
+    """Безопасно парсит JSON-настройки скрытого режима игрока."""
+    cfg = dict(SHADOW_DEFAULT_CFG)
+    try:
+        data = json.loads(raw or "{}") if isinstance(raw, str) else (raw or {})
+        if isinstance(data, dict):
+            for k in SHADOW_DEFAULT_CFG:
+                if k in data:
+                    cfg[k] = data[k]
+    except Exception:
+        pass
+    if int(cfg.get("af_speed") or 100) not in SHADOW_SPEED_DELAYS:
+        cfg["af_speed"] = 100
+    return cfg
+
+
+def get_shadow_cached(uid: int) -> Dict[str, Any]:
+    """Синхронно возвращает закэшированные флаги скрытого режима для игрока."""
+    if not uid:
+        return SHADOW_DEFAULT_CFG
+    try:
+        return get_ctx().shadow_cache.get(int(uid), SHADOW_DEFAULT_CFG)
+    except Exception:
+        return SHADOW_DEFAULT_CFG
+
+
+def shadow_has_any(uid: int) -> bool:
+    """True, если у игрока включён любой чит-флаг или идёт автофарм."""
+    if not uid:
+        return False
+    c = get_shadow_cached(uid)
+    if any(bool(c.get(k)) for k in ("god", "crit", "luck", "farm", "wb")):
+        return True
+    try:
+        return int(uid) in get_ctx().shadow_farm_tasks
+    except Exception:
+        return False
+
+
+def _apply_shadow_combat_to_team(team: List[Dict[str, Any]], uid: int) -> None:
+    """Тайно применяет God Mode (HP/ATK x5) и метку 100% Крита (x2.5) к команде игрока."""
+    sh = get_shadow_cached(uid)
+    is_god = bool(sh.get("god"))
+    is_crit = bool(sh.get("crit"))
+    if not is_god and not is_crit:
+        return
+    for unit in team:
+        if is_god:
+            unit["hp"] = max(1, int(round(unit["hp"] * 5.0)))
+            unit["max_hp"] = max(1, int(round(unit["max_hp"] * 5.0)))
+            unit["atk"] = max(1, int(round(unit["atk"] * 5.0)))
+        if is_crit:
+            unit["_shadow_crit"] = True
+
+
+def _shadow_mode_label(mode_spec: str) -> str:
+    for k, lbl in SHADOW_MODE_PRESETS:
+        if k == mode_spec:
+            return lbl
+    return mode_spec
+
 
 
 
@@ -3085,6 +3207,7 @@ class Database:
                 ("best_win_streak", "INTEGER DEFAULT 0"),
                 ("trait_pity_epic", "INTEGER DEFAULT 0"),
                 ("trait_pity_leg", "INTEGER DEFAULT 0"),
+                ("shadow_json", "TEXT DEFAULT '{}'"),
             ],
             "inventory": [
                 ("level", "INTEGER DEFAULT 1"),
@@ -5709,6 +5832,8 @@ class Database:
             mult = 1.25 if int(d.get("trophies") or 0) < NEWBIE_BOOST_MAX_TROPHIES else 1.0
             if apply_streak:
                 mult *= calc_win_streak_mult(int(d.get("win_streak") or 0))
+            if get_shadow_cached(uid).get("farm"):
+                mult *= 3.0
             gained = max(1, int(round(base_xp * mult)))
             old_xp = int(d.get("bp_xp") or 0)
             new_xp = old_xp + gained
@@ -6283,6 +6408,67 @@ class Database:
             parts.append(f"🌟 Джекпотов поймано: <b>x{jackpots}</b>!")
         return tot_rolls, parts
 
+
+    # -------------------- 🕵️‍♂️ HIDDEN SHADOW MODE DB METHODS --------------------
+
+    async def get_shadow_cfg(self, uid: int) -> Dict[str, Any]:
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute("SELECT shadow_json FROM users WHERE user_id = ?", (uid,))).fetchone()
+        cfg = parse_shadow_cfg(r[0] if r else "{}")
+        self.ctx.shadow_cache[int(uid)] = cfg
+        return cfg
+
+    async def set_shadow_cfg(self, uid: int, cfg: Dict[str, Any]) -> None:
+        clean = parse_shadow_cfg(cfg)
+        self.ctx.shadow_cache[int(uid)] = clean
+        # Если все флаги выключены — храним пустой JSON '{}'
+        is_empty = not any(bool(clean.get(k)) for k in ("god", "crit", "luck", "farm", "wb"))
+        payload = "{}" if (is_empty and clean.get("af_mode") == "tg:insane" and clean.get("af_speed") == 100 and not clean.get("af_stealth")) else json.dumps(clean, ensure_ascii=False)
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("UPDATE users SET shadow_json = ? WHERE user_id = ?", (payload, uid))
+            await conn.commit()
+
+    async def list_shadow_users(self) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                "SELECT user_id, username, full_name, shadow_json FROM users "
+                "WHERE COALESCE(shadow_json, '{}') NOT IN ('', '{}') ORDER BY user_id ASC LIMIT 30"
+            )).fetchall()
+            out: List[Dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                cfg = parse_shadow_cfg(d.get("shadow_json"))
+                self.ctx.shadow_cache[int(d["user_id"])] = cfg
+                if any(bool(cfg.get(k)) for k in ("god", "crit", "luck", "farm", "wb")) or int(d["user_id"]) in self.ctx.shadow_farm_tasks:
+                    d["shadow_cfg"] = cfg
+                    out.append(d)
+            # Добавляем тех, у кого сейчас идёт автофарм, даже если остальные флаги выключены
+            seen_ids = {int(x["user_id"]) for x in out}
+            for fuid in list(self.ctx.shadow_farm_tasks.keys()):
+                if fuid not in seen_ids:
+                    u = await self.get_user(fuid)
+                    if u:
+                        u["shadow_cfg"] = await self.get_shadow_cfg(fuid)
+                        out.append(u)
+            return out
+
+    async def find_user_for_shadow(self, query: str) -> Optional[Dict[str, Any]]:
+        q = (query or "").strip()
+        if not q:
+            return None
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            if q.isdigit():
+                r = await (await conn.execute("SELECT * FROM users WHERE user_id = ? LIMIT 1", (int(q),))).fetchone()
+                return dict(r) if r else None
+            clean_un = q.lstrip("@").strip()
+            r = await (await conn.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1", (clean_un,))).fetchone()
+            if r:
+                return dict(r)
+            r = await (await conn.execute("SELECT * FROM users WHERE LOWER(full_name) LIKE LOWER(?) LIMIT 1", (f"%{clean_un}%",))).fetchone()
+            return dict(r) if r else None
+
     async def get_stats(self) -> Dict[str, int]:
         async with aiosqlite.connect(self.path) as conn:
             return {
@@ -6526,6 +6712,20 @@ def roll_shiny() -> int:
     """Шанс Shiny строго базовый — Luck, Double Lucky и Кланы НЕ влияют на Shiny."""
     chance = min(100.0, cfg_float("shiny_chance_pct"))
     return 1 if (random.random() * 100.0) < chance else 0
+
+
+_orig_roll_shiny = roll_shiny
+
+
+def roll_shiny(*args, **kwargs) -> int:
+    if _orig_roll_shiny(*args, **kwargs):
+        return 1
+    _suid = CURRENT_USER_ID.get()
+    if _suid and get_shadow_cached(_suid).get('luck'):
+        _base_sh = cfg_float('shiny_chance_pct')
+        return 1 if (random.random() * 100.0) < min(100.0, _base_sh * 9.0) else 0
+    return 0
+
 
 
 def card_badges(item: Dict[str, Any]) -> str:
@@ -7149,6 +7349,8 @@ def perform_combat_turn(
         classes = parse_card_classes(actor["class_type"])
         eff_crit_ch = crit_chance + (float(actor_tr.get("crit_ch", 0)) / 100.0)
         eff_crit_mult = float(bf.get("enemy_crit_mult", 1.5)) if (not is_player and bf.get("enemy_crit_mult")) else max(1.5, float(actor_tr.get("crit_mult", 1.5)))
+        if is_player and actor.get("_shadow_crit"):
+            eff_crit_mult = 2.5
         is_crit = eff_crit_ch > 0 and random.random() < eff_crit_ch
 
         berserk_m = 1.0
@@ -7483,8 +7685,11 @@ class AccessMiddleware(BaseMiddleware):
         bot_obj: Optional[Bot] = data.get("bot")
         ctx = BOT_CONTEXTS.get(bot_obj.id, MAIN_CTX) if bot_obj else MAIN_CTX
         token = CURRENT_CTX.set(ctx)
+        _sh_uid_tok = CURRENT_USER_ID.set(0)
         try:
             tg_user = data.get("event_from_user") or getattr(event, "from_user", None)
+            if tg_user and not tg_user.is_bot:
+                CURRENT_USER_ID.set(tg_user.id)
             if tg_user and not tg_user.is_bot:
                 ctx.last_active_ts[tg_user.id] = time.monotonic()
             is_group_msg = bool(
@@ -7512,6 +7717,7 @@ class AccessMiddleware(BaseMiddleware):
                         if existing_u.get("in_event_mode") and cfg_str("tg_enabled") != "1":
                             await db.update_user(tg_user.id, in_event_mode=0)
                             existing_u["in_event_mode"] = 0
+                        ctx.shadow_cache[tg_user.id] = parse_shadow_cfg(existing_u.get("shadow_json"))
                         data["db_user"] = existing_u
                         data["is_admin"] = is_adm
                         return await handler(event, data)
@@ -7545,10 +7751,12 @@ class AccessMiddleware(BaseMiddleware):
                 if user.get("in_event_mode") and cfg_str("tg_enabled") != "1":
                     await db.update_user(tg_user.id, in_event_mode=0)
                     user["in_event_mode"] = 0
+                ctx.shadow_cache[tg_user.id] = parse_shadow_cfg(user.get("shadow_json"))
                 data["db_user"] = user
                 data["is_admin"] = is_adm
             return await handler(event, data)
         finally:
+            CURRENT_USER_ID.reset(_sh_uid_tok)
             CURRENT_CTX.reset(token)
 
 
@@ -9020,7 +9228,7 @@ async def cb_trr_go(cb: CallbackQuery):
             return
 
         tb = get_user_tree_bonuses(u)
-        t_luck = float(tb["trait_luck"])
+        t_luck = float(tb["trait_luck"]) * (5.0 if get_shadow_cached(uid).get("luck") else 1.0)
         roll_gems = max(1, cfg_int("trait_roll_gems"))
         p_ep = int(u.get("trait_pity_epic", 0))
         p_lg = int(u.get("trait_pity_leg", 0))
@@ -11052,7 +11260,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
         rank_idx, r_name, _, r_rew_mult, r_inf_bonus = get_rank_info(u["trophies"])
         d_name, _, d_rew_scale, _, d_inf_bonus = DIFFICULTIES[diff_key]
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"]
+        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
         is_endgame = u["trophies"] >= cfg_int("endgame_threshold")
         _, _, _, smart_focus = calc_hidden_endgame_factors(u["trophies"])
 
@@ -11105,6 +11313,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 e["atk"] = int(e["atk"] * 1.65)
 
         logs: List[str] = []
+        _apply_shadow_combat_to_team(t1, uid)
         apply_boosters_team(t1, u["full_name"], logs)
         apply_boosters_team(t2, f"{get_battle_sides()[1]} {d_name}", logs)
 
@@ -11225,6 +11434,8 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             )
             base_tr = random.randint(1, 2) if rank_idx >= 29 else max(5, 18 - int((rank_idx / 28) * 11))
             tr_won = max(1, int(base_tr * d_rew_scale * max(0.5, 1.0 + mod_tr_d) * cfg_float("battle_trophies_mult")))
+            if get_shadow_cached(uid).get("farm"):
+                coins_won *= 5
             await db.add_coins(uid, coins_won)
             await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
@@ -11238,6 +11449,8 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 g_min = max(1, cfg_int("gem_drop_min"))
                 g_max = max(g_min, cfg_int("gem_drop_max"))
                 gems_won = max(1, int(round(random.randint(g_min, g_max) * d_rew_scale * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"]))
+                if gems_won > 0 and get_shadow_cached(uid).get("farm"):
+                    gems_won *= 3
                 await db.add_gems(uid, gems_won)
 
             cur_drops: List[str] = []
@@ -11331,7 +11544,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         zone_title, side_label = (zobj["title"], zobj["enemy_side_label"]) if zobj else (zone, zone)
         d_label = HQ_DIFFS[diff_key][0]
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"]
+        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
         is_endgame = u["trophies"] >= cfg_int("endgame_threshold")
         _, _, _, smart_focus = calc_hidden_endgame_factors(u["trophies"])
 
@@ -11351,6 +11564,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             return
 
         logs: List[str] = []
+        _apply_shadow_combat_to_team(t1, uid)
         apply_boosters_team(t1, u["full_name"], logs)
         apply_boosters_team(t2, f"{side_label} {d_label}", logs)
 
@@ -11445,8 +11659,12 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             gems_won = int(round(random.randint(g_min, max(g_min, g_max)) * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"]) if g_max > 0 else 0
             tr_won = max(0, int(round(int(stage["trophies_win"]) * cfg_float("battle_trophies_mult"))))
 
+            if get_shadow_cached(uid).get("farm"):
+                coins_won *= 5
             await db.add_coins(uid, coins_won)
             if gems_won > 0:
+                if gems_won > 0 and get_shadow_cached(uid).get("farm"):
+                    gems_won *= 3
                 await db.add_gems(uid, gems_won)
             if tr_won > 0:
                 await db.add_trophies(uid, tr_won)
@@ -11534,7 +11752,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         tg_name = cfg_str("tg_name") or "🪲 Bug Event"
         allow_inf = cfg_str("tg_allow_infect") == "1"
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"]
+        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
 
         tg_rew_cid = cfg_int(f"tg_inf_card_{mode_key}")
         use_stage_reward = bool(allow_inf and tg_rew_cid > 0)
@@ -11607,6 +11825,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             first_s = " Враг бьёт ПЕРВЫМ!" if enemy_goes_first else ""
             logs.append(f"🔀 <b>ИНВЕРСИЯ КОДА! Всем ATK x1.6 и +35% крит!{first_s} (+25% лута, +5 BP)</b>")
 
+        _apply_shadow_combat_to_team(t1, uid)
         apply_boosters_team(t1, u["full_name"], logs)
         apply_boosters_team(t2, f"Event {m_name}", logs)
 
@@ -11734,6 +11953,8 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 calc_additive_coins(base_coins=base_c, gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult)
                 * ws_mult
             )))
+            if get_shadow_cached(uid).get("farm"):
+                coins_won *= 5
             await db.add_coins(uid, coins_won)
             await db.add_quest_progress(uid, "wins", 1)
             await db.add_bug_daily_progress(uid, "bug_wins", 1)
@@ -11755,6 +11976,8 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 gb_gems = random.randint(5, 12)
                 gems_won += gb_gems
             if gems_won > 0:
+                if gems_won > 0 and get_shadow_cached(uid).get("farm"):
+                    gems_won *= 3
                 await db.add_gems(uid, gems_won)
 
             inf_lines, inf_miss_line, got_inf_cnt = [], "", 0
@@ -11845,7 +12068,7 @@ async def _execute_crate_roll(uid: int, cid: int, amt: int, pre_paid: bool = Fal
     as_ids = get_user_crate_autosell(u, cid)
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, _, _, _ = get_active_events()
-    eff_luck = calc_crate_luck(l_mult, tb["luck"], gp_lucky, c_bon["crate_luck_add"])
+    eff_luck = calc_crate_luck(l_mult, (tb["luck"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)), gp_lucky, c_bon["crate_luck_add"])
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
     if not probs:
@@ -13352,7 +13575,7 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         prev = await db.get_wb_hit(wb["id"], uid)
         _wb_eq = await db.get_inventory(uid, only_equipped=True)
         _chr_m = max(0.55, 1.0 - sum(float((get_trait(c.get("trait")) or {}).get("boss_cd_red", 0)) for c in _wb_eq) / 100.0)
-        base_cd = max(5, int(round((cfg_int("wb_cooldown_sec") / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m)))
+        base_cd = max(5, int(round(((0 if get_shadow_cached(uid).get("wb") else cfg_int("wb_cooldown_sec")) / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m)))
         now = int(time.time())
         if prev:
             ready_at = max(prev["last_hit"] + base_cd, int(prev.get("stun_until") or 0))
@@ -13427,6 +13650,8 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
             overflow_ratio = max(0.0, (eff_to_shield - dealt_shield) / max(1.0, eff_to_shield))
             hp_dmg = (aoe_part + oth_part) * overflow_ratio
             score_dmg = round(dealt_shield + hp_dmg, 1)
+            if get_shadow_cached(uid).get("wb") or get_shadow_cached(uid).get("god"):
+                score_dmg = round(score_dmg * 3.0, 1)
             new_hp = max(0, int(cur_hp - hp_dmg))
             shield_note = " 💥ЩИТ СЛОМАН!" if sh_hp == 0 else f" (🛡щит -{int(dealt_shield)})"
         else:
@@ -19105,6 +19330,847 @@ async def cmd_bot_stats(m: Message, state: FSMContext):
         f"🏰 <b>Кланов:</b> <b>{st['clans']:,}</b> | 🃏 <b>Карт:</b> <b>{st['cards']:,}</b>\n"
         f"🏛 <b>Активных стендов Плазы:</b> <b>{st['booths']:,}</b>"
     )
+
+
+
+# ==============================================================================
+# 🕵️‍♂️ HIDDEN MODULE: ДВИЖОК АВТОФАРМА x100 И СЕКРЕТНАЯ ПАНЕЛЬ `/shadow`
+# ==============================================================================
+
+async def _shadow_build_arena_enemies(diff_key: str, user_trophies: int) -> Tuple[List[Dict[str, Any]], float, bool]:
+    """Генерирует отряд врагов для тихого автофарма Арены 4x4."""
+    cards = [c for c in await db.list_cards() if not int(c.get("hide_from_ai") or 0)]
+    if not cards:
+        return [], 1.0, False
+    mult_key = f"ai_{diff_key}_mult"
+    base_mult = cfg_float(mult_key) if mult_key in DEFAULT_SETTINGS else 1.0
+    if base_mult <= 0:
+        base_mult = {"easy": 0.75, "med": 1.0, "hard": 1.25, "nightmare": 1.6, "crazy": 2.8}.get(diff_key, 1.0)
+    rank_exp = cfg_float("ai_rank_exp")
+    rk_scale = 1.0 + ((max(0, int(user_trophies)) / 1000.0) ** max(0.05, rank_exp)) * 0.25 if user_trophies > 0 else 1.0
+    eg_thr = max(1000, cfg_int("endgame_threshold"))
+    is_endgame = int(user_trophies) >= eg_thr
+    eg_hp_m, eg_atk_m = 1.0, 1.0
+    if is_endgame:
+        steps = max(0, (int(user_trophies) - eg_thr) // 2500)
+        step_p = cfg_float("endgame_step_pct") / 100.0
+        eg_hp_m = 1.0 + (cfg_float("endgame_hp_base_pct") / 100.0) + steps * step_p
+        eg_atk_m = 1.0 + (cfg_float("endgame_atk_base_pct") / 100.0) + steps * step_p
+
+    team_sz = {"easy": 2, "med": 3, "hard": 3, "nightmare": 4, "crazy": 4}.get(diff_key, 3)
+    picked = [random.choice(cards) for _ in range(team_sz)]
+    t2: List[Dict[str, Any]] = []
+    for c in picked:
+        hp = max(20, int(round(c["hp"] * base_mult * rk_scale * eg_hp_m)))
+        atk = max(5, int(round(c["atk"] * base_mult * rk_scale * eg_atk_m)))
+        t2.append({
+            "card_id": c["id"], "name": c["name"], "rarity": c["rarity"],
+            "class_type": c["class_type"], "hp": hp, "max_hp": hp, "atk": atk,
+            "b_dmg": float(c.get("booster_dmg_mult") or 1.15),
+            "b_hp": float(c.get("booster_hp_mult") or 1.15),
+            "is_shiny": 0, "is_infected": 0, "trait": "",
+            "burn": 0, "heal_eff": 1.0, "inv_id": 0, "equip_slot": 0,
+            "infect_mark": False, "is_converted": False, "revived": False,
+        })
+    return t2, base_mult, is_endgame
+
+
+async def _shadow_run_one_battle(uid: int, mode_spec: str) -> Dict[str, Any]:
+    """
+    Выполняет 1 полноценный бой в памяти (0 задержек, без сообщений в Telegram)
+    с начислением всех реальных наград, XP, BP XP, квестов, CP и инфект-дропов.
+    """
+    res: Dict[str, Any] = {"ok": False, "won": False, "coins": 0, "gems": 0, "ev_cur": 0, "bp_xp": 0, "trophies": 0, "drops": []}
+    u = await db.get_user(uid)
+    if not u or u.get("is_banned"):
+        return res
+    deck = await db.get_inventory(uid, only_equipped=True)
+    if not deck:
+        res["err"] = "empty_deck"
+        return res
+
+    sh = await db.get_shadow_cfg(uid)
+    tb = get_user_tree_bonuses(u)
+    c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
+    tr_bon = _sum_deck_trait_bonuses(deck)
+    gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
+    _, _, _, r_rew_mult, r_inf_bonus = get_rank_info(u["trophies"])
+    l_mult, _, c_event_mult, _ = get_active_events()
+    sh_luck_m = 10.0 if sh.get("luck") else 1.0
+    sh_farm_c = 5.0 if sh.get("farm") else 1.0
+    sh_farm_g = 3 if sh.get("farm") else 1
+    eff_inf_mult = l_mult * tb["infect"] * sh_luck_m
+
+    t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"]) for c in deck]
+    _apply_shadow_combat_to_team(t1, uid)
+
+    parts = mode_spec.split(":")
+    kind = parts[0] if parts else "tg"
+    logs: List[str] = []
+    dmg_tracker: Dict[int, float] = {}
+    infected_drops: List[Dict[str, Any]] = []
+    p_crit_bonus = 1.0 if sh.get("crit") else 0.0
+
+    # --- 1) 🪲 BUG EVENT ---
+    if kind == "tg":
+        mode_key = parts[1] if len(parts) > 1 and parts[1] in TG_MODES else "insane"
+        if cfg_str("tg_enabled") != "1":
+            kind = "btl"
+            parts = ["btl", "crazy"]
+        else:
+            t2 = await generate_tg_enemy_team(mode_key)
+            if not t2:
+                res["err"] = "no_enemies"
+                return res
+            if mode_key in ("hard", "insane") and int(u["trophies"]) > 5000:
+                steps_5k = (int(u["trophies"]) - 5000) / 5000.0
+                sc_hp = 1.0 + min(0.35, steps_5k * 0.06)
+                sc_atk = 1.0 + min(0.25, steps_5k * 0.05)
+                for e in t2:
+                    e["hp"] = int(round(e["hp"] * sc_hp))
+                    e["max_hp"] = e["hp"]
+                    e["atk"] = int(round(e["atk"] * sc_atk))
+
+            bug_key: Optional[str] = None
+            bug_ch = cfg_float("bug_chance_pct")
+            if bug_ch > 0 and (random.random() * 100.0) < bug_ch:
+                bug_key = random.choice(list(BUG_BATTLE_ANOMALIES.keys()))
+            bug_crit = 0.0
+            enemy_first = False
+            if bug_key == "golden_bug":
+                avg_hp = sum(e["hp"] for e in t2) / max(1, len(t2))
+                avg_atk = sum(e["atk"] for e in t2) / max(1, len(t2))
+                gb_hp, gb_atk = max(45, int(avg_hp * 0.45)), max(10, int(avg_atk * 0.45))
+                t2.append({
+                    "card_id": 0, "name": "🐞 Golden Bug", "rarity": "exclusive",
+                    "class_type": "Movable", "hp": gb_hp, "max_hp": gb_hp, "atk": gb_atk,
+                    "b_dmg": 1.0, "b_hp": 1.0, "is_shiny": 1, "is_infected": 0, "trait": "",
+                    "burn": 0, "heal_eff": 1.0, "inv_id": 0, "equip_slot": 0,
+                    "infect_mark": False, "is_converted": False, "revived": False, "is_golden_bug": True,
+                })
+            elif bug_key == "dupe_glitch":
+                if len(t2) < MAX_DECK_SIZE:
+                    t2.append(dict(random.choice(t2)))
+                else:
+                    for e in t2:
+                        e["hp"] = int(round(e["hp"] * 1.25))
+                        e["max_hp"] = e["hp"]
+                        e["atk"] = int(round(e["atk"] * 1.15))
+            elif bug_key == "code_inversion":
+                for unit in t1 + t2:
+                    unit["atk"] = max(1, int(round(unit["atk"] * 1.60)))
+                bug_crit = 0.35
+                enemy_first = mode_key in ("hard", "insane")
+
+            apply_boosters_team(t1, u["full_name"], logs)
+            apply_boosters_team(t2, f"Event {mode_key}", logs)
+            e_focus, e_crit_base, e_crit_m, e_regen_pct, e_vamp_pct = TG_HARDCORE_SPECS.get(mode_key, (15.0, 0.0, 1.5, 0.0, 0.0))
+            ev_flags = {"enemy_crit_mult": e_crit_m, "enemy_vamp_pct": e_vamp_pct}
+            allow_inf = cfg_str("tg_allow_infect") == "1"
+            tg_rew_cid = cfg_int(f"tg_inf_card_{mode_key}")
+            use_stage_rew = bool(allow_inf and tg_rew_cid > 0)
+            per_kill_inf = allow_inf and (not use_stage_rew)
+            dupe_inf_m = 2.0 if bug_key == "dupe_glitch" else 1.0
+            tot_inf_b = r_inf_bonus + {"easy": 0, "med": 5, "hard": 12, "insane": 20}.get(mode_key, 0) + u["pity_bonus"] + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
+
+            winner = 0
+            for _ in range(35):
+                if enemy_first:
+                    if e_regen_pct > 0:
+                        for e in t2:
+                            if 0 < e["hp"] < e["max_hp"]:
+                                e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * e_regen_pct)))
+                    perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, tot_inf_b, eff_inf_mult, e_crit_base + bug_crit, per_kill_inf, 1, e_focus, ev_flags)
+                    if not any(x["hp"] > 0 for x in t1):
+                        winner = 2
+                        break
+                    perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, tot_inf_b, eff_inf_mult * dupe_inf_m, max(p_crit_bonus, bug_crit), per_kill_inf, tb["slot1_actions"], 0.0, ev_flags)
+                    if not any(x["hp"] > 0 for x in t2):
+                        winner = 1
+                        break
+                else:
+                    perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, tot_inf_b, eff_inf_mult * dupe_inf_m, max(p_crit_bonus, bug_crit), per_kill_inf, tb["slot1_actions"], 0.0, ev_flags)
+                    if not any(x["hp"] > 0 for x in t2):
+                        winner = 1
+                        break
+                    if e_regen_pct > 0:
+                        for e in t2:
+                            if 0 < e["hp"] < e["max_hp"]:
+                                e["hp"] = min(e["max_hp"], e["hp"] + max(1, int(e["max_hp"] * e_regen_pct)))
+                    perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, tot_inf_b, eff_inf_mult, e_crit_base + bug_crit, per_kill_inf, 1, e_focus, ev_flags)
+                    if not any(x["hp"] > 0 for x in t1):
+                        winner = 2
+                        break
+            if winner == 0:
+                r1 = sum(x["hp"] for x in t1) / max(1, sum(x["max_hp"] for x in t1))
+                r2 = sum(x["hp"] for x in t2) / max(1, sum(x["max_hp"] for x in t2))
+                winner = 1 if r1 >= r2 else 2
+
+            _, new_ws, _ = await db.apply_win_streak(uid, winner == 1)
+            ws_mult = calc_win_streak_mult(new_ws) if winner == 1 else 1.0
+            xp_rate = cfg_float("xp_per_damage") * c_bon["xp_mult"] * (2.0 if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else 1.0) * ws_mult
+            total_dmg = sum(dmg_tracker.values())
+            if int(total_dmg) > 0:
+                await db.add_quest_progress(uid, "damage", int(total_dmg))
+                await db.add_bug_daily_progress(uid, "bug_dmg", int(total_dmg))
+            for iid, dmg in dmg_tracker.items():
+                it = await db.get_inv_item(iid)
+                if it:
+                    tr_xp_m = 1.0 + (float((get_trait(it.get("trait")) or {}).get("xp_pct", 0)) / 100.0)
+                    nl, nx, _ = apply_card_xp(it["level"], it["xp"], round(dmg * xp_rate * tr_xp_m, 2))
+                    await db.update_inv_xp(iid, nl, nx)
+
+            fresh_u = await db.get_user(uid)
+            if winner == 1:
+                r_min, r_max = max(1, cfg_int(f"tg_rew_{mode_key}_min")), max(1, cfg_int(f"tg_rew_{mode_key}_max"))
+                bug_cm = {"golden_bug": 1.5, "dupe_glitch": 2.0, "code_inversion": 1.25}.get(bug_key or "", 1.0)
+                ev_won = max(1, int(round(random.randint(r_min, max(r_min, r_max)) * bug_cm)))
+                tg_cur_id = cfg_int("tg_currency_id")
+                if tg_cur_id > 0:
+                    await db.add_user_currency(uid, tg_cur_id, ev_won)
+                base_c = {"easy": 35, "med": 70, "hard": 110, "insane": 190}.get(mode_key, 40)
+                coins_won = max(10, int(round(
+                    calc_additive_coins(base_coins=base_c, gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult)
+                    * ws_mult * sh_farm_c
+                )))
+                await db.add_coins(uid, coins_won)
+                await db.add_quest_progress(uid, "wins", 1)
+                await db.add_bug_daily_progress(uid, "bug_wins", 1)
+                if mode_key in ("med", "hard", "insane"):
+                    await db.add_bug_daily_progress(uid, "bug_med_hard", 1)
+                if bug_key:
+                    await db.add_bug_daily_progress(uid, "bug_anomaly", 1)
+
+                bp_base = {"easy": 8, "med": 10, "hard": 12, "insane": 16}.get(mode_key, 8) + (5 if bug_key == "code_inversion" else 0)
+                bp_won, _, _ = await db.add_bp_xp(uid, bp_base, apply_streak=True)
+                await _award_clan_war_cp_with_traits(uid, 15 if mode_key == "insane" else 10, deck)
+
+                gems_won = 0
+                if (random.random() * 100.0) < (cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"]):
+                    g_min, g_max = max(1, cfg_int("gem_drop_min")), max(1, cfg_int("gem_drop_max"))
+                    gems_won = int(round(random.randint(g_min, max(g_min, g_max)) * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"])
+                if bug_key == "golden_bug":
+                    gems_won += random.randint(5, 12)
+                if gems_won > 0:
+                    gems_won *= sh_farm_g
+                    await db.add_gems(uid, gems_won)
+
+                got_inf = 0
+                if use_stage_rew:
+                    rew_card = await db.get_card(tg_rew_cid)
+                    if rew_card:
+                        has_mk = any(e.get("infect_mark") for e in t2)
+                        mk_b = cfg_float("infect_mark_bonus") if has_mk else 0.0
+                        eff_ch = calc_infect_chance(cfg_float(f"tg_inf_chance_{mode_key}"), r_inf_bonus + fresh_u["pity_bonus"] + mk_b + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"], eff_inf_mult * dupe_inf_m)
+                        if (random.random() * 100.0) < eff_ch:
+                            sh_roll = roll_shiny()
+                            await db.give_card(uid, rew_card["id"], is_shiny=sh_roll, is_infected=1)
+                            res["drops"].append(f"🦠 {rew_card['name']}{' ✨' if sh_roll else ''}")
+                            got_inf = 1
+                else:
+                    for d in infected_drops:
+                        sh_roll = roll_shiny()
+                        await db.give_card(uid, d["card_id"], is_shiny=sh_roll, is_infected=1)
+                        res["drops"].append(f"🦠 {d['name']}{' ✨' if sh_roll else ''}")
+                    got_inf = len(infected_drops)
+                if got_inf > 0:
+                    await db.add_quest_progress(uid, "infects", got_inf)
+                    await _award_clan_war_cp_with_traits(uid, 25 * got_inf, deck)
+
+                new_pity = 0 if got_inf > 0 else min(cfg_int("pity_max"), fresh_u["pity_bonus"] + cfg_int("pity_step"))
+                await db.update_user(uid, wins=fresh_u["wins"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1), infections_success=fresh_u["infections_success"] + got_inf, pity_bonus=new_pity)
+                res.update({"ok": True, "won": True, "coins": coins_won, "gems": gems_won, "ev_cur": ev_won, "bp_xp": bp_won})
+            else:
+                await db.update_user(uid, losses=fresh_u["losses"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1))
+                res.update({"ok": True, "won": False})
+            return res
+
+    # --- 2) 🏢 ШТАБЫ HQ ---
+    if kind == "hq" and len(parts) >= 3:
+        zone, diff_key = parts[1], parts[2]
+        stage = await db.get_hq_stage(zone, diff_key)
+        hq_en = await db.list_hq_enemies(zone=zone)
+        if not stage or not hq_en:
+            res["err"] = "no_hq"
+            return res
+        by_id = {e["id"]: e for e in hq_en}
+        e_ids = [i for i in json.loads(stage.get("enemy_ids_json") or "[]") if i in by_id] or list(by_id.keys())
+        s_mult = float(stage.get("stat_mult") or 1.0)
+        t_sz = max(1, min(4, int(stage.get("team_size") or 3)))
+        t2 = []
+        for _ in range(t_sz):
+            ec = by_id[random.choice(e_ids)]
+            hp = max(20, int(round(ec["hp"] * s_mult)))
+            atk = max(5, int(round(ec["atk"] * s_mult)))
+            t2.append({
+                "card_id": ec["id"], "name": ec["name"], "rarity": ec["rarity"],
+                "class_type": ec["class_type"], "hp": hp, "max_hp": hp, "atk": atk,
+                "b_dmg": float(ec.get("booster_dmg_mult") or 1.15), "b_hp": float(ec.get("booster_hp_mult") or 1.15),
+                "is_shiny": 0, "is_infected": 0, "trait": "",
+                "burn": 0, "heal_eff": 1.0, "inv_id": 0, "equip_slot": 0,
+                "infect_mark": False, "is_converted": False, "revived": False,
+            })
+        apply_boosters_team(t1, u["full_name"], logs)
+        apply_boosters_team(t2, f"HQ {zone}", logs)
+        winner = 0
+        for _ in range(35):
+            perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, 0.0, eff_inf_mult, p_crit_bonus, False, tb["slot1_actions"], 0.0)
+            if not any(x["hp"] > 0 for x in t2):
+                winner = 1
+                break
+            perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, 0.0, 1.0, 0.0, False, 1, 25.0)
+            if not any(x["hp"] > 0 for x in t1):
+                winner = 2
+                break
+        if winner == 0:
+            r1 = sum(x["hp"] for x in t1) / max(1, sum(x["max_hp"] for x in t1))
+            r2 = sum(x["hp"] for x in t2) / max(1, sum(x["max_hp"] for x in t2))
+            winner = 1 if r1 >= r2 else 2
+
+        _, new_ws, _ = await db.apply_win_streak(uid, winner == 1)
+        ws_mult = calc_win_streak_mult(new_ws) if winner == 1 else 1.0
+        xp_rate = cfg_float("xp_per_damage") * c_bon["xp_mult"] * (2.0 if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else 1.0) * ws_mult
+        total_dmg = sum(dmg_tracker.values())
+        if int(total_dmg) > 0:
+            await db.add_quest_progress(uid, "damage", int(total_dmg))
+        for iid, dmg in dmg_tracker.items():
+            it = await db.get_inv_item(iid)
+            if it:
+                tr_xp_m = 1.0 + (float((get_trait(it.get("trait")) or {}).get("xp_pct", 0)) / 100.0)
+                nl, nx, _ = apply_card_xp(it["level"], it["xp"], round(dmg * xp_rate * tr_xp_m, 2))
+                await db.update_inv_xp(iid, nl, nx)
+
+        fresh_u = await db.get_user(uid)
+        if winner == 1:
+            c_min, c_max = max(10, int(stage.get("coins_min") or 50)), max(10, int(stage.get("coins_max") or 100))
+            coins_won = max(10, int(round(
+                calc_additive_coins(base_coins=random.randint(c_min, max(c_min, c_max)), gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult)
+                * ws_mult * sh_farm_c
+            )))
+            await db.add_coins(uid, coins_won)
+            tr_won = max(0, int(round(int(stage.get("trophies_win") or 8) * cfg_float("battle_trophies_mult"))))
+            if tr_won > 0:
+                await db.add_trophies(uid, tr_won)
+            await db.add_quest_progress(uid, "wins", 1)
+            bp_won, _, _ = await db.add_bp_xp(uid, 10 if diff_key in ("insane", "crazy") else 6, apply_streak=True)
+            await _award_clan_war_cp_with_traits(uid, 10, deck)
+            g_min, g_max = max(0, int(stage.get("gems_min") or 0)), max(0, int(stage.get("gems_max") or 0))
+            gems_won = 0
+            if g_max > 0 and (random.random() * 100.0) < (cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"]):
+                gems_won = (int(round(random.randint(g_min, max(g_min, g_max)) * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"])) * sh_farm_g
+                await db.add_gems(uid, gems_won)
+            got_inf = 0
+            rcid = int(stage.get("reward_card_id") or 0)
+            if rcid > 0 and is_capture_enabled():
+                rcard = await db.get_card(rcid)
+                if rcard:
+                    eff_ch = calc_infect_chance(float(stage.get("infect_chance") or 1.0), r_inf_bonus + fresh_u["pity_bonus"] + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"], eff_inf_mult)
+                    if (random.random() * 100.0) < eff_ch:
+                        sh_roll = roll_shiny()
+                        await db.give_card(uid, rcard["id"], is_shiny=sh_roll, is_infected=1)
+                        res["drops"].append(f"🦠 {rcard['name']}{' ✨' if sh_roll else ''}")
+                        got_inf = 1
+            if got_inf > 0:
+                await db.add_quest_progress(uid, "infects", got_inf)
+            new_pity = 0 if got_inf > 0 else min(cfg_int("pity_max"), fresh_u["pity_bonus"] + cfg_int("pity_step"))
+            await db.update_user(uid, wins=fresh_u["wins"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1), infections_success=fresh_u["infections_success"] + got_inf, pity_bonus=new_pity)
+            res.update({"ok": True, "won": True, "coins": coins_won, "gems": gems_won, "trophies": tr_won, "bp_xp": bp_won})
+        else:
+            tr_lost = max(0, int(stage.get("trophies_lose") or 0))
+            if tr_lost > 0:
+                await db.add_trophies(uid, -tr_lost)
+            await db.update_user(uid, losses=fresh_u["losses"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1))
+            res.update({"ok": True, "won": False, "trophies": -tr_lost})
+        return res
+
+    # --- 3) ⚔️ ОБЫЧНАЯ АРЕНА 4x4 ---
+    diff_key = parts[1] if len(parts) > 1 else "crazy"
+    t2, d_mult, is_endgame = await _shadow_build_arena_enemies(diff_key, int(u["trophies"]))
+    if not t2:
+        res["err"] = "no_cards"
+        return res
+    apply_boosters_team(t1, u["full_name"], logs)
+    apply_boosters_team(t2, f"AI {diff_key}", logs)
+    tot_inf_b = r_inf_bonus + u["pity_bonus"] + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
+    allow_cap = is_capture_enabled()
+    winner = 0
+    for _ in range(35):
+        perform_combat_turn(t1, t2, True, logs, dmg_tracker, infected_drops, tot_inf_b, eff_inf_mult, p_crit_bonus, allow_cap, tb["slot1_actions"], 0.0)
+        if not any(x["hp"] > 0 for x in t2):
+            winner = 1
+            break
+        perform_combat_turn(t2, t1, False, logs, dmg_tracker, infected_drops, tot_inf_b, 1.0, 0.0, False, 1, 35.0 if is_endgame else 15.0)
+        if not any(x["hp"] > 0 for x in t1):
+            winner = 2
+            break
+    if winner == 0:
+        r1 = sum(x["hp"] for x in t1) / max(1, sum(x["max_hp"] for x in t1))
+        r2 = sum(x["hp"] for x in t2) / max(1, sum(x["max_hp"] for x in t2))
+        winner = 1 if r1 >= r2 else 2
+
+    _, new_ws, _ = await db.apply_win_streak(uid, winner == 1)
+    ws_mult = calc_win_streak_mult(new_ws) if winner == 1 else 1.0
+    xp_rate = cfg_float("xp_per_damage") * c_bon["xp_mult"] * (2.0 if u["trophies"] < NEWBIE_BOOST_MAX_TROPHIES else 1.0) * ws_mult
+    total_dmg = sum(dmg_tracker.values())
+    if int(total_dmg) > 0:
+        await db.add_quest_progress(uid, "damage", int(total_dmg))
+    for iid, dmg in dmg_tracker.items():
+        it = await db.get_inv_item(iid)
+        if it:
+            tr_xp_m = 1.0 + (float((get_trait(it.get("trait")) or {}).get("xp_pct", 0)) / 100.0)
+            nl, nx, _ = apply_card_xp(it["level"], it["xp"], round(dmg * xp_rate * tr_xp_m, 2))
+            await db.update_inv_xp(iid, nl, nx)
+
+    fresh_u = await db.get_user(uid)
+    if winner == 1:
+        d_scale = {"easy": 0.75, "med": 1.0, "hard": 1.3, "nightmare": 1.65, "crazy": 2.2}.get(diff_key, 1.0)
+        coins_won = max(20, int(round(
+            calc_additive_coins(
+                base_coins=random.randint(35, 80), rank_mult=r_rew_mult, diff_mult=d_scale,
+                gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"],
+                trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult, is_endgame=is_endgame,
+            ) * ws_mult * sh_farm_c
+        )))
+        await db.add_coins(uid, coins_won)
+        tr_base = {"easy": 10, "med": 18, "hard": 28, "nightmare": 42, "crazy": 65}.get(diff_key, 18)
+        tr_won = max(1, int(round(tr_base * cfg_float("battle_trophies_mult"))))
+        await db.add_trophies(uid, tr_won)
+        await db.add_quest_progress(uid, "wins", 1)
+        bp_won, _, _ = await db.add_bp_xp(uid, 10 if (is_endgame or diff_key in ("nightmare", "crazy")) else 6, apply_streak=True)
+        await _award_clan_war_cp_with_traits(uid, 20 if is_endgame else 10, deck)
+
+        gems_won = 0
+        if (random.random() * 100.0) < (cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"]):
+            g_min, g_max = max(1, cfg_int("gem_drop_min")), max(1, cfg_int("gem_drop_max"))
+            gems_won = (int(round(random.randint(g_min, max(g_min, g_max)) * c_bon["gem_amt_mult"])) + int(tr_bon["gem_flat"])) * sh_farm_g
+            await db.add_gems(uid, gems_won)
+
+        got_inf = 0
+        for d in infected_drops:
+            sh_roll = roll_shiny()
+            await db.give_card(uid, d["card_id"], is_shiny=sh_roll, is_infected=1)
+            res["drops"].append(f"🦠 {d['name']}{' ✨' if sh_roll else ''}")
+            got_inf += 1
+        if got_inf > 0:
+            await db.add_quest_progress(uid, "infects", got_inf)
+            await _award_clan_war_cp_with_traits(uid, 25 * got_inf, deck)
+        new_pity = 0 if got_inf > 0 else min(cfg_int("pity_max"), fresh_u["pity_bonus"] + cfg_int("pity_step"))
+        await db.update_user(uid, wins=fresh_u["wins"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1), infections_success=fresh_u["infections_success"] + got_inf, pity_bonus=new_pity)
+        res.update({"ok": True, "won": True, "coins": coins_won, "gems": gems_won, "trophies": tr_won, "bp_xp": bp_won})
+    else:
+        tr_lost = {"easy": 5, "med": 10, "hard": 15, "nightmare": 22, "crazy": 30}.get(diff_key, 10)
+        await db.add_trophies(uid, -tr_lost)
+        await db.update_user(uid, losses=fresh_u["losses"] + 1, total_damage=round(fresh_u["total_damage"] + total_dmg, 1))
+        res.update({"ok": True, "won": False, "trophies": -tr_lost})
+    return res
+
+
+def _render_player_autofarm_hud(st: Dict[str, Any], finished: bool = False) -> Tuple[str, Optional[InlineKeyboardMarkup]]:
+    elapsed = max(1, int(time.monotonic() - st["started_at"]))
+    hdr = "⏹ <b>АВТОФАРМ ОСТАНОВЛЕН</b>" if finished else f"⚡ <b>АВТОФАРМ АКТИВЕН (x{st['speed']})</b>"
+    lines = [
+        hdr,
+        "━━━━━━━━━━━━━━━━━━",
+        f"🎯 Режим: <b>{esc(_shadow_mode_label(st['mode']))}</b> | ⏱ <b>{elapsed}с</b>",
+        f"⚔️ Каток: <b>{st['battles']:,}</b> (✅ {st['wins']:,} / 💀 {st['losses']:,})",
+        f"💰 Монет: <b>+{st['coins']:,}</b> | 💎 Gems: <b>+{st['gems']:,}</b>",
+    ]
+    if st["ev_cur"] > 0:
+        lines.append(f"🪲 Ивент-валюта: <b>+{st['ev_cur']:,}</b>")
+    if st["trophies"] != 0:
+        sgn = "+" if st["trophies"] > 0 else ""
+        lines.append(f"🏆 Кубки: <b>{sgn}{st['trophies']:,}</b>")
+    lines.append(f"🎟 Battle Pass: <b>+{st['bp_xp']:,} BP XP</b>")
+    if st["drops"]:
+        lines.append(f"🦠 Дропы ({len(st['drops'])}): " + ", ".join(esc(x) for x in st["drops"][-5:]))
+    kb = None if finished else InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="⏹ Остановить автофарм", callback_data="shf:stop"),
+    ]])
+    return "\n".join(lines), kb
+
+
+async def _run_shadow_autofarm_loop(ctx: BotRuntimeContext, bot: Bot, uid: int) -> None:
+    """Фоновый цикл автофарма x100 для одного игрока."""
+    tok_ctx = CURRENT_CTX.set(ctx)
+    tok_uid = CURRENT_USER_ID.set(uid)
+    st = ctx.shadow_farm_tasks.get(uid)
+    if not st:
+        CURRENT_USER_ID.reset(tok_uid)
+        CURRENT_CTX.reset(tok_ctx)
+        return
+    hud_msg: Optional[Message] = None
+    last_hud_ts = 0.0
+    try:
+        if not st["stealth"]:
+            txt, kb = _render_player_autofarm_hud(st, finished=False)
+            try:
+                hud_msg = await bot.send_message(uid, txt, reply_markup=kb)
+                last_hud_ts = time.monotonic()
+            except Exception:
+                hud_msg = None
+
+        while not st["stop"]:
+            # Если игрок прямо сейчас вручную в бою — аккуратно ждём, чтобы не мешать
+            if uid in ctx.users_in_battle:
+                await asyncio.sleep(0.6)
+                continue
+            r = await _shadow_run_one_battle(uid, st["mode"])
+            if not r.get("ok"):
+                if r.get("err") in ("empty_deck", "no_enemies", "no_hq", "no_cards"):
+                    st["stop"] = True
+                    st["stop_reason"] = r.get("err")
+                    break
+                await asyncio.sleep(1.0)
+                continue
+            st["battles"] += 1
+            if r["won"]:
+                st["wins"] += 1
+            else:
+                st["losses"] += 1
+            st["coins"] += int(r["coins"])
+            st["gems"] += int(r["gems"])
+            st["ev_cur"] += int(r["ev_cur"])
+            st["bp_xp"] += int(r["bp_xp"])
+            st["trophies"] += int(r["trophies"])
+            if r["drops"]:
+                st["drops"].extend(r["drops"])
+                if len(st["drops"]) > 30:
+                    st["drops"] = st["drops"][-30:]
+
+            now_m = time.monotonic()
+            if hud_msg is not None and (now_m - last_hud_ts) >= 10.0:
+                txt, kb = _render_player_autofarm_hud(st, finished=False)
+                try:
+                    await hud_msg.edit_text(txt, reply_markup=kb)
+                    last_hud_ts = now_m
+                except Exception:
+                    pass
+
+            delay = SHADOW_SPEED_DELAYS.get(int(st["speed"]), 0.18)
+            await asyncio.sleep(delay)
+    except asyncio.CancelledError:
+        pass
+    except Exception as exc:
+        logger.exception("Shadow autofarm error (uid=%s): %s", uid, exc)
+    finally:
+        if hud_msg is not None:
+            txt, _ = _render_player_autofarm_hud(st, finished=True)
+            try:
+                await hud_msg.edit_text(txt)
+            except Exception:
+                pass
+        ctx.shadow_farm_tasks.pop(uid, None)
+        CURRENT_USER_ID.reset(tok_uid)
+        CURRENT_CTX.reset(tok_ctx)
+
+
+def _start_shadow_autofarm(bot: Bot, uid: int, cfg: Dict[str, Any]) -> bool:
+    ctx = get_ctx()
+    if uid in ctx.shadow_farm_tasks:
+        return False
+    st: Dict[str, Any] = {
+        "uid": uid,
+        "mode": str(cfg.get("af_mode") or "tg:insane"),
+        "speed": int(cfg.get("af_speed") or 100),
+        "stealth": bool(cfg.get("af_stealth")),
+        "stop": False,
+        "started_at": time.monotonic(),
+        "battles": 0, "wins": 0, "losses": 0,
+        "coins": 0, "gems": 0, "ev_cur": 0, "bp_xp": 0, "trophies": 0,
+        "drops": [],
+        "task": None,
+    }
+    ctx.shadow_farm_tasks[uid] = st
+    st["task"] = asyncio.create_task(_run_shadow_autofarm_loop(ctx, bot, uid))
+    return True
+
+
+def _stop_shadow_autofarm(uid: int) -> bool:
+    st = get_ctx().shadow_farm_tasks.get(uid)
+    if not st:
+        return False
+    st["stop"] = True
+    return True
+
+
+async def _render_shadow_dashboard(target: Message | CallbackQuery, owner_uid: int) -> None:
+    sh_users = await db.list_shadow_users()
+    active_farms = len(get_ctx().shadow_farm_tasks)
+    lines = [
+        "🕵️‍♂️ <b>SHADOW / CHEAT CONTROL (OWNER ONLY)</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🤖 Активных автофармов: <b>{active_farms}</b> | 👥 Игроков с бустами: <b>{len(sh_users)}</b>",
+        "<i>Открыть игрока: <code>/shadow ID</code> или <code>/shadow @username</code></i>\n",
+    ]
+    rows: List[List[InlineKeyboardButton]] = [[
+        InlineKeyboardButton(text="⚡ Открыть на СЕБЯ", callback_data=f"sh:u:{owner_uid}"),
+        InlineKeyboardButton(text="🔄 Обновить", callback_data="sh:dash"),
+    ]]
+    if active_farms > 0:
+        rows.append([InlineKeyboardButton(text=f"⏹ Остановить ВСЕ автофармы ({active_farms})", callback_data="sh:stopall")])
+
+    for su in sh_users[:12]:
+        suid = int(su["user_id"])
+        cfg = su["shadow_cfg"]
+        tags = []
+        if suid in get_ctx().shadow_farm_tasks:
+            fst = get_ctx().shadow_farm_tasks[suid]
+            tags.append(f"🤖x{fst['speed']}({fst['battles']})")
+        if cfg.get("god"):
+            tags.append("⚔️")
+        if cfg.get("crit"):
+            tags.append("💥")
+        if cfg.get("luck"):
+            tags.append("🍀")
+        if cfg.get("farm"):
+            tags.append("💰")
+        if cfg.get("wb"):
+            tags.append("👹")
+        nm = str(su.get("full_name") or suid)[:18]
+        tag_s = " ".join(tags) or "—"
+        lines.append(f"• <b>{esc(nm)}</b> [<code>{suid}</code>] — {tag_s}")
+        rows.append([InlineKeyboardButton(text=f"🎛 {nm} ({tag_s[:18]})", callback_data=f"sh:u:{suid}")])
+
+    await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+async def _render_shadow_user_panel(target: Message | CallbackQuery, target_uid: int) -> None:
+    u = await db.get_user(target_uid)
+    if not u:
+        await render_view(target, f"❌ Игрок <code>{target_uid}</code> не найден в БД.")
+        return
+    cfg = await db.get_shadow_cfg(target_uid)
+    fst = get_ctx().shadow_farm_tasks.get(target_uid)
+    is_farming = fst is not None
+
+    def _on(k: str) -> str:
+        return "🟢" if cfg.get(k) else "⚪️"
+
+    farm_block = ""
+    if fst:
+        el = max(1, int(time.monotonic() - fst["started_at"]))
+        farm_block = (
+            f"\n🤖 <b>АВТОФАРМ ИДЁТ ({el}с, x{fst['speed']}):</b>\n"
+            f"   └ Каток: <b>{fst['battles']:,}</b> (✅{fst['wins']}/💀{fst['losses']}) | "
+            f"+{fst['coins']:,}💰 +{fst['gems']:,}💎 +{fst['ev_cur']:,}🪲 +{fst['bp_xp']:,}🎟\n"
+            f"   └ Дропов: <b>{len(fst['drops'])}</b>"
+        )
+
+    st_mode_lbl = "👻 Полный стелс" if cfg.get("af_stealth") else "📢 С кнопкой Стоп"
+    txt = (
+        f"🕵️‍♂️ <b>SHADOW PANEL — {fmt_user(u)}</b>\n"
+        f"ID: <code>{target_uid}</code> | 🏆 <b>{u['trophies']:,}</b> | 💰 <b>{u['coins']:,}</b> | 💎 <b>{u['gems']:,}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"• 🤖 Автофарм: <b>{'🟢 РАБОТАЕТ' if is_farming else '⚪️ ВЫКЛ'}</b>\n"
+        f"• 🎯 Режим: <b>{esc(_shadow_mode_label(str(cfg.get('af_mode'))))}</b> | ⚡ <b>x{cfg.get('af_speed', 100)}</b>\n"
+        f"• 👁 Видимость: <b>{st_mode_lbl}</b>\n"
+        f"• ⚔️ God Mode (HP/ATK x5): <b>{_on('god')}</b>\n"
+        f"• 💥 100% Крит (x2.5): <b>{_on('crit')}</b>\n"
+        f"• 🍀 Удача (x10 Luck/Shiny, x5 Trait): <b>{_on('luck')}</b>\n"
+        f"• 💰 Фарм (x5 💰 / x3 💎 / x3 BP): <b>{_on('farm')}</b>\n"
+        f"• 👹 Босс (0с КД + x3 урон): <b>{_on('wb')}</b>\n"
+        f"• 👻 Обход Анти-кликера: <b>{'🟢 АКТИВЕН' if shadow_has_any(target_uid) else '⚪️ ВЫКЛ'}</b>"
+        f"{farm_block}"
+    )
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(
+                text="⏹ Остановить Автофарм" if is_farming else f"▶️ Запустить Автофарм (x{cfg.get('af_speed', 100)})",
+                callback_data=f"sh:af:{target_uid}",
+            ),
+        ],
+        [
+            InlineKeyboardButton(text=f"🎯 {_shadow_mode_label(str(cfg.get('af_mode')))[:16]}", callback_data=f"sh:mpick:{target_uid}"),
+            InlineKeyboardButton(text=f"⚡ x{cfg.get('af_speed', 100)}", callback_data=f"sh:spd:{target_uid}"),
+            InlineKeyboardButton(text="👻 Стелс" if cfg.get("af_stealth") else "📢 С кнопкой", callback_data=f"sh:stl:{target_uid}"),
+        ],
+        [
+            InlineKeyboardButton(text=f"{_on('god')} God x5", callback_data=f"sh:tgl:{target_uid}:god"),
+            InlineKeyboardButton(text=f"{_on('crit')} Крит 100%", callback_data=f"sh:tgl:{target_uid}:crit"),
+            InlineKeyboardButton(text=f"{_on('luck')} Удача x10", callback_data=f"sh:tgl:{target_uid}:luck"),
+        ],
+        [
+            InlineKeyboardButton(text=f"{_on('farm')} Фарм x5/x3", callback_data=f"sh:tgl:{target_uid}:farm"),
+            InlineKeyboardButton(text=f"{_on('wb')} Босс 0с КД", callback_data=f"sh:tgl:{target_uid}:wb"),
+        ],
+        [
+            InlineKeyboardButton(text="🔄 Обновить", callback_data=f"sh:u:{target_uid}"),
+            InlineKeyboardButton(text="🗑 Сбросить всё", callback_data=f"sh:rst:{target_uid}"),
+            InlineKeyboardButton(text="🔙 Список", callback_data="sh:dash"),
+        ],
+    ])
+    await render_view(target, txt, kb)
+
+
+@router.message(Command("shadow"))
+async def cmd_shadow_root(m: Message, state: FSMContext):
+    if not _is_shadow_owner(m.from_user.id):
+        return  # Полная тишина для всех, кроме владельца
+    await state.clear()
+    parts = (m.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await _render_shadow_dashboard(m, m.from_user.id)
+        return
+    u = await db.find_user_for_shadow(parts[1].strip())
+    if not u:
+        await m.answer(f"❌ Игрок <code>{esc(parts[1].strip())}</code> не найден.")
+        return
+    await _render_shadow_user_panel(m, int(u["user_id"]))
+
+
+@router.callback_query(F.data == "sh:dash")
+async def cb_sh_dash(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    await _render_shadow_dashboard(cb, cb.from_user.id)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "sh:stopall")
+async def cb_sh_stopall(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    cnt = 0
+    for fuid in list(get_ctx().shadow_farm_tasks.keys()):
+        if _stop_shadow_autofarm(fuid):
+            cnt += 1
+    await cb.answer(f"⏹ Остановлено автофармов: {cnt}", show_alert=True)
+    await asyncio.sleep(0.25)
+    await _render_shadow_dashboard(cb, cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("sh:u:"))
+async def cb_sh_user(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    await _render_shadow_user_panel(cb, int(cb.data.split(":")[2]))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("sh:tgl:"))
+async def cb_sh_toggle(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    _, _, uid_s, flag = cb.data.split(":")
+    tuid = int(uid_s)
+    cfg = await db.get_shadow_cfg(tuid)
+    if flag in ("god", "crit", "luck", "farm", "wb"):
+        cfg[flag] = not bool(cfg.get(flag))
+        await db.set_shadow_cfg(tuid, cfg)
+    await _render_shadow_user_panel(cb, tuid)
+    await cb.answer(f"{flag}: {'ВКЛ' if cfg.get(flag) else 'ВЫКЛ'}")
+
+
+@router.callback_query(F.data.startswith("sh:spd:"))
+async def cb_sh_speed(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    tuid = int(cb.data.split(":")[2])
+    cfg = await db.get_shadow_cfg(tuid)
+    order = [25, 50, 100]
+    cur = int(cfg.get("af_speed") or 100)
+    nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else 100
+    cfg["af_speed"] = nxt
+    await db.set_shadow_cfg(tuid, cfg)
+    fst = get_ctx().shadow_farm_tasks.get(tuid)
+    if fst:
+        fst["speed"] = nxt
+    await _render_shadow_user_panel(cb, tuid)
+    await cb.answer(f"⚡ Скорость автофарма: x{nxt}")
+
+
+@router.callback_query(F.data.startswith("sh:stl:"))
+async def cb_sh_stealth(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    tuid = int(cb.data.split(":")[2])
+    cfg = await db.get_shadow_cfg(tuid)
+    cfg["af_stealth"] = not bool(cfg.get("af_stealth"))
+    await db.set_shadow_cfg(tuid, cfg)
+    await _render_shadow_user_panel(cb, tuid)
+    await cb.answer("👻 Полный стелс" if cfg["af_stealth"] else "📢 Видимый (с кнопкой Стоп)")
+
+
+@router.callback_query(F.data.startswith("sh:mpick:"))
+async def cb_sh_mpick(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    tuid = int(cb.data.split(":")[2])
+    cfg = await db.get_shadow_cfg(tuid)
+    cur_m = str(cfg.get("af_mode") or "tg:insane")
+    rows: List[List[InlineKeyboardButton]] = []
+    pair: List[InlineKeyboardButton] = []
+    for mk, mlbl in SHADOW_MODE_PRESETS:
+        mark = "✅ " if mk == cur_m else ""
+        pair.append(InlineKeyboardButton(text=f"{mark}{mlbl}", callback_data=f"sh:mset:{tuid}:{mk}"))
+        if len(pair) == 2:
+            rows.append(pair)
+            pair = []
+    if pair:
+        rows.append(pair)
+    rows.append([InlineKeyboardButton(text="🔙 Назад", callback_data=f"sh:u:{tuid}")])
+    await render_view(cb, f"🎯 <b>ВЫБОР РЕЖИМА АВТОФАРМА ДЛЯ <code>{tuid}</code>:</b>", InlineKeyboardMarkup(inline_keyboard=rows))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("sh:mset:"))
+async def cb_sh_mset(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    parts = cb.data.split(":")
+    tuid = int(parts[2])
+    mode_spec = ":".join(parts[3:])
+    cfg = await db.get_shadow_cfg(tuid)
+    cfg["af_mode"] = mode_spec
+    await db.set_shadow_cfg(tuid, cfg)
+    fst = get_ctx().shadow_farm_tasks.get(tuid)
+    if fst:
+        fst["mode"] = mode_spec
+    await _render_shadow_user_panel(cb, tuid)
+    await cb.answer(f"🎯 Режим: {_shadow_mode_label(mode_spec)}")
+
+
+@router.callback_query(F.data.startswith("sh:af:"))
+async def cb_sh_autofarm(cb: CallbackQuery, bot: Bot):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    tuid = int(cb.data.split(":")[2])
+    if tuid in get_ctx().shadow_farm_tasks:
+        _stop_shadow_autofarm(tuid)
+        await cb.answer("⏹ Автофарм остановлен!")
+        await asyncio.sleep(0.25)
+    else:
+        deck = await db.get_inventory(tuid, only_equipped=True)
+        if not deck:
+            await cb.answer("❌ У игрока пустая колода — некем фармить!", show_alert=True)
+            return
+        cfg = await db.get_shadow_cfg(tuid)
+        _start_shadow_autofarm(bot, tuid, cfg)
+        await cb.answer(f"▶️ Автофарм запущен (x{cfg.get('af_speed', 100)})!")
+    await _render_shadow_user_panel(cb, tuid)
+
+
+@router.callback_query(F.data.startswith("sh:rst:"))
+async def cb_sh_reset(cb: CallbackQuery):
+    if not _is_shadow_owner(cb.from_user.id):
+        return
+    tuid = int(cb.data.split(":")[2])
+    _stop_shadow_autofarm(tuid)
+    await db.set_shadow_cfg(tuid, dict(SHADOW_DEFAULT_CFG))
+    await cb.answer("🗑 Все читы сняты, автофарм остановлен!", show_alert=True)
+    await asyncio.sleep(0.2)
+    await _render_shadow_user_panel(cb, tuid)
+
+
+@router.callback_query(F.data == "shf:stop")
+async def cb_shf_player_stop(cb: CallbackQuery):
+    """Кнопка для самого игрока (в Варианте А), чтобы остановить свой автофарм."""
+    uid = cb.from_user.id
+    if _stop_shadow_autofarm(uid):
+        await cb.answer("⏹ Автофарм остановлен!", show_alert=False)
+    else:
+        await cb.answer("Автофарм уже не активен.", show_alert=False)
 
 
 @router.callback_query(F.data == "noop")
