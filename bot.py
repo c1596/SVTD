@@ -784,10 +784,10 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "tg_inf_chance_med": "3.0",
     "tg_inf_chance_hard": "1.0",
     "tg_enemies_insane": "[]",
-    "tg_mult_insane": "2.85",
+    "tg_mult_insane": "2.15",
     "tg_team_insane": "4",
-    "tg_rew_insane_min": "240",
-    "tg_rew_insane_max": "380",
+    "tg_rew_insane_min": "190",
+    "tg_rew_insane_max": "300",
     "tg_inf_card_insane": "0",
     "tg_inf_chance_insane": "0.03",
     "bot_visits": "0",
@@ -1929,10 +1929,10 @@ BP_PIGGY_POOL: List[Tuple[str, float, str, int, str]] = [
 
 # Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
 TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
-    "easy":   (15.0, 0.00, 1.5, 0.00,  0.0),
-    "med":    (35.0, 0.10, 1.5, 0.00,  0.0),
-    "hard":   (60.0, 0.20, 1.5, 0.04,  0.0),
-    "insane": (80.0, 0.30, 1.7, 0.06, 15.0),
+    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
+    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
+    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
+    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
 }
 
 
@@ -11557,11 +11557,11 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             await origin.answer("❌ Для этой сложности Ивента не выбраны враги!")
             return
 
-        # 💀 Скейлинг под топов на Hard & Insane (> 5 000 🏆: +10% HP / +8% ATK за каждые 5k, кап +60%/+45%)
+        # 💀 Скейлинг под топов на Hard & Insane (> 5 000 🏆: +6% HP / +5% ATK за каждые 5k, кап +35%/+25%)
         if mode_key in ("hard", "insane") and int(u["trophies"]) > 5000:
             steps_5k = (int(u["trophies"]) - 5000) / 5000.0
-            sc_hp = 1.0 + min(0.60, steps_5k * 0.10)
-            sc_atk = 1.0 + min(0.45, steps_5k * 0.08)
+            sc_hp = 1.0 + min(0.35, steps_5k * 0.06)
+            sc_atk = 1.0 + min(0.25, steps_5k * 0.05)
             for e in t2:
                 e["hp"] = int(round(e["hp"] * sc_hp))
                 e["max_hp"] = e["hp"]
@@ -11595,10 +11595,10 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 t2.append(clone)
             else:
                 for e in t2:
-                    e["hp"] = int(round(e["hp"] * 1.40))
+                    e["hp"] = int(round(e["hp"] * 1.25))
                     e["max_hp"] = e["hp"]
-                    e["atk"] = int(round(e["atk"] * 1.20))
-            logs.append("💾 <b>СБОЙ ДЮПА! Враги усилились (+40% HP/+20% ATK) — награда x2 и x2 шанс инфекта!</b>")
+                    e["atk"] = int(round(e["atk"] * 1.15))
+            logs.append("💾 <b>СБОЙ ДЮПА! Враги усилились (+25% HP/+15% ATK) — награда x2 и x2 шанс инфекта!</b>")
         elif bug_key == "code_inversion":
             for unit in t1 + t2:
                 unit["atk"] = max(1, int(round(unit["atk"] * 1.60)))
@@ -11729,7 +11729,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
                 await db.add_user_currency(uid, tg_cur_id, legs_won)
             new_bal = await db.get_user_currency_bal(uid, tg_cur_id) if tg_cur_id > 0 else 0
 
-            base_c = {"easy": 35, "med": 70, "hard": 130, "insane": 240}.get(mode_key, 40)
+            base_c = {"easy": 35, "med": 70, "hard": 110, "insane": 190}.get(mode_key, 40)
             coins_won = max(10, int(round(
                 calc_additive_coins(base_coins=base_c, gp_coins=gp_coins, tree_coins=tb["coins"], clan_coins=c_bon["coins_mult"], trait_coins=tr_bon["coins_mult"], event_coins=c_event_mult)
                 * ws_mult
@@ -11742,9 +11742,9 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             if bug_key:
                 await db.add_bug_daily_progress(uid, "bug_anomaly", 1)
 
-            bp_base = {"easy": 8, "med": 10, "hard": 14, "insane": 20}.get(mode_key, 8) + (5 if bug_key == "code_inversion" else 0)
+            bp_base = {"easy": 8, "med": 10, "hard": 12, "insane": 16}.get(mode_key, 8) + (5 if bug_key == "code_inversion" else 0)
             bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, bp_base, apply_streak=True)
-            cp_gained = await _award_clan_war_cp_with_traits(uid, 20 if mode_key == "insane" else 10, deck)
+            cp_gained = await _award_clan_war_cp_with_traits(uid, 15 if mode_key == "insane" else 10, deck)
 
             gems_won = 0
             if (random.random() * 100.0) < (cfg_float("gem_drop_chance_pct") + c_bon["gem_ch_add"] + tr_bon["gem_ch"]):
@@ -11824,6 +11824,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         ctx.active_battles.pop(bid, None)
         ctx.users_in_battle.discard(uid)
         CURRENT_CTX.reset(tok)
+
 
 
 
@@ -15739,7 +15740,7 @@ async def fsm_atg_mult(m: Message, state: FSMContext):
         if min(e, md, h, ins) <= 0:
             raise ValueError
     except (ValueError, IndexError):
-        await m.answer("❌ Пример: <code>1.05 1.45 2.00 2.85</code>")
+        await m.answer("❌ Пример: <code>1.05 1.45 1.65 2.15</code>")
         return
     await db.set_setting("tg_mult_easy", str(e))
     await db.set_setting("tg_mult_med", str(md))
@@ -18362,7 +18363,7 @@ async def cb_bp_list(cb: CallbackQuery):
         f"\n🐷 <b>Бесконечная Копилка 31+:</b> после 30 ур. каждые <b>{BP_PIGGY_STEP_XP:,} BP XP</b> дают 1 ролл (👑 Premium — сразу 2 ролла): "
         f"700💰 / 30💎 / 90✨ / 2🧬 / 3📘 или 🌟 Джекпот 120💎+5🧬!\n"
         f"<i>⚡ Всего на Lvl.30 нужно <b>{BP_TOTAL_XP:,} BP XP</b> (шкала 250 ➔ 1 700 XP/ур.).\n"
-        f"BP XP даётся за Арену/HQ (+6..10), Ивент (+8..20), Босса (+4), квесты (+30/100), Баг-репорт (+45..65) и ежедневку (+25). За крейты BP XP НЕ начисляется!</i>"
+        f"BP XP даётся за Арену/HQ (+6..10), Ивент (+8..16), Босса (+4), квесты (+30/100), Баг-репорт (+45..65) и ежедневку (+25). За крейты BP XP НЕ начисляется!</i>"
     )
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К живой PNG-ленте", callback_data=f"bp:p:{page}")]])
     await render_view(cb, "\n".join(lines), kb)
