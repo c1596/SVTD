@@ -1988,7 +1988,7 @@ def roll_trait_with_pity(trait_luck: float, pity_epic: int, pity_leg: int) -> Tu
 # 🕵️‍♂️ HIDDEN MODULE: SHADOW / CHEAT MODE (OWNER ONLY)
 # ==============================================================================
 
-CURRENT_USER_ID: ContextVar[int] = ContextVar("current_user_id", default=0)
+CURRENT_USER_ID: contextvars.ContextVar[int] = contextvars.ContextVar("current_user_id", default=0)
 
 SHADOW_DEFAULT_CFG: Dict[str, Any] = {
     "god": False,         # HP x5, ATK x5 в бою
@@ -7350,6 +7350,7 @@ def perform_combat_turn(
         eff_crit_ch = crit_chance + (float(actor_tr.get("crit_ch", 0)) / 100.0)
         eff_crit_mult = float(bf.get("enemy_crit_mult", 1.5)) if (not is_player and bf.get("enemy_crit_mult")) else max(1.5, float(actor_tr.get("crit_mult", 1.5)))
         if is_player and actor.get("_shadow_crit"):
+            eff_crit_ch = 1.0
             eff_crit_mult = 2.5
         is_crit = eff_crit_ch > 0 and random.random() < eff_crit_ch
 
@@ -11002,7 +11003,7 @@ def build_battle_fin_kb(again_text: str, again_cb: str, back_text: str, back_cb:
     """Уровень 1 анти-кликера: случайно меняет позицию кнопки «Ещё бой» и «В меню»."""
     btn_again = InlineKeyboardButton(text=again_text, callback_data=again_cb)
     btn_back = InlineKeyboardButton(text=back_text, callback_data=back_cb)
-    if cfg_int("anti_autoclicker") != 1:
+    if cfg_int("anti_autoclicker") != 1 or shadow_has_any(CURRENT_USER_ID.get()):
         return InlineKeyboardMarkup(inline_keyboard=[[btn_again, btn_back]])
     layout = random.randint(0, 3)
     if layout == 0:
@@ -11046,7 +11047,7 @@ async def _check_anti_autoclicker(cb: CallbackQuery, resume_cb: str) -> bool:
     Уровни 2 и 3 анти-кликера.
     Возвращает True, если можно сразу запускать бой, или False, если показана капча / действует КД.
     """
-    if cfg_int("anti_autoclicker") != 1:
+    if cfg_int("anti_autoclicker") != 1 or shadow_has_any(CURRENT_USER_ID.get()):
         return True
     uid = cb.from_user.id
     st = _get_ac_state(uid)
@@ -13636,6 +13637,8 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         is_rage = (wb["current_hp"] / max(1, wb["max_hp"])) < 0.25
         is_crit = random.random() < 0.15
         total_mult = combo_mult * (1.25 if is_rage else 1.0) * (1.4 if is_crit else 1.0) * (2.0 if is_power else 1.0) * random.uniform(1.15, 1.45)
+        if get_shadow_cached(uid).get("wb") or get_shadow_cached(uid).get("god"):
+            total_mult *= 3.0
 
         aoe_part = aoe_splash_dmg * total_mult
         oth_part = other_dmg * total_mult
@@ -13650,8 +13653,6 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
             overflow_ratio = max(0.0, (eff_to_shield - dealt_shield) / max(1.0, eff_to_shield))
             hp_dmg = (aoe_part + oth_part) * overflow_ratio
             score_dmg = round(dealt_shield + hp_dmg, 1)
-            if get_shadow_cached(uid).get("wb") or get_shadow_cached(uid).get("god"):
-                score_dmg = round(score_dmg * 3.0, 1)
             new_hp = max(0, int(cur_hp - hp_dmg))
             shield_note = " 💥ЩИТ СЛОМАН!" if sh_hp == 0 else f" (🛡щит -{int(dealt_shield)})"
         else:
