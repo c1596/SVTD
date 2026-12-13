@@ -1,0 +1,10 @@
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+data/
+child_dbs/
+__pycache__/
+*.py[cod]
+.env

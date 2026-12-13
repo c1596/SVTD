@@ -1,9 +1,4 @@
-"""
-Skibidi Verse v5.0 — точка входа для bothost.ru и локального запуска.
-
-Загружает все модули из папки `app/` в единое пространство имён (`globals()`),
-чтобы полностью сохранить совместимость с aiogram 3, dataclass и стектрейсами.
-"""
+"""Точка входа SVTD для bothost.ru (загружает модули из app/)."""
 
 from pathlib import Path
 import sys
@@ -22,7 +17,8 @@ _SVTD_MODULE_PARTS = [
     "05_admin.py",
     "06_admin_2.py",
     "07_crafts_plaza.py",
-    "08_referrals.py",
+    "08_xmas_event.py",
+    "09_runtime.py",
 ]
 
 _svtd_g = globals()
