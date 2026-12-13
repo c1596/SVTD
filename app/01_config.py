@@ -2063,17 +2063,8 @@ def get_webapp_url_v51() -> str:
     return raw if raw.startswith("https://") else ""
 
 
-_orig_roll_shiny_v51 = roll_shiny
 
 
-def roll_shiny(*args, **kwargs) -> int:
-    if _orig_roll_shiny_v51(*args, **kwargs):
-        return 1
-    _ab_s = get_active_abuse_boosts()['shiny']
-    if _ab_s > 1.0:
-        _ex_sh = max(0.0, cfg_float('shiny_chance_pct') * (_ab_s - 1.0))
-        return 1 if (random.random() * 100.0) < min(100.0, _ex_sh) else 0
-    return 0
 
 
 
@@ -2716,3 +2707,11 @@ BP_PIGGY_POOL: List[Tuple[str, float, str, int, str]] = [
     ("books",    5.0, "xp_books",   3, "3x 📘 Книги XP"),
     ("jackpot",  5.0, "jackpot",    1, "🌟 ДЖЕКПОТ: 120 💎 + 5x 🧬!"),
 ]
+
+# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
+TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
+    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
+    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
+    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
+    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
+}

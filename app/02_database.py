@@ -1,12 +1,4 @@
 
-# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
-TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
-    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
-    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
-    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
-    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
-}
-
 
 def calc_win_streak_mult(streak: int) -> float:
     """+0.1% бонус к монетам, XP картам и BP XP за каждую победу подряд."""

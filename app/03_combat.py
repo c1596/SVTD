@@ -245,6 +245,19 @@ def roll_shiny(*args, **kwargs) -> int:
         return 1 if (random.random() * 100.0) < min(100.0, _base_sh * 9.0) else 0
     return 0
 
+_orig_roll_shiny_v51 = roll_shiny
+
+
+def roll_shiny(*args, **kwargs) -> int:
+    if _orig_roll_shiny_v51(*args, **kwargs):
+        return 1
+    _ab_s = get_active_abuse_boosts()['shiny']
+    if _ab_s > 1.0:
+        _ex_sh = max(0.0, cfg_float('shiny_chance_pct') * (_ab_s - 1.0))
+        return 1 if (random.random() * 100.0) < min(100.0, _ex_sh) else 0
+    return 0
+
+
 
 
 def card_badges(item: Dict[str, Any]) -> str:
