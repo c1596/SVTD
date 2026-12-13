@@ -1,4 +1,386 @@
 
+# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
+TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
+    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
+    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
+    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
+    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
+}
+
+
+def calc_win_streak_mult(streak: int) -> float:
+    """+0.1% бонус к монетам, XP картам и BP XP за каждую победу подряд."""
+    return 1.0 + 0.001 * max(0, int(streak))
+
+
+def get_playing_count() -> int:
+    """Количество игроков, совершивших любое действие в боте за последние 10 минут."""
+    now_m = time.monotonic()
+    store = get_ctx().last_active_ts
+    stale = [uid for uid, ts in store.items() if (now_m - ts) > PLAYING_WINDOW_SEC]
+    for uid in stale:
+        store.pop(uid, None)
+    return len(store)
+
+
+def roll_trait_with_pity(trait_luck: float, pity_epic: int, pity_leg: int) -> Tuple[str, int, int, str]:
+    """
+    Выполняет 1 крутку трейта с учётом пити (35 -> Epic+, 100 -> Leg+).
+    Возвращает (trait_key, new_pity_epic, new_pity_leg, pity_tag).
+    """
+    pe = int(pity_epic) + 1
+    pl = int(pity_leg) + 1
+    probs = get_trait_probs(trait_luck)
+    pity_tag = ""
+
+    if pl >= TRAIT_PITY_LEG_LIMIT:
+        pool = [k for k in _TRAIT_KEYS_LIST if TRAIT_TIER_RANK.get(TRAITS[k]["tier"], 0) >= 5]
+        weights = [max(0.0001, probs[k]) for k in pool]
+        rk = random.choices(pool, weights=weights, k=1)[0]
+        pity_tag = "🎯 ГАРАНТ 100/100 (Leg+)"
+    elif pe >= TRAIT_PITY_EPIC_LIMIT:
+        pool = [k for k in _TRAIT_KEYS_LIST if TRAIT_TIER_RANK.get(TRAITS[k]["tier"], 0) >= 4]
+        weights = [max(0.0001, probs[k]) for k in pool]
+        rk = random.choices(pool, weights=weights, k=1)[0]
+        pity_tag = "🎯 ГАРАНТ 35/35 (Epic+)"
+    else:
+        rk = roll_random_trait(trait_luck)
+
+    tr_rank = TRAIT_TIER_RANK.get(TRAITS[rk]["tier"], 0)
+    if tr_rank >= 5:
+        pe, pl = 0, 0
+    elif tr_rank >= 4:
+        pe = 0
+    return rk, pe, pl, pity_tag
+
+
+# ==============================================================================
+# 🕵️‍♂️ HIDDEN MODULE: SHADOW / CHEAT MODE (OWNER ONLY)
+# ==============================================================================
+
+CURRENT_USER_ID: contextvars.ContextVar[int] = contextvars.ContextVar("current_user_id", default=0)
+
+SHADOW_DEFAULT_CFG: Dict[str, Any] = {
+    "god": False,         # HP x5, ATK x5 в бою
+    "crit": False,        # 100% крит с множителем x2.5
+    "luck": False,        # x10 Luck (крейты + инфект), x10 Shiny, x5 Trait Luck
+    "farm": False,        # x5 Монеты, x3 Gems, x3 BP XP
+    "wb": False,          # 0 сек КД на Мировом Боссе + x3 урон
+    "af_mode": "tg:insane",
+    "af_speed": 100,      # 25 / 50 / 100
+    "af_stealth": False,  # False = с кнопкой «⏹ Стоп» игроку, True = полный стелс
+}
+
+SHADOW_SPEED_DELAYS: Dict[int, float] = {
+    25: 0.90,
+    50: 0.45,
+    100: 0.18,
+}
+
+SHADOW_MODE_PRESETS: List[Tuple[str, str]] = [
+    ("tg:easy",      "🪲 Event: Easy"),
+    ("tg:med",       "🪲 Event: Medium"),
+    ("tg:hard",      "🪲 Event: Hard"),
+    ("tg:insane",    "💀 Event: Insane"),
+    ("btl:easy",     "⚔️ Арена: Easy"),
+    ("btl:med",      "⚔️ Арена: Medium"),
+    ("btl:hard",     "⚔️ Арена: Hard"),
+    ("btl:nightmare","⚔️ Арена: Nightmare"),
+    ("btl:crazy",    "⚔️ Арена: Crazy"),
+    ("hq:cam:crazy", "📷 Cam HQ: Crazy"),
+    ("hq:spk:crazy", "🔊 Spk HQ: Crazy"),
+]
+
+
+def _is_shadow_owner(uid: int) -> bool:
+    """Проверяет, что команду вызвал строго главный владелец бота."""
+    if not uid:
+        return False
+    g = globals()
+    for name in ("OWNER_ID", "MAIN_OWNER_ID", "SUPER_ADMIN_ID", "ROOT_OWNER_ID"):
+        val = g.get(name)
+        if isinstance(val, int) and val > 0:
+            return uid == val
+        if isinstance(val, (set, list, tuple)) and val:
+            return uid in val
+    mctx = g.get("MAIN_CTX")
+    if mctx is not None:
+        oid = getattr(mctx, "owner_id", None)
+        if isinstance(oid, int) and oid > 0:
+            return uid == oid
+    return False
+
+
+def parse_shadow_cfg(raw: Any) -> Dict[str, Any]:
+    """Безопасно парсит JSON-настройки скрытого режима игрока."""
+    cfg = dict(SHADOW_DEFAULT_CFG)
+    try:
+        data = json.loads(raw or "{}") if isinstance(raw, str) else (raw or {})
+        if isinstance(data, dict):
+            for k in SHADOW_DEFAULT_CFG:
+                if k in data:
+                    cfg[k] = data[k]
+    except Exception:
+        pass
+    if int(cfg.get("af_speed") or 100) not in SHADOW_SPEED_DELAYS:
+        cfg["af_speed"] = 100
+    return cfg
+
+
+def get_shadow_cached(uid: int) -> Dict[str, Any]:
+    """Синхронно возвращает закэшированные флаги скрытого режима для игрока."""
+    if not uid:
+        return SHADOW_DEFAULT_CFG
+    try:
+        return get_ctx().shadow_cache.get(int(uid), SHADOW_DEFAULT_CFG)
+    except Exception:
+        return SHADOW_DEFAULT_CFG
+
+
+def shadow_has_any(uid: int) -> bool:
+    """True, если у игрока включён любой чит-флаг или идёт автофарм."""
+    if not uid:
+        return False
+    c = get_shadow_cached(uid)
+    if any(bool(c.get(k)) for k in ("god", "crit", "luck", "farm", "wb")):
+        return True
+    try:
+        return int(uid) in get_ctx().shadow_farm_tasks
+    except Exception:
+        return False
+
+
+def _apply_shadow_combat_to_team(team: List[Dict[str, Any]], uid: int) -> None:
+    """Тайно применяет God Mode (HP/ATK x5) и метку 100% Крита (x2.5) к команде игрока."""
+    sh = get_shadow_cached(uid)
+    is_god = bool(sh.get("god"))
+    is_crit = bool(sh.get("crit"))
+    if not is_god and not is_crit:
+        return
+    for unit in team:
+        if is_god:
+            unit["hp"] = max(1, int(round(unit["hp"] * 5.0)))
+            unit["max_hp"] = max(1, int(round(unit["max_hp"] * 5.0)))
+            unit["atk"] = max(1, int(round(unit["atk"] * 5.0)))
+        if is_crit:
+            unit["_shadow_crit"] = True
+
+
+def _shadow_mode_label(mode_spec: str) -> str:
+    for k, lbl in SHADOW_MODE_PRESETS:
+        if k == mode_spec:
+            return lbl
+    return mode_spec
+
+
+
+
+def bp_calc_level(xp: int) -> Tuple[int, int, int]:
+    """Возвращает (текущий_уровень 0..30, xp_внутри_уровня, xp_нужно_до_следующего)."""
+    rem = max(0, int(xp))
+    lvl = 0
+    for lv in range(1, BP_MAX_LEVEL + 1):
+        need = bp_xp_for_level(lv)
+        if rem >= need:
+            rem -= need
+            lvl = lv
+        else:
+            return lvl, rem, need
+    last_need = bp_xp_for_level(BP_MAX_LEVEL)
+    return BP_MAX_LEVEL, last_need, last_need
+
+
+def _bp_shadow_text(
+    draw: ImageDraw.ImageDraw,
+    pos: Tuple[float, float],
+    text: str,
+    font: Any,
+    fill: Tuple[int, int, int],
+    shadow: Tuple[int, int, int] = (10, 12, 20),
+    anchor: str = "mm",
+    dy: int = 4,
+    outline: int = 0,
+) -> None:
+    """Чистая игровая типографика с мягкой объёмной тенью (без мыльной 9-точечной обводки)."""
+    x, y = pos
+    if dy > 0:
+        draw.text((x, y + dy), text, font=font, fill=shadow, anchor=anchor)
+        draw.text((x + 2, y + dy), text, font=font, fill=shadow, anchor=anchor)
+    if outline > 0:
+        for ox, oy in ((-outline, 0), (outline, 0), (0, -outline), (0, outline)):
+            draw.text((x + ox, y + oy), text, font=font, fill=shadow, anchor=anchor)
+    draw.text((x, y), text, font=font, fill=fill, anchor=anchor)
+
+
+def _bp_vgrad_box(
+    img: Image.Image,
+    box: Tuple[int, int, int, int],
+    radius: int,
+    top_rgb: Tuple[int, int, int],
+    bot_rgb: Tuple[int, int, int],
+) -> None:
+    """Рисует гладкий вертикальный градиент внутри скруглённого прямоугольника."""
+    x1, y1, x2, y2 = box
+    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+    grad = Image.new("RGB", (1, bh))
+    px = grad.load()
+    for yy in range(bh):
+        t = yy / max(1, bh - 1)
+        px[0, yy] = (
+            int(top_rgb[0] + (bot_rgb[0] - top_rgb[0]) * t),
+            int(top_rgb[1] + (bot_rgb[1] - top_rgb[1]) * t),
+            int(top_rgb[2] + (bot_rgb[2] - top_rgb[2]) * t),
+        )
+    grad = grad.resize((bw, bh), getattr(Image, "Resampling", Image).BILINEAR)
+    mask = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius, fill=255)
+    img.paste(grad, (x1, y1), mask)
+
+
+def _bp_draw_sparkle(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color: Tuple[int, int, int] = (255, 255, 255)) -> None:
+    """4-лучевая глянцевая звезда-блик."""
+    ir = r * 0.28
+    pts = [
+        (cx, cy - r), (cx + ir, cy - ir), (cx + r, cy), (cx + ir, cy + ir),
+        (cx, cy + r), (cx - ir, cy + ir), (cx - r, cy), (cx - ir, cy - ir),
+    ]
+    draw.polygon(pts, fill=color)
+
+
+def _bp_draw_crown(draw: ImageDraw.ImageDraw, cx: float, cy: float, s: float = 1.0) -> None:
+    pts = [
+        (cx - 26 * s, cy + 16 * s), (cx - 32 * s, cy - 14 * s),
+        (cx - 12 * s, cy + 2 * s),  (cx, cy - 22 * s),
+        (cx + 12 * s, cy + 2 * s),  (cx + 32 * s, cy - 14 * s),
+        (cx + 26 * s, cy + 16 * s),
+    ]
+    draw.polygon(pts, fill=(255, 212, 48), outline=(120, 68, 8))
+    draw.line(pts + [pts[0]], fill=(120, 68, 8), width=max(2, int(4 * s)))
+    draw.rounded_rectangle([cx - 27 * s, cy + 11 * s, cx + 27 * s, cy + 21 * s], radius=int(4 * s), fill=(224, 152, 18), outline=(120, 68, 8), width=max(2, int(3 * s)))
+    for ox, oy in ((-32 * s, -15 * s), (0, -23 * s), (32 * s, -15 * s)):
+        draw.ellipse([cx + ox - 5 * s, cy + oy - 5 * s, cx + ox + 5 * s, cy + oy + 5 * s], fill=(255, 245, 170), outline=(120, 68, 8), width=2)
+    draw.ellipse([cx - 5 * s, cy + 12 * s, cx + 5 * s, cy + 20 * s], fill=(235, 58, 92))
+
+
+def _bp_draw_lock_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float, gold: bool = False) -> None:
+    """Аккуратный игровой значок замка в углу карточки."""
+    bg = (74, 48, 22) if gold else (34, 42, 62)
+    bd = (242, 198, 72) if gold else (126, 146, 186)
+    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=bg, outline=bd, width=4)
+    shackle = (255, 224, 118) if gold else (210, 222, 242)
+    body = (248, 188, 38) if gold else (188, 202, 226)
+    draw.arc([cx - 11, cy - 17, cx + 11, cy + 3], start=180, end=360, fill=shackle, width=5)
+    draw.rounded_rectangle([cx - 14, cy - 5, cx + 14, cy + 15], radius=5, fill=body, outline=(36, 26, 16), width=3)
+    draw.ellipse([cx - 3, cy + 2, cx + 3, cy + 8], fill=(36, 26, 16))
+
+
+def _bp_draw_check_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float) -> None:
+    """Сочная зелёная печать-галочка для собранных наград."""
+    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(32, 196, 102), outline=(205, 255, 222), width=4)
+    draw.line([(cx - 12, cy + 1), (cx - 3, cy + 11), (cx + 13, cy - 10)], fill=(255, 255, 255), width=7, joint="curve")
+
+
+def _draw_bp_reward_icon(draw: ImageDraw.ImageDraw, cx: float, cy: float, kind: str) -> None:
+    """Рисует сочную многослойную векторную иконку награды в 2x масштабе (с бликами и объёмом)."""
+    # Мягкая тень под иконкой
+    draw.ellipse([cx - 48, cy + 38, cx + 48, cy + 58], fill=(12, 16, 28))
+
+    if kind == "coins":
+        # Стопка объёмных золотых монет
+        for dy in (18, 2, -14):
+            draw.ellipse([cx - 44, cy + dy - 18, cx + 44, cy + dy + 22], fill=(184, 114, 12), outline=(92, 52, 6), width=4)
+            draw.ellipse([cx - 44, cy + dy - 24, cx + 44, cy + dy + 14], fill=(255, 204, 34), outline=(140, 82, 10), width=4)
+            draw.ellipse([cx - 32, cy + dy - 16, cx + 32, cy + dy + 6], outline=(255, 240, 152), width=3)
+        _bp_shadow_text(draw, (cx, cy - 19), "$", _get_font(36), (255, 250, 208), shadow=(148, 86, 10), dy=3)
+        _bp_draw_sparkle(draw, cx + 38, cy - 30, 14, (255, 250, 195))
+
+    elif kind == "gems":
+        # Настоящий 6-гранный игровой кристалл (стиль Brawl Stars / Clash)
+        top = (cx, cy - 52)
+        ul = (cx - 38, cy - 16)
+        ur = (cx + 38, cy - 16)
+        ll = (cx - 28, cy + 30)
+        lr = (cx + 28, cy + 30)
+        bot = (cx, cy + 50)
+        mid_l = (cx - 16, cy - 8)
+        mid_r = (cx + 16, cy - 8)
+        mid_b = (cx, cy + 20)
+        draw.polygon([top, ur, lr, bot, ll, ul], fill=(20, 148, 212), outline=(8, 46, 86))
+        draw.polygon([top, ul, mid_l], fill=(145, 242, 255))
+        draw.polygon([top, mid_l, mid_r], fill=(195, 252, 255))
+        draw.polygon([top, mid_r, ur], fill=(82, 216, 252))
+        draw.polygon([ul, mid_l, mid_b, ll], fill=(42, 182, 238))
+        draw.polygon([mid_l, mid_r, mid_b], fill=(104, 230, 255))
+        draw.polygon([mid_r, ur, lr, mid_b], fill=(26, 152, 218))
+        draw.polygon([ll, mid_b, bot], fill=(16, 114, 186))
+        draw.polygon([mid_b, lr, bot], fill=(12, 92, 160))
+        outline_pts = [top, ur, lr, bot, ll, ul, top]
+        draw.line(outline_pts, fill=(10, 48, 88), width=5, joint="curve")
+        _bp_draw_sparkle(draw, cx - 22, cy - 32, 16, (255, 255, 255))
+
+    elif kind == "tokens":
+        # Светящийся медальон-токен со спиралью ДНК
+        draw.ellipse([cx - 48, cy - 48, cx + 48, cy + 48], fill=(42, 26, 92), outline=(146, 98, 255), width=6)
+        draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38], fill=(24, 18, 56), outline=(86, 235, 255), width=4)
+        pts_a = [(cx - 18, cy - 28), (cx + 18, cy - 9), (cx - 18, cy + 9), (cx + 18, cy + 28)]
+        pts_b = [(cx + 18, cy - 28), (cx - 18, cy - 9), (cx + 18, cy + 9), (cx - 18, cy + 28)]
+        for py in (-18, 0, 18):
+            draw.line([(cx - 13, cy + py), (cx + 13, cy + py)], fill=(255, 235, 130), width=5)
+        draw.line(pts_a, fill=(92, 245, 255), width=9, joint="curve")
+        draw.line(pts_b, fill=(215, 108, 255), width=9, joint="curve")
+        _bp_draw_sparkle(draw, cx + 34, cy - 34, 14, (190, 250, 255))
+
+    elif kind == "dust":
+        # Магический кластер сияющей пыли и кристаллов
+        draw.ellipse([cx - 44, cy - 36, cx + 44, cy + 44], fill=(86, 30, 128))
+        draw.ellipse([cx - 32, cy - 26, cx + 32, cy + 34], fill=(148, 52, 206))
+        _bp_draw_sparkle(draw, cx, cy, 42, (252, 178, 255))
+        _bp_draw_sparkle(draw, cx, cy, 24, (255, 244, 255))
+        _bp_draw_sparkle(draw, cx - 34, cy - 26, 15, (255, 210, 255))
+        _bp_draw_sparkle(draw, cx + 36, cy + 18, 13, (175, 240, 255))
+        draw.ellipse([cx + 24, cy - 32, cx + 34, cy - 22], fill=(255, 235, 140))
+
+    elif kind == "xp_books":
+        # Объёмный 3D-фолиант XP со страницами и золотыми уголками
+        draw.rounded_rectangle([cx - 40, cy - 42, cx + 42, cy + 46], radius=12, fill=(22, 62, 148), outline=(10, 28, 72), width=5)
+        draw.rounded_rectangle([cx - 32, cy + 28, cx + 38, cy + 42], radius=6, fill=(242, 235, 212))
+        draw.rounded_rectangle([cx - 40, cy - 46, cx + 36, cy + 32], radius=12, fill=(44, 134, 248), outline=(16, 48, 118), width=5)
+        draw.rounded_rectangle([cx - 40, cy - 46, cx - 22, cy + 32], radius=8, fill=(24, 86, 198), outline=(16, 48, 118), width=4)
+        # Золотая окантовка и закладка
+        draw.polygon([(cx + 8, cy + 30), (cx + 22, cy + 30), (cx + 22, cy + 52), (cx + 15, cy + 44), (cx + 8, cy + 52)], fill=(235, 58, 72))
+        draw.rounded_rectangle([cx - 14, cy - 28, cx + 26, cy + 14], radius=8, fill=(28, 96, 208), outline=(255, 218, 86), width=4)
+        _bp_shadow_text(draw, (cx + 6, cy - 7), "XP", _get_font(30), (255, 242, 148), shadow=(16, 44, 108), dy=3)
+
+    elif kind == "parasite":
+        # Био-контейнер паразита с ядром
+        draw.rounded_rectangle([cx - 34, cy - 48, cx + 34, cy + 46], radius=24, fill=(38, 42, 58), outline=(130, 148, 178), width=5)
+        draw.rounded_rectangle([cx - 24, cy - 30, cx + 24, cy + 28], radius=16, fill=(92, 24, 42), outline=(245, 68, 88), width=4)
+        draw.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=(255, 66, 86))
+        draw.ellipse([cx - 7, cy - 9, cx + 1, cy - 1], fill=(255, 198, 205))
+        draw.rounded_rectangle([cx - 26, cy - 52, cx + 26, cy - 36], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
+        draw.rounded_rectangle([cx - 26, cy + 34, cx + 26, cy + 50], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
+
+    elif kind == "title":
+        # Королевская лента-титул с короной
+        draw.polygon([(cx - 56, cy + 4), (cx - 36, cy - 16), (cx - 36, cy + 24)], fill=(120, 44, 198))
+        draw.polygon([(cx + 56, cy + 4), (cx + 36, cy - 16), (cx + 36, cy + 24)], fill=(120, 44, 198))
+        draw.rounded_rectangle([cx - 44, cy - 22, cx + 44, cy + 26], radius=14, fill=(158, 62, 242), outline=(255, 222, 92), width=5)
+        _bp_draw_crown(draw, cx, cy - 30, 0.58)
+        _bp_shadow_text(draw, (cx, cy + 3), "TITLE", _get_font(24), (255, 248, 205), shadow=(72, 24, 122), dy=3)
+
+    else:
+        # Финальный коллекционный юнит Lvl.30
+        is_ex = kind == "card_prem30"
+        c_bg = (212, 46, 152) if is_ex else (218, 44, 52)
+        c_in = (132, 22, 108) if is_ex else (138, 22, 32)
+        c_rim = (255, 224, 88) if is_ex else (255, 148, 112)
+        draw.rounded_rectangle([cx - 40, cy - 52, cx + 40, cy + 50], radius=14, fill=c_bg, outline=c_rim, width=6)
+        draw.rounded_rectangle([cx - 28, cy - 38, cx + 28, cy + 20], radius=10, fill=c_in, outline=c_rim, width=3)
+        _bp_draw_crown(draw, cx, cy - 10, 0.85)
+        _bp_shadow_text(draw, (cx, cy + 34), "UNIT", _get_font(20), (255, 248, 205), shadow=(60, 12, 36), dy=2)
+        _bp_draw_sparkle(draw, cx + 38, cy - 44, 16, (255, 246, 165))
+        _bp_draw_sparkle(draw, cx - 38, cy + 34, 12, (255, 220, 245))
+
 
 def render_battle_pass_image(u: Dict[str, Any], bp_st: Dict[str, Any], page: int = 0) -> bytes:
     """
@@ -679,7 +1061,8 @@ class Database:
                     recipe_key TEXT NOT NULL,
                     started_at INTEGER NOT NULL,
                     finish_at INTEGER NOT NULL,
-                    claimed INTEGER DEFAULT 0
+                    claimed INTEGER DEFAULT 0,
+                    notified INTEGER DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS plaza_res_booths (
@@ -714,6 +1097,28 @@ class Database:
                     created_at INTEGER DEFAULT 0,
                     activated INTEGER DEFAULT 0,
                     activated_at INTEGER DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS wheel_daily (
+                    day_key TEXT NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    free_used INTEGER DEFAULT 0,
+                    paid_used INTEGER DEFAULT 0,
+                    PRIMARY KEY (day_key, user_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS admin_crate_opens (
+                    session_id TEXT NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    used INTEGER DEFAULT 0,
+                    PRIMARY KEY (session_id, user_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS xmas_progress (
+                    user_id INTEGER PRIMARY KEY,
+                    candy_canes INTEGER DEFAULT 0,
+                    cleared_json TEXT DEFAULT '[]',
+                    crate_opens INTEGER DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS deck_presets (
@@ -881,6 +1286,7 @@ class Database:
         await self.reload_settings()
         await self.reload_rarities()
         await self.reload_hq_zones()
+        await self.ensure_v52_xmas_content()
 
     async def _auto_migrate(self, conn: aiosqlite.Connection) -> None:
         expected: Dict[str, List[Tuple[str, str]]] = {
@@ -948,6 +1354,8 @@ class Database:
                 ("referred_by", "INTEGER DEFAULT 0"),
                 ("ref_banned", "INTEGER DEFAULT 0"),
                 ("ref_milestones_json", "TEXT DEFAULT '[]'"),
+                ("trait_auto_target", "TEXT DEFAULT 'tier:5'"),
+                ("miniapp_bonus_claimed", "INTEGER DEFAULT 0"),
                 ("shadow_json", "TEXT DEFAULT '{}'"),
             ],
             "inventory": [
@@ -1020,6 +1428,9 @@ class Database:
                 ("hide_from_index", "INTEGER DEFAULT 0"),
                 ("description", "TEXT DEFAULT ''"),
                 ("photo_id", "TEXT DEFAULT ''"),
+            ],
+            "craft_jobs": [
+                ("notified", "INTEGER DEFAULT 0"),
             ],
             "crates": [
                 ("description", "TEXT DEFAULT ''"),
@@ -3575,6 +3986,9 @@ class Database:
                 mult *= calc_win_streak_mult(int(d.get("win_streak") or 0))
             if get_shadow_cached(uid).get("farm"):
                 mult *= 3.0
+            _ab_f = get_active_abuse_boosts()["farm"]
+            if _ab_f > 1.0:
+                mult *= _ab_f
             gained = max(1, int(round(base_xp * mult)))
             old_xp = int(d.get("bp_xp") or 0)
             new_xp = old_xp + gained
@@ -4309,7 +4723,7 @@ class Database:
             if int(act_cnt) >= MAX_ACTIVE_CRAFTS:
                 return False, f"⏳ Заняты все слоты крафта ({act_cnt}/{MAX_ACTIVE_CRAFTS})! Дождитесь завершения или ускорьте.", 0
 
-            u = await (await conn.execute("SELECT coins FROM users WHERE user_id = ?", (uid,))).fetchone()
+            u = await (await conn.execute("SELECT coins, bp_season, bp_premium FROM users WHERE user_id = ?", (uid,))).fetchone()
             need_coins = int(rec["coins"])
             if not u or int(u["coins"]) < need_coins:
                 return False, f"Недостаточно монет! Нужно {need_coins:,} 💰 (у вас {int(u['coins']) if u else 0:,} 💰).", 0
@@ -4371,14 +4785,17 @@ class Database:
                 ph = ",".join("?" for _ in chosen_inv_ids)
                 await conn.execute(f"DELETE FROM inventory WHERE id IN ({ph}) AND user_id = ?", [*chosen_inv_ids, uid])
 
-            finish_at = now + int(rec["duration_sec"])
+            _is_bp_p = bool(u and int(u["bp_season"] or 1) == max(1, cfg_int("bp_season_num")) and int(u["bp_premium"] or 0) == 1)
+            _eff_dur = int(round(int(rec["duration_sec"]) * (0.75 if _is_bp_p else 1.0)))
+            finish_at = now + _eff_dur
             cur = await conn.execute(
-                "INSERT INTO craft_jobs (user_id, recipe_key, started_at, finish_at, claimed) VALUES (?, ?, ?, ?, 0)",
+                "INSERT INTO craft_jobs (user_id, recipe_key, started_at, finish_at, claimed, notified) VALUES (?, ?, ?, ?, 0, 0)",
                 (uid, recipe_key, now, finish_at),
             )
             jid = int(cur.lastrowid)
             await conn.commit()
-            return True, f"⚒ Запущен крафт «{rec['title']}»! Готов через {fmt_time_left(int(rec['duration_sec']))}.", jid
+            _p_tag = " (👑 -25%)" if _is_bp_p else ""
+            return True, f"⚒ Запущен крафт «{rec['title']}»! Готов через {fmt_time_left(_eff_dur)}{_p_tag}.", jid
 
     async def speedup_craft_job(self, uid: int, job_id: int) -> Tuple[bool, str]:
         """Мгновенно завершает активный крафт за 15 💎 за каждый оставшийся час."""
@@ -4656,12 +5073,17 @@ class Database:
             return {str(r[0]): int(r[1]) for r in rows}
 
     async def use_coin_exchange(self, uid: int, offer_key: str) -> Tuple[bool, str]:
+        """Ежедневный обменник монет v5.1 (5 лотов: Gems, Токены, Книги XP, Ящик материалов, Пыль)."""
         off = COIN_EXCHANGE_OFFERS.get(offer_key)
         if not off:
             return False, "Предложение не найдено."
         dkey = current_daily_key()
         cost = int(off["cost_coins"])
         lim = int(off["daily_limit"])
+        rkind = str(off["rew_kind"])
+        rqty = int(off["rew_qty"])
+        extra_note = ""
+
         async with aiosqlite.connect(self.path) as conn:
             conn.row_factory = aiosqlite.Row
             used_r = await (await conn.execute(
@@ -4675,15 +5097,36 @@ class Database:
             if not u or int(u["coins"]) < cost:
                 return False, f"Недостаточно монет! Нужно {cost:,} 💰 (у вас {int(u['coins']) if u else 0:,} 💰)."
 
-            col = "gems" if off["rew_kind"] == "gems" else "trait_tokens"
-            await conn.execute(f"UPDATE users SET coins = coins - ?, {col} = {col} + ? WHERE user_id = ?", (cost, int(off["rew_qty"]), uid))
+            await conn.execute("UPDATE users SET coins = coins - ? WHERE user_id = ?", (cost, uid))
+            if rkind == "gems":
+                await conn.execute("UPDATE users SET gems = gems + ? WHERE user_id = ?", (rqty, uid))
+            elif rkind == "tokens":
+                await conn.execute("UPDATE users SET trait_tokens = trait_tokens + ? WHERE user_id = ?", (rqty, uid))
+            elif rkind == "xp_books":
+                await conn.execute("UPDATE users SET xp_books = xp_books + ? WHERE user_id = ?", (rqty, uid))
+            elif rkind == "dust":
+                await conn.execute("UPDATE users SET dust = dust + ? WHERE user_id = ?", (rqty, uid))
+            elif rkind == "matbox":
+                rares = [random.choice(("laser", "jetpack", "speaker", "glasses", "claw")) for _ in range(2)]
+                box_mats: Dict[str, int] = {"metal_plate": 15}
+                for rk in rares:
+                    box_mats[rk] = box_mats.get(rk, 0) + 1
+                for mk, mq in box_mats.items():
+                    await conn.execute(
+                        "INSERT INTO user_materials (user_id, mat_key, amount) VALUES (?, ?, ?) "
+                        "ON CONFLICT(user_id, mat_key) DO UPDATE SET amount = amount + excluded.amount",
+                        (uid, mk, mq),
+                    )
+                extra_note = f" ({format_materials_inline(box_mats)})"
+
             await conn.execute(
                 "INSERT INTO coin_exchange_daily (day_key, user_id, offer_key, cnt) VALUES (?, ?, ?, 1) "
                 "ON CONFLICT(day_key, user_id, offer_key) DO UPDATE SET cnt = cnt + 1",
                 (dkey, uid, offer_key),
             )
             await conn.commit()
-        return True, f"💱 Обмен выполнен: {off['title']} ({used + 1}/{lim} за сегодня)!"
+        return True, f"💱 Обмен выполнен: {off['title']}{extra_note} ({used + 1}/{lim} за сегодня)!"
+
 
 
     # -------------------- 🤝 v5.0 ЭТАП 4: РЕФЕРАЛЬНАЯ СИСТЕМА --------------------
@@ -5007,6 +5450,540 @@ class Database:
             await conn.execute("UPDATE users SET ref_banned = ? WHERE user_id = ?", (nxt, uid))
             await conn.commit()
             return True, nxt
+
+
+    # -------------------- 🚀 v5.1: ИНДЕКС-БОНУСЫ, МУЛЬТИУДАЛЕНИЕ, КОЛЕСО, УВЕДОМЛЕНИЯ КРАФТА, ADMIN CRATE --------------------
+
+    async def get_user_index_bonuses(self, uid: int) -> Dict[str, Any]:
+        """Считает % заполнения Индекса и пассивные бонусы (25%/50%/75%/100%)."""
+        async with aiosqlite.connect(self.path) as conn:
+            tot = (await (await conn.execute(
+                "SELECT COUNT(*) FROM cards WHERE COALESCE(hide_from_index, 0) = 0 AND LOWER(faction) != 'alliance'"
+            )).fetchone())[0]
+            own = (await (await conn.execute(
+                "SELECT COUNT(*) FROM user_discovered d JOIN cards c ON d.card_id = c.id "
+                "WHERE d.user_id = ? AND COALESCE(c.hide_from_index, 0) = 0 AND LOWER(c.faction) != 'alliance'",
+                (uid,),
+            )).fetchone())[0]
+        total = max(1, int(tot or 0))
+        owned = min(total, int(own or 0))
+        pct = int(round((owned / total) * 100.0))
+        # Автовыдача титула «📖 Мастер Индекса» при 100%
+        if pct >= 100:
+            async with aiosqlite.connect(self.path) as conn:
+                r = await (await conn.execute("SELECT prestige_titles_json FROM users WHERE user_id = ?", (uid,))).fetchone()
+                if r:
+                    t_list = parse_json_str_list(r[0])
+                    if "t_idx_master" not in t_list:
+                        t_list.append("t_idx_master")
+                        await conn.execute("UPDATE users SET prestige_titles_json = ? WHERE user_id = ?", (json.dumps(t_list), uid))
+                        await conn.commit()
+        return {
+            "owned": owned,
+            "total": total,
+            "pct": pct,
+            "coins_mult": 1.10 if pct >= 25 else 1.0,
+            "luck_mult":  1.10 if pct >= 50 else 1.0,
+            "stat_mult":  1.08 if pct >= 75 else 1.0,
+            "loot_mult":  1.15 if pct >= 100 else 1.0,
+        }
+
+    async def multi_dispose_inv_items(self, uid: int, inv_ids: List[int], mode: str = "sell") -> Tuple[int, int]:
+        """Атомарно продаёт (mode='sell') или переплавляет в ✨ Пыль (mode='dust') выбранные карты."""
+        clean_ids = sorted({int(x) for x in inv_ids if int(x) > 0})
+        if not clean_ids:
+            return 0, 0
+        ph = ",".join("?" for _ in clean_ids)
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                f"""
+                SELECT i.id, i.is_shiny, i.is_infected, c.rarity
+                FROM inventory i
+                JOIN cards c ON i.card_id = c.id
+                LEFT JOIN plaza_booths pb ON pb.item_type = 'card' AND pb.inv_id = i.id
+                WHERE i.user_id = ?
+                  AND i.id IN ({ph})
+                  AND i.equip_slot = 0
+                  AND COALESCE(i.is_locked, 0) = 0
+                  AND pb.id IS NULL
+                """,
+                [uid, *clean_ids],
+            )).fetchall()
+            if not rows:
+                return 0, 0
+            valid_ids = [int(r["id"]) for r in rows]
+            total = 0
+            for r in rows:
+                if mode == "dust":
+                    total += calc_card_dust(dict(r))
+                else:
+                    total += get_unit_sell_price(str(r["rarity"]))
+            ph2 = ",".join("?" for _ in valid_ids)
+            await conn.execute(f"DELETE FROM inventory WHERE id IN ({ph2}) AND user_id = ?", [*valid_ids, uid])
+            col = "dust" if mode == "dust" else "coins"
+            await conn.execute(f"UPDATE users SET {col} = {col} + ? WHERE user_id = ?", (total, uid))
+            await conn.commit()
+            return len(valid_ids), total
+
+    async def pop_ready_unnotified_crafts(self) -> List[Dict[str, Any]]:
+        """Возвращает завершившиеся крафты, по которым ещё не отправлялось ЛС-уведомление."""
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = [dict(r) for r in await (await conn.execute(
+                "SELECT id, user_id, recipe_key FROM craft_jobs WHERE claimed = 0 AND COALESCE(notified, 0) = 0 AND finish_at <= ? LIMIT 30",
+                (now,),
+            )).fetchall()]
+            if rows:
+                ids = [int(r["id"]) for r in rows]
+                ph = ",".join("?" for _ in ids)
+                await conn.execute(f"UPDATE craft_jobs SET notified = 1 WHERE id IN ({ph})", ids)
+                await conn.commit()
+            return rows
+
+    async def get_wheel_daily_state(self, uid: int) -> Tuple[bool, int]:
+        """Возвращает (free_used, paid_used) за сегодня."""
+        dkey = current_daily_key()
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute(
+                "SELECT free_used, paid_used FROM wheel_daily WHERE day_key = ? AND user_id = ?",
+                (dkey, uid),
+            )).fetchone()
+            return (bool(r[0]), int(r[1])) if r else (False, 0)
+
+    async def spin_wheel_v51(self, uid: int, kind: str = "free") -> Tuple[bool, str]:
+        """Выполняет 1 крутку Колеса Удачи (бесплатную или платную) с начислением приза."""
+        dkey = current_daily_key()
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            r = await (await conn.execute(
+                "SELECT free_used, paid_used FROM wheel_daily WHERE day_key = ? AND user_id = ?",
+                (dkey, uid),
+            )).fetchone()
+            f_used = int(r["free_used"]) if r else 0
+            p_used = int(r["paid_used"]) if r else 0
+
+            cost_coins = 0
+            if kind == "free":
+                if f_used >= 1:
+                    return False, "⏳ Бесплатная крутка на сегодня уже использована!"
+                f_used = 1
+            else:
+                if p_used >= len(WHEEL_PAID_COSTS_V51):
+                    return False, "⏳ Все платные крутки на сегодня исчерпаны! Приходите завтра."
+                cost_coins = WHEEL_PAID_COSTS_V51[p_used]
+                u = await (await conn.execute("SELECT coins FROM users WHERE user_id = ?", (uid,))).fetchone()
+                if not u or int(u["coins"]) < cost_coins:
+                    return False, f"Недостаточно монет! Нужно {cost_coins:,} 💰 (у вас {int(u['coins']) if u else 0:,} 💰)."
+                await conn.execute("UPDATE users SET coins = coins - ? WHERE user_id = ?", (cost_coins, uid))
+                p_used += 1
+
+            weights = [x[1] for x in WHEEL_SECTORS_V51]
+            _, _, rkind, val, title = random.choices(WHEEL_SECTORS_V51, weights=weights, k=1)[0]
+            extra_s = ""
+
+            if rkind == "coins":
+                await conn.execute("UPDATE users SET coins = coins + ? WHERE user_id = ?", (val, uid))
+            elif rkind == "gems":
+                await conn.execute("UPDATE users SET gems = gems + ? WHERE user_id = ?", (val, uid))
+            elif rkind == "tokens":
+                await conn.execute("UPDATE users SET trait_tokens = trait_tokens + ? WHERE user_id = ?", (val, uid))
+            elif rkind == "xp_books":
+                await conn.execute("UPDATE users SET xp_books = xp_books + ? WHERE user_id = ?", (val, uid))
+            elif rkind == "jackpot":
+                await conn.execute("UPDATE users SET gems = gems + 400, trait_tokens = trait_tokens + 10 WHERE user_id = ?", (uid,))
+            elif rkind == "matbox":
+                rares = [random.choice(("laser", "jetpack", "speaker", "glasses", "claw")) for _ in range(2)]
+                b_mats: Dict[str, int] = {"metal_plate": 15}
+                for rk in rares:
+                    b_mats[rk] = b_mats.get(rk, 0) + 1
+                for mk, mq in b_mats.items():
+                    await conn.execute(
+                        "INSERT INTO user_materials (user_id, mat_key, amount) VALUES (?, ?, ?) "
+                        "ON CONFLICT(user_id, mat_key) DO UPDATE SET amount = amount + excluded.amount",
+                        (uid, mk, mq),
+                    )
+                extra_s = f"\n📦 Внутри: {format_materials_inline(b_mats)}"
+
+            await conn.execute(
+                "INSERT INTO wheel_daily (day_key, user_id, free_used, paid_used) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(day_key, user_id) DO UPDATE SET free_used = excluded.free_used, paid_used = excluded.paid_used",
+                (dkey, uid, f_used, p_used),
+            )
+            await conn.commit()
+        return True, f"🎡 Колесо остановилось: {title}!{extra_s}"
+
+    async def ensure_admin_overlord_card(self) -> int:
+        """Гарантирует наличие эксклюзивной карты Admin Glitch Overlord в таблице cards."""
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute(
+                "SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1",
+                (ADMIN_GLITCH_OVERLORD_SPEC["name"],),
+            )).fetchone()
+            if r:
+                return int(r[0])
+            sp = ADMIN_GLITCH_OVERLORD_SPEC
+            cur = await conn.execute(
+                """
+                INSERT INTO cards (
+                    name, faction, rarity, class_type, hp, atk,
+                    booster_dmg_mult, booster_hp_mult, hide_from_ai, hide_from_index, description, photo_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                """,
+                (
+                    sp["name"], sp["faction"], sp["rarity"], sp["class_type"],
+                    sp["hp"], sp["atk"], sp["booster_dmg_mult"], sp["booster_hp_mult"],
+                    sp["hide_from_ai"], sp["hide_from_index"], sp["description"],
+                ),
+            )
+            await conn.commit()
+            return int(cur.lastrowid)
+
+    async def get_admin_crate_used(self, uid: int) -> int:
+        sess = cfg_str("ab_crate_session") or "s0"
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute(
+                "SELECT used FROM admin_crate_opens WHERE session_id = ? AND user_id = ?",
+                (sess, uid),
+            )).fetchone()
+            return int(r[0]) if r else 0
+
+    async def open_admin_crate_v51(self, uid: int, qty: int = 1) -> Tuple[bool, str, List[str], int]:
+        """Открывает лимитный ⚡ Admin Crate (x1..x5) с повышенным шансом ✨ Shiny."""
+        ab = get_active_abuse_boosts()
+        if not ab["crate_open"]:
+            return False, "⏳ Admin Crate сейчас закрыт!", [], 0
+        await self.ensure_admin_overlord_card()
+        sess = cfg_str("ab_crate_session") or "s0"
+        lim = max(1, cfg_int("ab_crate_limit"))
+        price_unit = max(0, cfg_int("ab_crate_price"))
+        cur_type = "coins" if cfg_str("ab_crate_cur") == "coins" else "gems"
+        cur_ico = "💰" if cur_type == "coins" else "💎"
+
+        used_now = await self.get_admin_crate_used(uid)
+        avail = max(0, lim - used_now)
+        n = min(max(1, int(qty)), avail)
+        if n <= 0:
+            return False, f"⏳ Ваш лимит в этом Admin Abuse исчерпан ({used_now}/{lim})!", [], 0
+
+        tot_cost = price_unit * n
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            if tot_cost > 0:
+                u = await (await conn.execute(f"SELECT {cur_type} FROM users WHERE user_id = ?", (uid,))).fetchone()
+                if not u or int(u[cur_type]) < tot_cost:
+                    return False, f"Недостаточно средств! Нужно {tot_cost:,} {cur_ico} (у вас {int(u[cur_type]) if u else 0:,} {cur_ico}).", [], 0
+                await conn.execute(f"UPDATE users SET {cur_type} = {cur_type} - ? WHERE user_id = ?", (tot_cost, uid))
+
+            # Собираем реальные карты из БД по ADMIN_CRATE_SPEC_V51
+            pool: List[Tuple[Dict[str, Any], float]] = []
+            for cname, w in ADMIN_CRATE_SPEC_V51:
+                cr = await (await conn.execute(
+                    "SELECT id, name, rarity FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (cname,)
+                )).fetchone()
+                if cr:
+                    pool.append((dict(cr), float(w)))
+            if not pool:
+                return False, "Пул Admin Crate пуст!", [], 0
+
+            shiny_ch = min(50.0, 5.0 * ab["shiny"])
+            counts: Dict[str, int] = {}
+            sh_cnt = 0
+            weights = [w for _, w in pool]
+
+            for _ in range(n):
+                card = random.choices([c for c, _ in pool], weights=weights, k=1)[0]
+                sh = 1 if (random.random() * 100.0) < shiny_ch else 0
+                if sh:
+                    sh_cnt += 1
+                rar = get_rarity(card["rarity"])
+                serial = 0
+                if rar.get("has_serial"):
+                    srow = await (await conn.execute(
+                        "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = ?",
+                        (card["id"], sh),
+                    )).fetchone()
+                    serial = (srow[0] or 0) + 1
+                await conn.execute(
+                    "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, trait, equip_slot, acquired_at, is_locked) "
+                    "VALUES (?, ?, 1, 0, ?, 0, ?, 'none', '', '', 0, ?, 0)",
+                    (uid, card["id"], sh, serial, now),
+                )
+                await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, card["id"]))
+                key_lbl = f"{rar['emoji']} <b>{esc(card['name'])}</b>" + (" ✨" if sh else "")
+                counts[key_lbl] = counts.get(key_lbl, 0) + 1
+
+            await conn.execute(
+                "INSERT INTO admin_crate_opens (session_id, user_id, used) VALUES (?, ?, ?) "
+                "ON CONFLICT(session_id, user_id) DO UPDATE SET used = used + excluded.used",
+                (sess, uid, n),
+            )
+            await conn.commit()
+
+        lines = [f"• {lbl} ×{cnt}" for lbl, cnt in counts.items()]
+        return True, f"⚡ Открыто Admin Crate ×{n}!", lines, sh_cnt
+
+    async def get_online_uids_v51(self, min_wins: int = 5) -> List[int]:
+        """Возвращает user_id активных игроков за последние 10 минут (с фильтром от твинков)."""
+        now_m = time.monotonic()
+        active_ids = [int(u) for u, ts in list(self.ctx.last_active_ts.items()) if (now_m - ts) <= PLAYING_WINDOW_SEC]
+        if not active_ids:
+            return []
+        ph = ",".join("?" for _ in active_ids)
+        async with aiosqlite.connect(self.path) as conn:
+            rows = await (await conn.execute(
+                f"SELECT user_id FROM users WHERE user_id IN ({ph}) AND is_banned = 0 AND wins >= ?",
+                [*active_ids, int(min_wins)],
+            )).fetchall()
+            return [int(r[0]) for r in rows]
+
+    async def spawn_admin_abuse_merchant(self, dur_min: int = 10, disc_pct: int = 75) -> int:
+        """Мгновенно создаёт визит Странствующего Торговца со скидкой 75%."""
+        now = int(time.time())
+        ends = now + max(1, int(dur_min)) * 60
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("UPDATE merchant_visits SET active = 0 WHERE active = 1")
+            crates = [dict(r) for r in await (await conn.execute(
+                "SELECT id, name, currency_id, price FROM crates WHERE active = 1 ORDER BY price DESC LIMIT 4"
+            )).fetchall()]
+            items: List[Dict[str, Any]] = []
+            for idx, cr in enumerate(crates[:2], 1):
+                orig = int(cr["price"])
+                pr = max(1, int(round(orig * (1.0 - disc_pct / 100.0))))
+                items.append({
+                    "slot": f"crate_{idx}", "kind": "crate", "type": "crate",
+                    "title": cr["name"], "crate_id": int(cr["id"]),
+                    "currency_id": int(cr["currency_id"]),
+                    "currency": "gems" if int(cr["currency_id"]) == -1 else "coins",
+                    "discount": disc_pct, "orig_price": orig, "price": pr,
+                    "user_limit": 25, "global_stock": -1,
+                })
+            items.extend([
+                {"slot": "tokens_pack", "kind": "trait_tokens", "type": "trait_tokens", "title": "🧬 5x Токенов трейтов (-60%)", "qty": 5, "currency": "gems", "price": 50, "user_limit": 3, "global_stock": -1},
+                {"slot": "elite_par", "kind": "parasite", "type": "parasite", "title": "💎 5x Элит. Паразит (-75%)", "p_key": "elite", "qty": 5, "currency": "coins", "price": 500, "user_limit": 3, "global_stock": -1},
+                {"slot": "coin_to_gem", "kind": "gems", "type": "gems", "title": "💱 100 💎 Gems за монеты", "qty": 100, "currency": "coins", "price": 2500, "user_limit": 3, "global_stock": -1},
+            ])
+            cur = await conn.execute(
+                "INSERT INTO merchant_visits (starts_at, ends_at, items_json, active) VALUES (?, ?, ?, 1)",
+                (now, ends, json.dumps(items, ensure_ascii=False)),
+            )
+            vid = int(cur.lastrowid)
+            await conn.commit()
+            return vid
+
+    async def spawn_admin_abuse_boss(self, dur_min: int = 15) -> Tuple[int, str]:
+        """Спавнит быстрого Admin World Boss (если нет активного) и включает 5-секундный КД."""
+        now = int(time.time())
+        cid = await self.ensure_admin_overlord_card()
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            ex = await (await conn.execute(
+                "SELECT id, card_id FROM world_boss WHERE active = 1 LIMIT 1"
+            )).fetchone()
+            if ex:
+                c = await (await conn.execute("SELECT name FROM cards WHERE id = ?", (ex["card_id"],))).fetchone()
+                return int(ex["id"]), str(c["name"] if c else "World Boss")
+            max_hp = 2_500_000
+            cur = await conn.execute(
+                """
+                INSERT INTO world_boss (
+                    card_id, max_hp, current_hp, active, created_at,
+                    weakness_class, shield_max, shield_hp, shield_triggered,
+                    combo_count, last_server_hit, milestones_json, expires_at,
+                    reward_top1_coins, reward_top2_coins, reward_top3_coins,
+                    reward_top1_gems, reward_top2_gems, reward_top3_gems,
+                    last_hit_coins, last_hit_gems, drop_chance, status, recent_hits_json
+                )
+                VALUES (?, ?, ?, 1, ?, 'Stun', 0, 0, 0, 0, 0, '[]', ?, 3000, 2000, 1200, 150, 100, 70, 800, 50, 20.0, 'active', '[]')
+                """,
+                (cid, max_hp, max_hp, now, now + max(10, int(dur_min)) * 60),
+            )
+            bid = int(cur.lastrowid)
+            await conn.commit()
+            return bid, ADMIN_GLITCH_OVERLORD_SPEC["name"]
+
+
+    # -------------------- 🎄 v5.2: НОВОГОДНИЙ ИВЕНТ И АВТОЗАВЕРШЕНИЕ BUG EVENT --------------------
+
+    async def ensure_v52_xmas_content(self) -> None:
+        """Автоматически добавляет 7 новогодних карт, запись v5.2 в /updatelog и таймер Bug Event (24ч)."""
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            for sp in XMAS_CARDS_SPEC:
+                row = await (await conn.execute(
+                    "SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (sp["name"],)
+                )).fetchone()
+                if not row:
+                    await conn.execute(
+                        """
+                        INSERT INTO cards (
+                            name, faction, rarity, class_type, hp, atk,
+                            booster_dmg_mult, booster_hp_mult, hide_from_ai, hide_from_index, description, photo_id
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                        """,
+                        (
+                            sp["name"], sp["faction"], sp["rarity"], sp["class_type"],
+                            int(sp["hp"]), int(sp["atk"]),
+                            float(sp["booster_dmg_mult"]), float(sp["booster_hp_mult"]),
+                            int(sp["hide_from_ai"]), int(sp["hide_from_index"]),
+                            sp["description"],
+                        ),
+                    )
+
+            # Запись v5.2 в update_logs
+            v_ver, v_title, v_body = V52_UPDATE_LOG_ENTRY
+            ex_log = await (await conn.execute(
+                "SELECT 1 FROM update_logs WHERE LOWER(version) = LOWER(?) LIMIT 1", (v_ver,)
+            )).fetchone()
+            if not ex_log:
+                await conn.execute(
+                    "INSERT INTO update_logs (version, title, body, created_at) VALUES (?, ?, ?, ?)",
+                    (v_ver, v_title, v_body, now),
+                )
+
+            # Запускаем 24-часовой таймер автозавершения Bug Event при первом запуске v5.2
+            r_end = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ends_at'")).fetchone()
+            r_done = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ended'")).fetchone()
+            ended_flag = str(r_done["value"]) if r_done else "0"
+            ends_val = int(float(r_end["value"] or 0)) if r_end else 0
+            if ended_flag != "1" and ends_val <= 0:
+                await conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ends_at', ?)",
+                    (str(now + 86400),),
+                )
+            await conn.commit()
+        await self.reload_settings()
+
+    async def finish_bug_event_auto(self) -> bool:
+        """Выключает Bug Event, скрывает Bug Crate и возвращает всех игроков из ивент-режима."""
+        if cfg_str("bug_event_ended") == "1":
+            return False
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("UPDATE crates SET active = 0 WHERE LOWER(name) LIKE '%bug crate%'")
+            await conn.execute("UPDATE users SET in_event_mode = 0 WHERE in_event_mode = 1")
+            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ended', '1')")
+            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_chance_pct', '0')")
+            await conn.commit()
+        await self.reload_settings()
+        return True
+
+    async def get_xmas_state(self, uid: int) -> Dict[str, Any]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            r = await (await conn.execute(
+                "SELECT candy_canes, cleared_json, crate_opens FROM xmas_progress WHERE user_id = ?", (uid,)
+            )).fetchone()
+            if not r:
+                return {"candy": 0, "cleared": set(), "opens": 0}
+            return {
+                "candy": int(r["candy_canes"] or 0),
+                "cleared": set(parse_json_str_list(r["cleared_json"])),
+                "opens": int(r["crate_opens"] or 0),
+            }
+
+    async def add_candy_canes(self, uid: int, delta: int) -> int:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                "INSERT INTO xmas_progress (user_id, candy_canes, cleared_json, crate_opens) VALUES (?, MAX(0, ?), '[]', 0) "
+                "ON CONFLICT(user_id) DO UPDATE SET candy_canes = MAX(0, candy_canes + ?)",
+                (uid, int(delta), int(delta)),
+            )
+            await conn.commit()
+            r = await (await conn.execute("SELECT candy_canes FROM xmas_progress WHERE user_id = ?", (uid,))).fetchone()
+            return int(r[0]) if r else 0
+
+    async def mark_xmas_stage_cleared(self, uid: int, diff: str) -> bool:
+        """Отмечает прохождение этапа и возвращает True, если это первая победа игрока на этом этапе."""
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute("SELECT cleared_json FROM xmas_progress WHERE user_id = ?", (uid,))).fetchone()
+            arr = parse_json_str_list(r[0] if r else "[]")
+            is_first = diff not in arr
+            if is_first:
+                arr.append(diff)
+                await conn.execute(
+                    "INSERT INTO xmas_progress (user_id, candy_canes, cleared_json, crate_opens) VALUES (?, 0, ?, 0) "
+                    "ON CONFLICT(user_id) DO UPDATE SET cleared_json = excluded.cleared_json",
+                    (uid, json.dumps(arr)),
+                )
+                await conn.commit()
+            return is_first
+
+    async def give_xmas_card_by_name(self, uid: int, card_name: str, is_infected: int = 0) -> Tuple[Optional[Dict[str, Any]], int, int]:
+        """Выдаёт новогоднюю карту по имени (с серийником и шансом ✨ Shiny)."""
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            card = await (await conn.execute(
+                "SELECT id, name, rarity FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (card_name,)
+            )).fetchone()
+            if not card:
+                return None, 0, 0
+            sh = roll_shiny()
+            rar = get_rarity(card["rarity"])
+            serial = 0
+            if rar.get("has_serial"):
+                srow = await (await conn.execute(
+                    "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = ?",
+                    (card["id"], sh),
+                )).fetchone()
+                serial = (srow[0] or 0) + 1
+            await conn.execute(
+                "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, trait, equip_slot, acquired_at, is_locked) "
+                "VALUES (?, ?, 1, 0, ?, ?, ?, 'none', '', '', 0, ?, 0)",
+                (uid, card["id"], sh, int(is_infected), serial, now),
+            )
+            await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, card["id"]))
+            await conn.commit()
+            return dict(card), sh, serial
+
+    async def open_christmas_crate(self, uid: int, qty: int = 1) -> Tuple[bool, str, List[str], int]:
+        """Открывает 🎁 Christmas Crate (x1 / x3 / x10 за 1 000 🍬 Candy Canes за штуку)."""
+        qty = 10 if qty >= 10 else (3 if qty >= 3 else 1)
+        u = await self.get_user(uid)
+        tb = get_user_tree_bonuses(u)
+        unit_cost = apply_tree_discount(XMAS_CRATE_COST, tb["cost_disc_pct"])
+        tot_cost = unit_cost * qty
+
+        st = await self.get_xmas_state(uid)
+        if st["candy"] < tot_cost:
+            return False, f"Недостаточно конфет! Нужно {tot_cost:,} 🍬 (у вас {st['candy']:,} 🍬).", [], 0
+
+        await self.add_candy_canes(uid, -tot_cost)
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute("UPDATE xmas_progress SET crate_opens = crate_opens + ? WHERE user_id = ?", (qty, uid))
+            await conn.commit()
+
+        # Учитываем удачу Дерева навыков для редких юнитов (19% / 0.95% / 0.05%)
+        luck = float(tb["luck"])
+        w_pool = []
+        for cname, base_w, rk in XMAS_CRATE_DROPS:
+            w = base_w * (luck if rk in ("legendary", "mythic", "ethereal") else 1.0)
+            w_pool.append((cname, w))
+        names = [x[0] for x in w_pool]
+        weights = [x[1] for x in w_pool]
+
+        counts: Dict[str, int] = {}
+        sh_cnt = 0
+        for _ in range(qty):
+            picked = random.choices(names, weights=weights, k=1)[0]
+            card, sh, sn = await self.give_xmas_card_by_name(uid, picked, is_infected=0)
+            if not card:
+                continue
+            if sh:
+                sh_cnt += 1
+            r_ico = get_rarity(card["rarity"])["emoji"]
+            sn_s = f" [#{sn:04d}]" if sn else ""
+            lbl = f"{r_ico} <b>{esc(card['name'])}</b>{sn_s}{' ✨' if sh else ''}"
+            counts[lbl] = counts.get(lbl, 0) + 1
+
+        lines = [f"• {lbl} ×{cnt}" for lbl, cnt in counts.items()]
+        return True, f"🎁 Открыто Christmas Crate ×{qty} (-{tot_cost:,} 🍬)!", lines, sh_cnt
 
     async def get_stats(self) -> Dict[str, int]:
         async with aiosqlite.connect(self.path) as conn:

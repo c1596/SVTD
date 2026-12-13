@@ -1,5 +1,59 @@
 
 
+@router.callback_query(F.data.startswith("c:qsok:"))
+async def cb_c_qsell_ok(cb: CallbackQuery):
+    _, _, iid_s, flt, p_s = cb.data.split(":")
+    ok, msg, _ = await db.sell_inv_item(cb.from_user.id, int(iid_s))
+    if ok:
+        await db.add_quest_progress(cb.from_user.id, "sells", 1)
+    await cb.answer(msg, show_alert=True)
+    await render_inventory(cb, cb.from_user.id, flt if flt != "deck" else "all", int(p_s))
+
+
+@router.callback_query(F.data.startswith("c:sgn:"))
+async def cb_csgn(cb: CallbackQuery):
+    _, _, iid, flt, p = cb.data.split(":")
+    uid = cb.from_user.id
+    role = await db.get_signer_role(uid)
+    if not role:
+        await cb.answer("Нет прав Сигнера!", show_alert=True)
+        return
+    u = await db.get_user(uid)
+    who = f"@{u['username']}" if u and u.get("username") else (u["full_name"] if u else str(uid))
+    await db.sign_inv_item(int(iid), role, who)
+    pct = cfg_float("admin_sign_pct") if role == "admin" else cfg_float("partner_sign_pct")
+    await cb.answer(f"✍️ Signed (+{fmt_pct(pct)}% ATK/HP)!", show_alert=True)
+    await render_card_view(cb, uid, int(iid), flt, int(p))
+
+
+@router.callback_query(F.data.startswith("c:sell:"))
+async def cb_csell(cb: CallbackQuery):
+    iid = int(cb.data.split(":")[2])
+    it = await db.get_inv_item(iid)
+    if not it or it["user_id"] != cb.from_user.id or it.get("market_id"):
+        await cb.answer("Карта недоступна.", show_alert=True)
+        return
+    if it.get("is_locked"):
+        await cb.answer("🔒 Карта защищена замком! Сначала снимите замок.", show_alert=True)
+        return
+    _su_c = await db.get_user(cb.from_user.id)
+    _min_w = max(0, cfg_int("plaza_min_wins"))
+    if _min_w > 0 and int((_su_c or {}).get("wins", 0)) < _min_w:
+        await cb.answer(f"🛡 Выставлять товары на Трейд Плазу можно с {_min_w} побед (у вас {int((_su_c or {}).get('wins', 0))})!", show_alert=True)
+        return
+    _avg_c = await db.get_card_avg_prices(int(it["card_id"]), str(it["name"]))
+    _avg_c_line = f"\n📊 Средняя цена рынка: {_format_avg_hint_inline(_avg_c, '1 шт.')}"
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="💰 Выставить за Монеты", callback_data=f"plaza:sc:card:{iid}:coins"),
+            InlineKeyboardButton(text="💎 Выставить за Gems", callback_data=f"plaza:sc:card:{iid}:gems"),
+        ],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"c:v:{iid}:all:0")],
+    ])
+    await render_view(cb, f"🏛 <b>ВЫСТАВЛЕНИЕ НА СТЕНД ТРЕЙД ПЛАЗЫ</b>\nКарта: <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']})\n\nВыберите валюту продажи:" + _avg_c_line, kb)
+    await cb.answer()
+
+
 @router.callback_query(F.data.startswith("plaza:sc:"))
 async def cb_plaza_sell_cur(cb: CallbackQuery, state: FSMContext):
     _, _, item_type, item_id_s, cur = cb.data.split(":")
@@ -1339,7 +1393,7 @@ def calc_additive_coins(
     return max(10, int(round(total)))
 
 
-# -------------------- 🤖 ТРЁХУРОВНЕВАЯ ЗАЩИТА ОТ АВТОКЛИКЕРОВ (v5.0) --------------------
+# -------------------- 🤖 ТРЁХУРОВНЕВАЯ ЗАЩИТА ОТ АВТОКЛИКЕРОВ (v5.2) --------------------
 
 AC_EMOJI_POOL: List[Tuple[str, str, str]] = [
     ("fire",   "🔥", "🔥 Огонь"),
@@ -1637,11 +1691,13 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
         c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
         tr_bon = _sum_deck_trait_bonuses(deck)
         farm_b = get_deck_farm_bonuses(deck)
+        idx_b = await db.get_user_index_bonuses(uid)
+        ab_b = get_active_abuse_boosts()
         gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         rank_idx, r_name, _, r_rew_mult, r_inf_bonus = get_rank_info(u["trophies"])
         d_name, _, d_rew_scale, _, d_inf_bonus = DIFFICULTIES[diff_key]
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
+        eff_inf_mult = l_mult * tb["infect"] * ab_b["luck"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
         is_endgame = u["trophies"] >= cfg_int("endgame_threshold")
         _, _, _, smart_focus = calc_hidden_endgame_factors(u["trophies"])
 
@@ -1678,7 +1734,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
         }
         total_inf_bonus = r_inf_bonus + d_inf_bonus + p_bonus + u["pity_bonus"] + mod_inf_b + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
 
-        t1 = [build_player_unit(c, 1.3 if mods.get("mod_player_hp") else 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"], tree_hp_mult=tb["hp_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.3 if mods.get("mod_player_hp") else 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"] * idx_b["stat_mult"], tree_hp_mult=tb["hp_mult"] * idx_b["stat_mult"]) for c in deck]
         t2 = await generate_enemy_team(rank_idx, diff_key, player_trophies=u["trophies"])
         if not t2:
             await origin.answer("❌ В базе нет карт-врагов для боя!")
@@ -1817,6 +1873,7 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
             tr_won = max(1, int(base_tr * d_rew_scale * max(0.5, 1.0 + mod_tr_d) * cfg_float("battle_trophies_mult")))
             if get_shadow_cached(uid).get("farm"):
                 coins_won *= 5
+            coins_won = max(10, int(round(coins_won * idx_b["coins_mult"] * ab_b["farm"])))
             await db.add_coins(uid, coins_won)
             await db.add_trophies(uid, tr_won)
             await db.add_quest_progress(uid, "wins", 1)
@@ -1832,9 +1889,11 @@ async def run_4v4_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int,
                 gems_won = max(1, int(round(random.randint(g_min, g_max) * d_rew_scale * c_bon["gem_amt_mult"] * tb["loot_mult"] * (1.0 + farm_b["loot_bonus"]))) + int(tr_bon["gem_flat"]))
                 if gems_won > 0 and get_shadow_cached(uid).get("farm"):
                     gems_won *= 3
+                if gems_won > 0:
+                    gems_won = max(1, int(round(gems_won * idx_b["loot_mult"] * ab_b["farm"])))
                 await db.add_gems(uid, gems_won)
 
-            mat_drops = roll_battle_materials("arena", diff_key, tb["loot_mult"], farm_b["loot_bonus"])
+            mat_drops = roll_battle_materials("arena", diff_key, tb["loot_mult"] * idx_b["loot_mult"], farm_b["loot_bonus"])
             if mat_drops:
                 await db.add_user_materials_bulk(uid, mat_drops)
             cur_drops: List[str] = []
@@ -1924,6 +1983,8 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
         tr_bon = _sum_deck_trait_bonuses(deck)
         farm_b = get_deck_farm_bonuses(deck)
+        idx_b = await db.get_user_index_bonuses(uid)
+        ab_b = get_active_abuse_boosts()
         gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         _, r_name, _, _, r_inf_bonus = get_rank_info(u["trophies"])
         stage = await db.get_hq_stage(zone, diff_key)
@@ -1933,7 +1994,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         zone_title, side_label = (zobj["title"], zobj["enemy_side_label"]) if zobj else (zone, zone)
         d_label = HQ_DIFFS[diff_key][0]
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
+        eff_inf_mult = l_mult * tb["infect"] * ab_b["luck"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
         is_endgame = u["trophies"] >= cfg_int("endgame_threshold")
         _, _, _, smart_focus = calc_hidden_endgame_factors(u["trophies"])
 
@@ -1946,7 +2007,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             if u[PARASITES[armed][1]] - 1 <= 0:
                 await db.update_user(uid, armed_parasite="none")
 
-        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"], tree_hp_mult=tb["hp_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"] * idx_b["stat_mult"], tree_hp_mult=tb["hp_mult"] * idx_b["stat_mult"]) for c in deck]
         t2 = await generate_hq_enemy_team(stage, player_trophies=u["trophies"])
         if not t2:
             await origin.answer("❌ В этом штабе не настроены враги!")
@@ -2050,10 +2111,13 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
 
             if get_shadow_cached(uid).get("farm"):
                 coins_won *= 5
+            coins_won = max(10, int(round(coins_won * idx_b["coins_mult"] * ab_b["farm"])))
             await db.add_coins(uid, coins_won)
             if gems_won > 0:
                 if gems_won > 0 and get_shadow_cached(uid).get("farm"):
                     gems_won *= 3
+                if gems_won > 0:
+                    gems_won = max(1, int(round(gems_won * idx_b["loot_mult"] * ab_b["farm"])))
                 await db.add_gems(uid, gems_won)
             if tr_won > 0:
                 await db.add_trophies(uid, tr_won)
@@ -2061,7 +2125,7 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, 10 if diff_key in ("insane", "crazy") else 6, apply_streak=True)
             cp_gained = await _award_clan_war_cp_with_traits(uid, 20 if is_endgame else 10, deck)
 
-            mat_drops = roll_battle_materials("hq", f"{zone}:{diff_key}", tb["loot_mult"], farm_b["loot_bonus"])
+            mat_drops = roll_battle_materials("hq", f"{zone}:{diff_key}", tb["loot_mult"] * idx_b["loot_mult"], farm_b["loot_bonus"])
             if mat_drops:
                 await db.add_user_materials_bulk(uid, mat_drops)
             rew_cid = int(stage.get("reward_card_id") or 0)
@@ -2134,6 +2198,12 @@ async def run_hq_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
 
 
 async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, mode_key: str, deck: List[Dict[str, Any]]) -> None:
+    if cfg_str("bug_event_ended") == "1":
+        try:
+            await origin.answer("🪲 Bug Event завершился! Переходите в 🎄 /xmas.")
+        except Exception:
+            pass
+        return
     tok = CURRENT_CTX.set(ctx)
     bid = uuid.uuid4().hex[:10]
     ctx.active_battles[bid] = {"uid": uid, "surrendered": False, "started_at": time.monotonic()}
@@ -2143,13 +2213,15 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
         tr_bon = _sum_deck_trait_bonuses(deck)
         farm_b = get_deck_farm_bonuses(deck)
+        idx_b = await db.get_user_index_bonuses(uid)
+        ab_b = get_active_abuse_boosts()
         gp_coins = 2.0 if await db.has_pass(uid, "double_coins") else 1.0
         _, _, _, _, r_inf_bonus = get_rank_info(u["trophies"])
         m_name = TG_MODES[mode_key]
         tg_name = cfg_str("tg_name") or "🪲 Bug Event"
         allow_inf = cfg_str("tg_allow_infect") == "1"
         l_mult, _, c_event_mult, _ = get_active_events()
-        eff_inf_mult = l_mult * tb["infect"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
+        eff_inf_mult = l_mult * tb["infect"] * ab_b["luck"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)
 
         tg_rew_cid = cfg_int(f"tg_inf_card_{mode_key}")
         use_stage_reward = bool(allow_inf and tg_rew_cid > 0)
@@ -2166,7 +2238,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
         mode_inf_bonus = {"easy": 0, "med": 5, "hard": 12, "insane": 20}.get(mode_key, 0)
         total_inf_bonus = r_inf_bonus + mode_inf_bonus + p_bonus + u["pity_bonus"] + c_bon["infect_bonus_pct"] + tr_bon["infect_pct"]
 
-        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"], tree_hp_mult=tb["hp_mult"]) for c in deck]
+        t1 = [build_player_unit(c, 1.0, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"], tree_atk_mult=tb["dmg_mult"] * idx_b["stat_mult"], tree_hp_mult=tb["hp_mult"] * idx_b["stat_mult"]) for c in deck]
         t2 = await generate_tg_enemy_team(mode_key)
         if not t2:
             await origin.answer("❌ Для этой сложности Ивента не выбраны враги!")
@@ -2352,6 +2424,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             )))
             if get_shadow_cached(uid).get("farm"):
                 coins_won *= 5
+            coins_won = max(10, int(round(coins_won * idx_b["coins_mult"] * ab_b["farm"])))
             await db.add_coins(uid, coins_won)
             await db.add_quest_progress(uid, "wins", 1)
             await db.add_bug_daily_progress(uid, "bug_wins", 1)
@@ -2363,7 +2436,7 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             bp_base = {"easy": 8, "med": 10, "hard": 12, "insane": 16}.get(mode_key, 8) + (5 if bug_key == "code_inversion" else 0)
             bp_won, bp_ol, bp_nl = await db.add_bp_xp(uid, bp_base, apply_streak=True)
             cp_gained = await _award_clan_war_cp_with_traits(uid, 15 if mode_key == "insane" else 10, deck)
-            mat_drops = roll_battle_materials("event", mode_key, tb["loot_mult"], farm_b["loot_bonus"])
+            mat_drops = roll_battle_materials("event", mode_key, tb["loot_mult"] * idx_b["loot_mult"], farm_b["loot_bonus"])
             if mat_drops:
                 await db.add_user_materials_bulk(uid, mat_drops)
 
@@ -2378,6 +2451,8 @@ async def run_tg_battle_task(ctx: BotRuntimeContext, origin: Message, uid: int, 
             if gems_won > 0:
                 if gems_won > 0 and get_shadow_cached(uid).get("farm"):
                     gems_won *= 3
+                if gems_won > 0:
+                    gems_won = max(1, int(round(gems_won * idx_b["loot_mult"] * ab_b["farm"])))
                 await db.add_gems(uid, gems_won)
 
             inf_lines, inf_miss_line, got_inf_cnt = [], "", 0
@@ -2467,12 +2542,14 @@ async def _execute_crate_roll(uid: int, cid: int, amt: int, pre_paid: bool = Fal
         return "❌ Крейт не найден.", None
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
+    _idx_l = (await db.get_user_index_bonuses(uid))["luck_mult"]
+    _ab_l = get_active_abuse_boosts()["luck"]
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
     gp_lucky = 2.0 if await db.has_pass(uid, "double_lucky") else 1.0
     as_ids = get_user_crate_autosell(u, cid)
     all_c = {str(c["id"]): c for c in await db.list_cards()}
     l_mult, _, _, _ = get_active_events()
-    eff_luck = calc_crate_luck(l_mult, (tb["luck"] * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)), gp_lucky, c_bon["crate_luck_add"])
+    eff_luck = calc_crate_luck(l_mult, (tb["luck"] * _idx_l * _ab_l * (10.0 if get_shadow_cached(uid).get("luck") else 1.0)), gp_lucky, c_bon["crate_luck_add"])
 
     probs = calc_crate_probs(cr["cards"], all_c, eff_luck)
     if not probs:
@@ -2539,6 +2616,9 @@ async def _execute_crate_roll(uid: int, cid: int, amt: int, pre_paid: bool = Fal
 
 
 async def render_event_crate_hub(target: Message | CallbackQuery, uid: int):
+    if cfg_str("bug_event_ended") == "1":
+        await render_view(target, "🪲 <b>Bug Event завершился!</b>\n\n🎄 Открыт финальный Новогодний Ивент (/xmas) и наш новый бот @petsimX_game!", InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎄 Новогодний Ивент", callback_data="xmas:home")]]))
+        return
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
@@ -2624,11 +2704,16 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
         + ("\n🕵️‍♂️ <b>Странствующий Торговец на месте — крейты -50%!</b>" if merch else "")
     )
     rows: List[List[InlineKeyboardButton]] = [
-        [
-            InlineKeyboardButton(text="⚒ Мастерская Крафтов", callback_data="crf:home"),
-            InlineKeyboardButton(text="💱 Обменник Монет", callback_data="exch:home"),
-        ],
+        [InlineKeyboardButton(text="🎄 Новогодний Ивент & Christmas Crate", callback_data="xmas:home")],
     ]
+    _ab_lab = get_active_abuse_boosts()
+    if _ab_lab["crate_open"]:
+        rows.append([InlineKeyboardButton(text=f"⚡ ADMIN CRATE ОТКРЫТ! ({fmt_time_left(_ab_lab['crate_left'])})", callback_data="acrate:view")])
+    rows.append([
+        InlineKeyboardButton(text="⚒ Крафты", callback_data="crf:home"),
+        InlineKeyboardButton(text="💱 Обменник", callback_data="exch:home"),
+        InlineKeyboardButton(text="🎡 Колесо", callback_data="whl:home"),
+    ])
     if merch:
         rows.append([InlineKeyboardButton(text="🕵️‍♂️ К Странствующему Торговцу (-50% крейты!)", callback_data="merch:home")])
     if is_capture_enabled():

@@ -1,5 +1,20 @@
 
 
+@router.callback_query(F.data.startswith("ahq:ens:"))
+async def cb_ahq_ens(cb: CallbackQuery):
+    await render_adm_hq_enemies_list(cb, cb.data.split(":")[2])
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("ahq:ennew:"))
+async def cb_ahq_ennew(cb: CallbackQuery, state: FSMContext):
+    zone = cb.data.split(":")[2]
+    await state.set_state(HqAdminFSM.en_create)
+    await state.update_data(zone=zone)
+    await cb.message.answer(f"➕ Новый враг локации ({esc((get_hq_zone(zone) or {}).get('title', zone))})\nФормат: <code>Имя | HP | ATK</code>", reply_markup=fsm_cancel_kb(f"ahq:ens:{zone}"))
+    await cb.answer()
+
+
 @router.message(HqAdminFSM.en_create)
 async def fsm_ahq_ennew(m: Message, state: FSMContext):
     zone = (await state.get_data())["zone"]
@@ -3273,15 +3288,3 @@ async def cb_abp_newseason_ask(cb: CallbackQuery):
         kb,
     )
     await cb.answer()
-
-
-@router.callback_query(F.data == "abp:newseason_go")
-async def cb_abp_newseason_go(cb: CallbackQuery):
-    if not await db.has_perm(cb.from_user.id, "manage_events"):
-        await cb.answer("Нет прав!", show_alert=True)
-        return
-    nxt = cfg_int("bp_season_num") + 1
-    await db.set_setting("bp_season_num", str(nxt))
-    await db.log_admin(cb.from_user.id, f"Запустил новый сезон Battle Pass #{nxt}")
-    await cb.answer(f"🚀 Сезон Battle Pass #{nxt} запущен!", show_alert=True)
-    await render_adm_bp(cb)

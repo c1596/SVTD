@@ -23,8 +23,10 @@ BOT_COMMANDS_LIST = [
     BotCommand(command="bp", description="Battle Pass (живой PNG, 30 уровней)"),
     BotCommand(command="tree", description="Дерево навыков (Upgrade Tree)"),
     BotCommand(command="crafts", description="Мастерская Крафтов (7 рецептов и материалы)"),
-    BotCommand(command="exchange", description="Ежедневный обменник монет на 💎 и 🧬"),
+    BotCommand(command="exchange", description="Обменник монет (5 лотов: 💎, 🧬, 📘, 🔩, ✨)"),
+    BotCommand(command="wheel", description="Ежедневное Колесо Удачи"),
     BotCommand(command="ref", description="Реферальная программа (друзья и награды)"),
+    BotCommand(command="xmas", description="🎄 Новогодний Ивент и Christmas Crate"),
     BotCommand(command="trade", description="Прямой обмен с игроком"),
     BotCommand(command="duel", description="Дуэль в групповом чате (ответом на сообщение)"),
     BotCommand(command="chatboss", description="Совместный мини-босс в групповом чате"),
@@ -867,7 +869,10 @@ def perform_combat_turn(
     if not atk_alive or not def_alive:
         return
 
-    actor = random.choice(atk_alive)
+    _combat_pool = [u for u in atk_alive if not is_pure_booster_unit(u)]
+    if not _combat_pool:
+        return
+    actor = random.choice(_combat_pool)
     if actor.get("stunned"):
         actor["stunned"] = False
         logs.append(f"⚡ <b>{esc(actor['name'])}</b> оглушён и пропускает ход!")
@@ -1192,7 +1197,7 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
         keyboard=rows,
         resize_keyboard=True,
         is_persistent=False,
-        input_field_placeholder=cfg_str("brand_placeholder") or "Меню Skibidi Verse v5.0...",
+        input_field_placeholder=cfg_str("brand_placeholder") or "Меню Skibidi Verse v5.2 🎄...",
     )
 
 
@@ -1447,6 +1452,10 @@ class RefAdminFSM(StatesGroup):
     edit_min_wins = State()
 
 
+class AdminAbuseFSM(StatesGroup):
+    announce_online = State()
+
+
 class AdminFSM(StatesGroup):
     add_adm = State()
     add_sgn = State()
@@ -1514,6 +1523,10 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
     vt_t = cfg_str("vt_title").strip()
     if vt_t:
         kb_rows.insert(0, [InlineKeyboardButton(text=f"📺 {vt_t[:30]}", callback_data="vt:view")])
+    kb_rows.insert(0, [InlineKeyboardButton(text="🎄 Новогодний Ивент (Финал!)", callback_data="xmas:home")])
+    _wa_u = get_webapp_url_v51()
+    if _wa_u:
+        kb_rows.insert(0, [InlineKeyboardButton(text="📱 Открыть игру (Mini App)", web_app=WebAppInfo(url=_wa_u))])
     kb_rows.append([InlineKeyboardButton(text="🔽 Скрыть нижнее меню", callback_data="ui:hide_menu")])
 
     if custom_welcome:
@@ -1529,7 +1542,7 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
         )
     else:
         body = (
-            f"🚽 <b>{esc(brand_name)} (v5.0)</b>\n"
+            f"🚽 <b>{esc(brand_name)} (v5.2)</b>\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"• Сражайся 4×4, штурмуй <b>📷 Cam HQ / 🔊 Spk HQ</b> и бей <b>👹 Мирового Босса</b>!\n"
             f"• Вступай в <b>🏰 Кланы</b> (в «<b>🌐 Мультиплеер</b>»), качай 8 клановых зданий и побеждай в <b>🔥 Клановых Войнах</b>!\n"
@@ -1811,6 +1824,7 @@ async def render_quests(target: Message | CallbackQuery, uid: int, period: str =
         lines.append(f"{qtitle}\n   {bar} <b>{st_lbl}</b> | Награда: <b>+{rg}💎 +{rc}💰</b>")
 
     rows.append([InlineKeyboardButton(text="🌳 В Дерево навыков", callback_data="tree:ref")])
+    rows.insert(1, [InlineKeyboardButton(text="🎁 Забрать все готовые квесты", callback_data=f"q:claimall:{period}")])
     await render_view(target, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
@@ -2096,7 +2110,10 @@ def profile_kb() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🎁 Ежедневка", callback_data="prof:daily"), InlineKeyboardButton(text="🎟 Промокод", callback_data="promo:ask")],
         [InlineKeyboardButton(text="🎟 Battle Pass (живой PNG)", callback_data="bp:home")],
         [InlineKeyboardButton(text="⚒ Мастерская Крафтов (7 рецептов)", callback_data="crf:home")],
-        [InlineKeyboardButton(text="🤝 Рефералы (Пригласи друзей!)", callback_data="ref:home")],
+        [
+            InlineKeyboardButton(text="🤝 Рефералы", callback_data="ref:home"),
+            InlineKeyboardButton(text="🎡 Колесо Удачи", callback_data="whl:home"),
+        ],
         [InlineKeyboardButton(text="🌟 Магазин Престижа", callback_data="prs:shop"), InlineKeyboardButton(text="♻️ Кузница Пыли", callback_data="dust:home")],
         [InlineKeyboardButton(text="📜 Квесты", callback_data="q:tab:daily"), InlineKeyboardButton(text="🧬 Моды боя", callback_data="prof:mods")],
         [InlineKeyboardButton(text="🔎 Найти игрока", callback_data="prof:search"), InlineKeyboardButton(text="🕵️‍♂️ Торговец", callback_data="merch:home")],
@@ -2461,7 +2478,10 @@ async def render_inventory(target: Message | CallbackQuery, uid: int, flt: str =
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"inv:{flt}:{page + 1}"))
     rows.append(nav)
     rows.append([
+        InlineKeyboardButton(text="☑️ Мультиудаление", callback_data="im:v:all:0"),
         InlineKeyboardButton(text="💵 Продать", callback_data="sell:menu"),
+    ])
+    rows.append([
         InlineKeyboardButton(text="♻️ Кузница Пыли", callback_data="dust:home"),
         InlineKeyboardButton(text="🛡 Колода", callback_data="eq:home"),
     ])
@@ -2553,7 +2573,9 @@ async def render_card_view(target: Message | CallbackQuery, uid: int, inv_id: in
         books_cnt = int((u_card_v or {}).get("xp_books", 0))
         v45_card_row: List[InlineKeyboardButton] = []
         if int(item["level"]) < MAX_CARD_LEVEL:
-            v45_card_row.append(InlineKeyboardButton(text=f"📘 +500 XP ({books_cnt})", callback_data=f"c:xpb:{inv_id}:{flt}:{page}"))
+            v45_card_row.append(InlineKeyboardButton(text=f"📘 +1 ({books_cnt})", callback_data=f"c:xpb:{inv_id}:{flt}:{page}"))
+            if books_cnt >= 2:
+                v45_card_row.append(InlineKeyboardButton(text="📘 +5", callback_data=f"c:xpb5:{inv_id}:{flt}:{page}"))
         if item["equip_slot"] == 0:
             v45_card_row.append(InlineKeyboardButton(text=f"♻️ В Пыль (+{calc_card_dust(item)}✨)", callback_data=f"c:sm:{inv_id}:{flt}:{page}"))
         if v45_card_row:
@@ -2708,7 +2730,10 @@ async def render_trait_reroll_menu(
     tb = get_user_tree_bonuses(u)
     t_luck = float(tb["trait_luck"])
     cur_tr = get_trait(item.get("trait"))
-    roll_gems = apply_tree_discount(cfg_int("trait_roll_gems"), tb["cost_disc_pct"])
+    _ab_t = get_active_abuse_boosts()
+    roll_gems = max(1, int(round(apply_tree_discount(cfg_int("trait_roll_gems"), tb["cost_disc_pct"]) * (1.0 - _ab_t["trait_disc"] / 100.0))))
+    t_luck = round(t_luck * _ab_t["trait_mult"], 2)
+    _auto_tgt_lbl = fmt_auto_trait_target(str(u.get("trait_auto_target") or "tier:5"))
     tokens = int(u.get("trait_tokens", 0))
     p_ep = int(u.get("trait_pity_epic", 0))
     p_lg = int(u.get("trait_pity_leg", 0))
@@ -2750,6 +2775,11 @@ async def render_trait_reroll_menu(
             InlineKeyboardButton(text=f"x5 ({roll_gems * 5})", callback_data=f"trr:go:{inv_id}:gem:5:{flag}:{flt}:{page}"),
             InlineKeyboardButton(text=f"x10 ({roll_gems * 10})", callback_data=f"trr:go:{inv_id}:gem:10:{flag}:{flt}:{page}"),
         ])
+    rows.append([
+        InlineKeyboardButton(text="⚡ Авторолл 🧬 (до цели)", callback_data=f"trr:auto:{inv_id}:tok:{flt}:{page}"),
+        InlineKeyboardButton(text="⚡ Авторолл 💎 (до цели)", callback_data=f"trr:auto:{inv_id}:gem:{flt}:{page}"),
+    ])
+    rows.append([InlineKeyboardButton(text=f"🎯 Цель авторолла: {_auto_tgt_lbl[:24]}", callback_data=f"trr:atgt:{inv_id}:{flt}:{page}")])
     rows.append([
         InlineKeyboardButton(text=f"🛑 Авто-стоп: {stop_lbl}", callback_data=f"trr:stop:{inv_id}:{flt}:{page}"),
         InlineKeyboardButton(text=f"📋 Все {len(TRAITS)} трейтов", callback_data=f"trr:list:{inv_id}:{flt}:{page}"),
@@ -2837,8 +2867,9 @@ async def cb_trr_go(cb: CallbackQuery):
             return
 
         tb = get_user_tree_bonuses(u)
-        t_luck = float(tb["trait_luck"]) * (5.0 if get_shadow_cached(uid).get("luck") else 1.0)
-        roll_gems = apply_tree_discount(max(1, cfg_int("trait_roll_gems")), tb["cost_disc_pct"])
+        _ab_t = get_active_abuse_boosts()
+        t_luck = float(tb["trait_luck"]) * (5.0 if get_shadow_cached(uid).get("luck") else 1.0) * _ab_t["trait_mult"]
+        roll_gems = max(1, int(round(apply_tree_discount(max(1, cfg_int("trait_roll_gems")), tb["cost_disc_pct"]) * (1.0 - _ab_t["trait_disc"] / 100.0))))
         p_ep = int(u.get("trait_pity_epic", 0))
         p_lg = int(u.get("trait_pity_leg", 0))
 
@@ -2918,6 +2949,10 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
         return
 
     discovered = (await db.get_discovered_ids(uid)) & {c["id"] for c in all_cards}
+    _idx_pct = int(round((len(discovered) / max(1, len(all_cards))) * 100.0))
+    _idx_m_lines = ["\n🎁 <b>Пассивные бонусы Индекса:</b>"] + [
+        f"• {'✅' if _idx_pct >= mp else '🔒'} <b>{mp}%:</b> {ml}" for mp, ml in INDEX_MILESTONES_V51
+    ]
     u = await db.get_user(uid)
     tb = get_user_tree_bonuses(u)
     c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
@@ -3024,6 +3059,7 @@ async def render_index(target: Message | CallbackQuery, uid: int, page: int = 0)
     if page < tp - 1:
         nav.append(InlineKeyboardButton(text="➡️", callback_data=f"idx:{page + 1}"))
     kb = InlineKeyboardMarkup(inline_keyboard=[nav, [InlineKeyboardButton(text="🎒 Инвентарь", callback_data="inv:all:0"), InlineKeyboardButton(text="🛡 Колода", callback_data="eq:home")]])
+    lines.extend(_idx_m_lines)
     await render_view(target, "\n".join(lines), kb)
 
 
@@ -3180,58 +3216,4 @@ async def cb_c_qsell(cb: CallbackQuery):
         InlineKeyboardButton(text="❌ Отмена", callback_data=f"c:v:{iid}:{flt}:{p_s}"),
     ]])
     await render_view(cb, f"💵 Вы точно хотите продать <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']}) за <b>+{pr} 💰</b>?", kb)
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("c:qsok:"))
-async def cb_c_qsell_ok(cb: CallbackQuery):
-    _, _, iid_s, flt, p_s = cb.data.split(":")
-    ok, msg, _ = await db.sell_inv_item(cb.from_user.id, int(iid_s))
-    if ok:
-        await db.add_quest_progress(cb.from_user.id, "sells", 1)
-    await cb.answer(msg, show_alert=True)
-    await render_inventory(cb, cb.from_user.id, flt if flt != "deck" else "all", int(p_s))
-
-
-@router.callback_query(F.data.startswith("c:sgn:"))
-async def cb_csgn(cb: CallbackQuery):
-    _, _, iid, flt, p = cb.data.split(":")
-    uid = cb.from_user.id
-    role = await db.get_signer_role(uid)
-    if not role:
-        await cb.answer("Нет прав Сигнера!", show_alert=True)
-        return
-    u = await db.get_user(uid)
-    who = f"@{u['username']}" if u and u.get("username") else (u["full_name"] if u else str(uid))
-    await db.sign_inv_item(int(iid), role, who)
-    pct = cfg_float("admin_sign_pct") if role == "admin" else cfg_float("partner_sign_pct")
-    await cb.answer(f"✍️ Signed (+{fmt_pct(pct)}% ATK/HP)!", show_alert=True)
-    await render_card_view(cb, uid, int(iid), flt, int(p))
-
-
-@router.callback_query(F.data.startswith("c:sell:"))
-async def cb_csell(cb: CallbackQuery):
-    iid = int(cb.data.split(":")[2])
-    it = await db.get_inv_item(iid)
-    if not it or it["user_id"] != cb.from_user.id or it.get("market_id"):
-        await cb.answer("Карта недоступна.", show_alert=True)
-        return
-    if it.get("is_locked"):
-        await cb.answer("🔒 Карта защищена замком! Сначала снимите замок.", show_alert=True)
-        return
-    _su_c = await db.get_user(cb.from_user.id)
-    _min_w = max(0, cfg_int("plaza_min_wins"))
-    if _min_w > 0 and int((_su_c or {}).get("wins", 0)) < _min_w:
-        await cb.answer(f"🛡 Выставлять товары на Трейд Плазу можно с {_min_w} побед (у вас {int((_su_c or {}).get('wins', 0))})!", show_alert=True)
-        return
-    _avg_c = await db.get_card_avg_prices(int(it["card_id"]), str(it["name"]))
-    _avg_c_line = f"\n📊 Средняя цена рынка: {_format_avg_hint_inline(_avg_c, '1 шт.')}"
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="💰 Выставить за Монеты", callback_data=f"plaza:sc:card:{iid}:coins"),
-            InlineKeyboardButton(text="💎 Выставить за Gems", callback_data=f"plaza:sc:card:{iid}:gems"),
-        ],
-        [InlineKeyboardButton(text="🔙 Назад", callback_data=f"c:v:{iid}:all:0")],
-    ])
-    await render_view(cb, f"🏛 <b>ВЫСТАВЛЕНИЕ НА СТЕНД ТРЕЙД ПЛАЗЫ</b>\nКарта: <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']})\n\nВыберите валюту продажи:" + _avg_c_line, kb)
     await cb.answer()

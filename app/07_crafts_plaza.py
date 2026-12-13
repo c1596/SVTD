@@ -1,5 +1,17 @@
 
 
+@router.callback_query(F.data == "abp:newseason_go")
+async def cb_abp_newseason_go(cb: CallbackQuery):
+    if not await db.has_perm(cb.from_user.id, "manage_events"):
+        await cb.answer("Нет прав!", show_alert=True)
+        return
+    nxt = cfg_int("bp_season_num") + 1
+    await db.set_setting("bp_season_num", str(nxt))
+    await db.log_admin(cb.from_user.id, f"Запустил новый сезон Battle Pass #{nxt}")
+    await cb.answer(f"🚀 Сезон Battle Pass #{nxt} запущен!", show_alert=True)
+    await render_adm_bp(cb)
+
+
 
 # ==============================================================================
 # 14.7 v4.5 ЭТАП 3: 🏪 ИВЕНТ-МАГАЗИН (BUG EVENT), 📜 БАГ-РЕПОРТ И 📺 VERSE TALK
@@ -562,7 +574,7 @@ async def cmd_bot_stats(m: Message, state: FSMContext):
     visits = cfg_int("bot_visits")
     brand = cfg_str("brand_name") or "Skibidi Verse"
     await m.answer(
-        f"📊 <b>СТАТИСТИКА — {esc(brand)} (v5.0)</b>\n"
+        f"📊 <b>СТАТИСТИКА — {esc(brand)} (v5.2)</b>\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"🟢 <b>Playing (10 мин):</b> <b>{playing:,}</b>\n"
         f"👁 <b>Visits (/start):</b> <b>{visits:,}</b>\n"

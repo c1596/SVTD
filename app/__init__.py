@@ -1,1 +1,1 @@
-"""Модули Skibidi Verse v5.0 (автоматически нарезаны для GitHub и bothost.ru)."""
+"""Модули SVTD (автоматически обновлены для GitHub и bothost.ru)."""

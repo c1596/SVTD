@@ -29,6 +29,7 @@ import io
 import json
 import logging
 import math
+from aiogram.types import WebAppInfo
 import os
 import random
 import re
@@ -624,6 +625,24 @@ INITIAL_UPDATE_LOGS: List[Tuple[str, str, str]] = [
         "• 💸 Экономика 2.0: 💱 Ежедневный обменник монет (/exchange: 10k💰➔50💎, 15k💰➔3🧬), бафф Квестов (35–80 / 180–350 💎) и Ежедневки!\n"
         "• 🤝 Реферальная система (/ref): стартовый бонус другу, награда за 10 побед друга и 4 вехи (до 1 000 💎, 🎫 Ваучера, титула «🤝 Амбассадор» и 👑 Эксклюзивного юнита)!",
     ),
+    (
+        "v5.1",
+        "💱 Бафф Обменника, 🎡 Колесо Удачи, 📖 Бонусы Индекса, ☑️ Мультиудаление, ⚡ Авторолл и ⚡ Admin Abuse",
+        "• 💱 Бафф Обменника монет (/exchange): 5 лотов (85💎, 5🧬, 5📘 Книг XP, 🔩 Ящик материалов и 150✨ Пыли)!\n"
+        "• 🎡 Ежедневное Колесо Удачи (/wheel): 1 бесплатная + 2 крутки за монеты каждый день!\n"
+        "• 📖 Пассивные бонусы Индекса (25%/50%/75%/100%): +10% 💰, +10% 🍀, +8% ATK/HP и титул «📖 Мастер Индекса» +15% 💎/🔩!\n"
+        "• ☑️ Мультиудаление в Инвентаре, ⚡ Авторолл трейта до цели (без подтверждений), ✨ Бустеры без урона больше не тратят ход!\n"
+        "• ⚒ Улучшения Крафтов (-25% времени от 👑 Premium BP, 🔔 уведомление о готовности, гарант материала на Crazy HQ), +5📘 на карте и «🎁 Забрать всё»!\n"
+        "• ⚡ Панель Admin Abuse с бустами, раздачами онлайну и лимитным ⚡ Admin Crate (эксклюзив Admin Glitch Overlord)!",
+    ),
+    (
+        "v5.2",
+        "🎄 Финальное Новогоднее обновление SVTD + Новый бот @petsimX_game",
+        "• 🎄 Новогодний Ивент (/xmas) — Easy (100💰/50🍬 + Infected Elf Cameraman), Medium (400💰/150🍬 + Infected Reindeer Speakerman), Hard (800💰/300🍬 + Infected Snow TV Man)!\n"
+        "• 🎁 Christmas Crate (1 000 / 3 000 / 10 000 🍬): Jolly Toilet (80%), Gingerbread Toilet (19%), Santa Sleigh Toilet (0.95%) и 🌀 Present Thrower Toilet (0.05%)!\n"
+        "• 🪲 Bug Event автоматически завершится спустя 24 часа после выхода обновления.\n"
+        "• 🐾 Наш новый бот уже открыт — Pet Simulator X в Telegram: @petsimX_game!",
+    ),
 ]
 
 HQ_ZONES: Dict[str, Tuple[str, str]] = {
@@ -695,7 +714,7 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     # Брендинг бота (меняется владельцем, в т.ч. в дочерних ботах /linkbot)
     "brand_name": "Skibidi Verse: Cards & Infection",
     "brand_welcome": "",
-    "brand_placeholder": "Меню Skibidi Verse v5.0...",
+    "brand_placeholder": "Меню Skibidi Verse v5.2 🎄...",
     "brand_buttons_json": "{}",
     "factions_json": "{}",
     "rank_leagues_json": "[]",
@@ -830,6 +849,25 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "plaza_min_wins": "10",
     "ref_min_wins": "10",
     "ref_reward_card_id": "0",
+    "ab_dur_min": "10",
+    "ab_luck_mult": "1",
+    "ab_luck_until": "0",
+    "ab_shiny_mult": "1",
+    "ab_shiny_until": "0",
+    "ab_trait_disc": "0",
+    "ab_trait_mult": "1",
+    "ab_trait_until": "0",
+    "ab_farm_mult": "1",
+    "ab_farm_until": "0",
+    "ab_wb_cd_until": "0",
+    "ab_crate_until": "0",
+    "ab_crate_price": "250",
+    "ab_crate_cur": "gems",
+    "ab_crate_limit": "5",
+    "ab_crate_session": "s0",
+    "webapp_url": "",
+    "bug_event_ends_at": "0",
+    "bug_event_ended": "0",
 }
 
 # Категории настроек для удобной Админ-панели v4.0
@@ -1123,6 +1161,7 @@ class BotRuntimeContext:
     last_active_ts: Dict[int, float] = field(default_factory=dict)
     shadow_cache: Dict[int, Dict[str, Any]] = field(default_factory=dict)
     shadow_farm_tasks: Dict[int, Dict[str, Any]] = field(default_factory=dict)
+    inv_multi_sel: Dict[int, Set[int]] = field(default_factory=dict)
     pending_db_uploads: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     db: Any = None
 
@@ -1614,15 +1653,15 @@ def roll_battle_materials(
         if zone == "cam":
             _try("halo", 26.0, 1, 1)
             if hi:
-                _try("jetpack", 26.0 if diff != "crazy" else 34.0, 1, 1)
+                _try("jetpack", 100.0 if diff == "crazy" else 26.0, 1, 1)
         elif zone == "spk":
             _try("toilet_head", 26.0, 1, 1)
             if hi:
-                _try("speaker", 26.0 if diff != "crazy" else 34.0, 1, 1)
+                _try("speaker", 100.0 if diff == "crazy" else 26.0, 1, 1)
         elif zone == "tv":
             _try("glasses", 30.0 if hi else 20.0, 1, 1)
             if hi:
-                _try("claw", 28.0 if diff != "crazy" else 36.0, 1, 1)
+                _try("claw", 100.0 if diff == "crazy" else 28.0, 1, 1)
         else:
             _try(random.choice(("laser", "jetpack", "speaker", "glasses", "claw")), 24.0 if hi else 14.0, 1, 1)
     elif source == "event":
@@ -1668,20 +1707,42 @@ PLAZA_RES_CATALOG: Dict[str, Tuple[str, str, str]] = {
 # offer_key -> {title, cost_coins, rew_kind, rew_qty, daily_limit}
 COIN_EXCHANGE_OFFERS: Dict[str, Dict[str, Any]] = {
     "c2g": {
-        "title": "10 000 💰 ➔ 50 💎",
+        "title": "10 000 💰 ➔ 85 💎",
         "cost_coins": 10000,
         "rew_kind": "gems",
-        "rew_qty": 50,
-        "daily_limit": 3,
+        "rew_qty": 85,
+        "daily_limit": 4,
     },
     "c2t": {
-        "title": "15 000 💰 ➔ 3x 🧬 Токена",
+        "title": "15 000 💰 ➔ 5x 🧬 Токенов",
         "cost_coins": 15000,
         "rew_kind": "tokens",
-        "rew_qty": 3,
-        "daily_limit": 2,
+        "rew_qty": 5,
+        "daily_limit": 3,
+    },
+    "c2b": {
+        "title": "6 000 💰 ➔ 5x 📘 Книг XP",
+        "cost_coins": 6000,
+        "rew_kind": "xp_books",
+        "rew_qty": 5,
+        "daily_limit": 4,
+    },
+    "c2m": {
+        "title": "12 000 💰 ➔ 🔩 Ящик материалов",
+        "cost_coins": 12000,
+        "rew_kind": "matbox",
+        "rew_qty": 1,
+        "daily_limit": 3,
+    },
+    "c2d": {
+        "title": "8 000 💰 ➔ 150 ✨ Пыли",
+        "cost_coins": 8000,
+        "rew_kind": "dust",
+        "rew_qty": 150,
+        "daily_limit": 3,
     },
 }
+
 
 
 def fmt_plaza_res(res_key: str, qty: int = 1) -> str:
@@ -1707,6 +1768,314 @@ def fmt_unit_price_num(val: float) -> str:
     if abs(val - round(val)) < 0.05:
         return f"{int(round(val)):,}"
     return f"{val:.1f}"
+
+
+# ==============================================================================
+# v5.2 ФИНАЛ: 🎄 НОВОГОДНИЙ ИВЕНТ (3 УРОВНЯ + CHRISTMAS CRATE) И АВТОФИНИШ BUG EVENT
+# ==============================================================================
+
+XMAS_NEW_BOT_TAG = "@petsimX_game"
+XMAS_NEW_BOT_URL = "https://t.me/petsimX_game"
+XMAS_CRATE_COST = 1000  # 1 000 🍬 Candy Canes за 1x (3 000 за 3x, 10 000 за 10x)
+
+# 7 новогодних карт (точно по скриншотам) — автодобавляются в `cards` при запуске
+XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
+    # 3 заражённых награды за уровни Easy / Medium / Hard Christmas
+    {
+        "name": "Infected Elf Cameraman",
+        "faction": "infected",
+        "rarity": "uncommon",
+        "class_type": "Single",
+        "hp": 180,
+        "atk": 58,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎄🦠 Награда Easy Christmas: заражённый Эльф-Камерамен с карамельной тростью!",
+    },
+    {
+        "name": "Infected Reindeer Speakerman",
+        "faction": "infected",
+        "rarity": "epic",
+        "class_type": "Single",
+        "hp": 270,
+        "atk": 82,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎄🦠 Награда Medium Christmas: заражённый Олень-Спикермен!",
+    },
+    {
+        "name": "Infected Snow TV Man",
+        "faction": "infected",
+        "rarity": "legendary",
+        "class_type": "AOE, Stun",
+        "hp": 395,
+        "atk": 114,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎄❄️🦠 Награда Hard Christmas: снежный ТВ Мен с морозным Cone AOE и оглушением!",
+    },
+    # 4 юнита из 🎁 Christmas Crate (80% / 19% / 0.95% / 0.05%)
+    {
+        "name": "Jolly Toilet",
+        "faction": "skibidi",
+        "rarity": "epic",
+        "class_type": "Single",
+        "hp": 265,
+        "atk": 86,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎁 Christmas Crate (80%): праздничный туалет в шапке Санты и гирляндах!",
+    },
+    {
+        "name": "Gingerbread Toilet",
+        "faction": "skibidi",
+        "rarity": "legendary",
+        "class_type": "Single",
+        "hp": 415,
+        "atk": 126,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎁 Christmas Crate (19%): имбирный пряничный туалет с быстрой атакой!",
+    },
+    {
+        "name": "Santa Sleigh Toilet",
+        "faction": "skibidi",
+        "rarity": "mythic",
+        "class_type": "Single",
+        "hp": 570,
+        "atk": 156,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎁 Christmas Crate (0.95%): новогодние сани Санты с огромным одиночным уроном!",
+    },
+    {
+        "name": "Present Thrower Toilet",
+        "faction": "skibidi",
+        "rarity": "ethereal",
+        "class_type": "Splash, Stun",
+        "hp": 740,
+        "atk": 204,
+        "booster_dmg_mult": 1.15,
+        "booster_hp_mult": 1.15,
+        "hide_from_ai": 1,
+        "hide_from_index": 0,
+        "description": "🎁 Christmas Crate (0.05%): Ethereal-метатель взрывных подарков со сплеш-уроном и оглушением!",
+    },
+]
+
+XMAS_CRATE_DROPS: List[Tuple[str, float, str]] = [
+    ("Jolly Toilet",           80.0,  "epic"),
+    ("Gingerbread Toilet",     19.0,  "legendary"),
+    ("Santa Sleigh Toilet",    0.95,  "mythic"),
+    ("Present Thrower Toilet", 0.05,  "ethereal"),
+]
+
+# 3 уровня Новогоднего Ивента (точные награды по ТЗ)
+XMAS_STAGES: Dict[str, Dict[str, Any]] = {
+    "easy": {
+        "title": "🎄 Easy Christmas",
+        "coins": 100,
+        "candy": 50,
+        "bp_xp": 20,
+        "reward_card": "Infected Elf Cameraman",
+        "repeat_chance": 25.0,
+        "enemies": [
+            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 220,  "atk": 48},
+            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 240,  "atk": 52},
+            {"name": "Holiday Cameraman",     "rarity": "epic",      "class_type": "Splash",    "hp": 310,  "atk": 62},
+        ],
+    },
+    "med": {
+        "title": "🎄 Medium Christmas",
+        "coins": 400,
+        "candy": 150,
+        "bp_xp": 40,
+        "reward_card": "Infected Reindeer Speakerman",
+        "repeat_chance": 18.0,
+        "enemies": [
+            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 420,  "atk": 95},
+            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Single",    "hp": 580,  "atk": 125},
+            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Splash",    "hp": 620,  "atk": 135},
+            {"name": "Festive Speakerman",    "rarity": "legendary", "class_type": "AOE",       "hp": 760,  "atk": 155},
+        ],
+    },
+    "hard": {
+        "title": "🎄 Hard Christmas",
+        "coins": 800,
+        "candy": 300,
+        "bp_xp": 75,
+        "reward_card": "Infected Snow TV Man",
+        "repeat_chance": 12.0,
+        "enemies": [
+            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Splash",    "hp": 1150, "atk": 220},
+            {"name": "Snow TV Man",           "rarity": "legendary", "class_type": "AOE, Stun", "hp": 1550, "atk": 270},
+            {"name": "Snow TV Man",           "rarity": "legendary", "class_type": "AOE, Stun", "hp": 1650, "atk": 285},
+            {"name": "Frost Titan TV Man",    "rarity": "mythic",    "class_type": "AOE, Stun", "hp": 2400, "atk": 350},
+        ],
+    },
+}
+
+V52_UPDATE_LOG_ENTRY = (
+    "v5.2",
+    "🎄 Финальное Новогоднее обновление SVTD + Новый бот @petsimX_game",
+    "• 🎄 Новогодний Ивент (/xmas) — финальное праздничное обновление Skibidi Verse!\n"
+    "  — Easy Christmas: 100 💰, 50 🍬 Candy Canes + 🟢🦠 Infected Elf Cameraman;\n"
+    "  — Medium Christmas: 400 💰, 150 🍬 Candy Canes + 🟣🦠 Infected Reindeer Speakerman;\n"
+    "  — Hard Christmas: 800 💰, 300 🍬 Candy Canes + 🟡🦠 Infected Snow TV Man.\n"
+    "• 🎁 Christmas Crate (1 000 / 3 000 / 10 000 🍬 Candy Canes): Jolly Toilet (80%), Gingerbread Toilet (19%), Santa Sleigh Toilet (0.95%) и 🌀 Present Thrower Toilet (0.05%)!\n"
+    "• 🪲 Bug Event автоматически завершится спустя 24 часа после выхода этого обновления.\n"
+    "• 🐾 Наш новый бот уже ждёт вас: @petsimX_game (Pet Simulator X в Telegram)!",
+)
+
+
+
+# ==============================================================================
+# v5.1: КОЛЕСО УДАЧИ, БОНУСЫ ИНДЕКСА, АВТОРОЛЛ ТРЕЙТОВ, ADMIN ABUSE И ADMIN CRATE
+# ==============================================================================
+
+INDEX_MILESTONES_V51: List[Tuple[int, str]] = [
+    (25,  "+10% 💰 Монет в боях"),
+    (50,  "+10% 🍀 Удачи в крейтах"),
+    (75,  "+8% ⚔️ ATK и ❤️ HP всей колоде"),
+    (100, "🏷 Титул «📖 Мастер Индекса» +15% 💎/🔩"),
+]
+
+# Сектора ежедневного Колеса Удачи: (key, weight, kind, val, title)
+WHEEL_SECTORS_V51: List[Tuple[str, float, str, int, str]] = [
+    ("coins4k",  28.0, "coins",    4000, "💰 +4 000 Монет"),
+    ("gems55",   22.0, "gems",       55, "💎 +55 Gems"),
+    ("tok3",     16.0, "tokens",      3, "🧬 +3 Токена трейтов"),
+    ("matbox",   14.0, "matbox",      1, "🔩 Ящик материалов (15 Plate + 2 редких)"),
+    ("books5",   12.0, "xp_books",    5, "📘 +5 Книг XP (+2 500 XP)"),
+    ("gems140",   6.0, "gems",      140, "💎 +140 Gems"),
+    ("jackpot",   2.0, "jackpot",     1, "🌟 ДЖЕКПОТ: +400 💎 и +10 🧬!"),
+]
+
+WHEEL_PAID_COSTS_V51: Tuple[int, int] = (7500, 15000)
+
+# Цели Авторолла трейтов (без подтверждений перекрута)
+AUTO_TRAIT_TIER_TARGETS: List[Tuple[str, str, int]] = [
+    ("tier:4", "🟣 Любой Epic+ (и выше)",       4),
+    ("tier:5", "🟡 Любой Legendary+ (и выше)",  5),
+    ("tier:6", "🔴 Любой Mythic+ (и выше)",     6),
+    ("tier:7", "🌀 Любой Ethereal+ (и выше)",   7),
+    ("tier:8", "🌌 Cosmic / Apex (0.05%/0.01%)", 8),
+]
+
+# Состав лимитного ⚡ Admin Crate (имя карты -> шанс %, сумма = 100.0%)
+ADMIN_CRATE_SPEC_V51: List[Tuple[str, float]] = [
+    ("Vacuum Toilet",          42.0),
+    ("Flamethrower Toilet",    24.0),
+    ("Hyper Laser G-Toilet",   16.0),
+    ("Hexa Claw Toilet",       10.0),
+    ("Void Matrix Toilet",      5.0),
+    ("Admin Glitch Overlord",   3.0),
+]
+
+ADMIN_GLITCH_OVERLORD_SPEC: Dict[str, Any] = {
+    "name": "Admin Glitch Overlord",
+    "faction": "skibidi",
+    "rarity": "exclusive",
+    "class_type": "AOE, Fire, Movable, Stun",
+    "hp": 720,
+    "atk": 205,
+    "booster_dmg_mult": 1.15,
+    "booster_hp_mult": 1.15,
+    "hide_from_ai": 1,
+    "hide_from_index": 0,
+    "description": "⚡🩷 Эксклюзивный юнит Admin Abuse из лимитного Admin Crate (3%)! Огненное AOE, уклонение и оглушение!",
+}
+
+
+def is_pure_booster_unit(u: Dict[str, Any]) -> bool:
+    """True для чистого Бустера без урона (не тратит ходы в бою)."""
+    classes = parse_card_classes(u.get("class_type", ""))
+    if not classes:
+        return False
+    if classes == ["Booster"]:
+        return True
+    return ("Booster" in classes) and int(u.get("atk", 0) or 0) <= 0
+
+
+def get_active_abuse_boosts() -> Dict[str, Any]:
+    """Возвращает активные временные серверные бусты панели ⚡ Admin Abuse."""
+    now = int(time.time())
+    luck_u = cfg_int("ab_luck_until")
+    shiny_u = cfg_int("ab_shiny_until")
+    trait_u = cfg_int("ab_trait_until")
+    farm_u = cfg_int("ab_farm_until")
+    wb_u = cfg_int("ab_wb_cd_until")
+    cr_u = cfg_int("ab_crate_until")
+    return {
+        "luck":        max(1.0, cfg_float("ab_luck_mult")) if luck_u > now else 1.0,
+        "luck_left":   max(0, luck_u - now),
+        "shiny":       max(1.0, cfg_float("ab_shiny_mult")) if shiny_u > now else 1.0,
+        "shiny_left":  max(0, shiny_u - now),
+        "trait_disc":  max(0.0, min(80.0, cfg_float("ab_trait_disc"))) if trait_u > now else 0.0,
+        "trait_mult":  max(1.0, cfg_float("ab_trait_mult")) if trait_u > now else 1.0,
+        "trait_left":  max(0, trait_u - now),
+        "farm":        max(1.0, cfg_float("ab_farm_mult")) if farm_u > now else 1.0,
+        "farm_left":   max(0, farm_u - now),
+        "wb_fast":     wb_u > now,
+        "wb_left":     max(0, wb_u - now),
+        "crate_open":  cr_u > now,
+        "crate_left":  max(0, cr_u - now),
+    }
+
+
+def fmt_auto_trait_target(tgt: str) -> str:
+    t = str(tgt or "tier:5")
+    for k, lbl, _ in AUTO_TRAIT_TIER_TARGETS:
+        if k == t:
+            return lbl
+    if t.startswith("key:"):
+        tr = TRAITS.get(t[4:])
+        if tr:
+            return f"{tr['emoji']} Точно: {tr['name']}"
+    return "🟡 Любой Legendary+"
+
+
+def match_auto_trait_target(trait_key: str, tgt: str) -> bool:
+    t = str(tgt or "tier:5")
+    if t.startswith("tier:"):
+        need_r = int(t[5:]) if t[5:].isdigit() else 5
+        tr = TRAITS.get(trait_key)
+        return bool(tr and TRAIT_TIER_RANK.get(tr["tier"], 0) >= need_r)
+    if t.startswith("key:"):
+        return trait_key == t[4:]
+    return False
+
+
+def get_webapp_url_v51() -> str:
+    raw = (cfg_str("webapp_url") or os.getenv("WEBAPP_URL") or "").strip()
+    return raw if raw.startswith("https://") else ""
+
+
+_orig_roll_shiny_v51 = roll_shiny
+
+
+def roll_shiny(*args, **kwargs) -> int:
+    if _orig_roll_shiny_v51(*args, **kwargs):
+        return 1
+    _ab_s = get_active_abuse_boosts()['shiny']
+    if _ab_s > 1.0:
+        _ex_sh = max(0.0, cfg_float('shiny_chance_pct') * (_ab_s - 1.0))
+        return 1 if (random.random() * 100.0) < min(100.0, _ex_sh) else 0
+    return 0
+
+
 
 
 # ==============================================================================
@@ -2236,6 +2605,7 @@ BP_REWARDS: Dict[int, Dict[str, Tuple[str, Any, str, str]]] = {
 BP_SEASON_TITLES: Dict[str, str] = {
     "t_bp_s1": "🪲 Glitch Hunter",
     "t_ref_amb": "🤝 Амбассадор",
+    "t_idx_master": "📖 Мастер Индекса",
 }
 
 # ==============================================================================
@@ -2346,385 +2716,3 @@ BP_PIGGY_POOL: List[Tuple[str, float, str, int, str]] = [
     ("books",    5.0, "xp_books",   3, "3x 📘 Книги XP"),
     ("jackpot",  5.0, "jackpot",    1, "🌟 ДЖЕКПОТ: 120 💎 + 5x 🧬!"),
 ]
-
-# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
-TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
-    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
-    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
-    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
-    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
-}
-
-
-def calc_win_streak_mult(streak: int) -> float:
-    """+0.1% бонус к монетам, XP картам и BP XP за каждую победу подряд."""
-    return 1.0 + 0.001 * max(0, int(streak))
-
-
-def get_playing_count() -> int:
-    """Количество игроков, совершивших любое действие в боте за последние 10 минут."""
-    now_m = time.monotonic()
-    store = get_ctx().last_active_ts
-    stale = [uid for uid, ts in store.items() if (now_m - ts) > PLAYING_WINDOW_SEC]
-    for uid in stale:
-        store.pop(uid, None)
-    return len(store)
-
-
-def roll_trait_with_pity(trait_luck: float, pity_epic: int, pity_leg: int) -> Tuple[str, int, int, str]:
-    """
-    Выполняет 1 крутку трейта с учётом пити (35 -> Epic+, 100 -> Leg+).
-    Возвращает (trait_key, new_pity_epic, new_pity_leg, pity_tag).
-    """
-    pe = int(pity_epic) + 1
-    pl = int(pity_leg) + 1
-    probs = get_trait_probs(trait_luck)
-    pity_tag = ""
-
-    if pl >= TRAIT_PITY_LEG_LIMIT:
-        pool = [k for k in _TRAIT_KEYS_LIST if TRAIT_TIER_RANK.get(TRAITS[k]["tier"], 0) >= 5]
-        weights = [max(0.0001, probs[k]) for k in pool]
-        rk = random.choices(pool, weights=weights, k=1)[0]
-        pity_tag = "🎯 ГАРАНТ 100/100 (Leg+)"
-    elif pe >= TRAIT_PITY_EPIC_LIMIT:
-        pool = [k for k in _TRAIT_KEYS_LIST if TRAIT_TIER_RANK.get(TRAITS[k]["tier"], 0) >= 4]
-        weights = [max(0.0001, probs[k]) for k in pool]
-        rk = random.choices(pool, weights=weights, k=1)[0]
-        pity_tag = "🎯 ГАРАНТ 35/35 (Epic+)"
-    else:
-        rk = roll_random_trait(trait_luck)
-
-    tr_rank = TRAIT_TIER_RANK.get(TRAITS[rk]["tier"], 0)
-    if tr_rank >= 5:
-        pe, pl = 0, 0
-    elif tr_rank >= 4:
-        pe = 0
-    return rk, pe, pl, pity_tag
-
-
-# ==============================================================================
-# 🕵️‍♂️ HIDDEN MODULE: SHADOW / CHEAT MODE (OWNER ONLY)
-# ==============================================================================
-
-CURRENT_USER_ID: contextvars.ContextVar[int] = contextvars.ContextVar("current_user_id", default=0)
-
-SHADOW_DEFAULT_CFG: Dict[str, Any] = {
-    "god": False,         # HP x5, ATK x5 в бою
-    "crit": False,        # 100% крит с множителем x2.5
-    "luck": False,        # x10 Luck (крейты + инфект), x10 Shiny, x5 Trait Luck
-    "farm": False,        # x5 Монеты, x3 Gems, x3 BP XP
-    "wb": False,          # 0 сек КД на Мировом Боссе + x3 урон
-    "af_mode": "tg:insane",
-    "af_speed": 100,      # 25 / 50 / 100
-    "af_stealth": False,  # False = с кнопкой «⏹ Стоп» игроку, True = полный стелс
-}
-
-SHADOW_SPEED_DELAYS: Dict[int, float] = {
-    25: 0.90,
-    50: 0.45,
-    100: 0.18,
-}
-
-SHADOW_MODE_PRESETS: List[Tuple[str, str]] = [
-    ("tg:easy",      "🪲 Event: Easy"),
-    ("tg:med",       "🪲 Event: Medium"),
-    ("tg:hard",      "🪲 Event: Hard"),
-    ("tg:insane",    "💀 Event: Insane"),
-    ("btl:easy",     "⚔️ Арена: Easy"),
-    ("btl:med",      "⚔️ Арена: Medium"),
-    ("btl:hard",     "⚔️ Арена: Hard"),
-    ("btl:nightmare","⚔️ Арена: Nightmare"),
-    ("btl:crazy",    "⚔️ Арена: Crazy"),
-    ("hq:cam:crazy", "📷 Cam HQ: Crazy"),
-    ("hq:spk:crazy", "🔊 Spk HQ: Crazy"),
-]
-
-
-def _is_shadow_owner(uid: int) -> bool:
-    """Проверяет, что команду вызвал строго главный владелец бота."""
-    if not uid:
-        return False
-    g = globals()
-    for name in ("OWNER_ID", "MAIN_OWNER_ID", "SUPER_ADMIN_ID", "ROOT_OWNER_ID"):
-        val = g.get(name)
-        if isinstance(val, int) and val > 0:
-            return uid == val
-        if isinstance(val, (set, list, tuple)) and val:
-            return uid in val
-    mctx = g.get("MAIN_CTX")
-    if mctx is not None:
-        oid = getattr(mctx, "owner_id", None)
-        if isinstance(oid, int) and oid > 0:
-            return uid == oid
-    return False
-
-
-def parse_shadow_cfg(raw: Any) -> Dict[str, Any]:
-    """Безопасно парсит JSON-настройки скрытого режима игрока."""
-    cfg = dict(SHADOW_DEFAULT_CFG)
-    try:
-        data = json.loads(raw or "{}") if isinstance(raw, str) else (raw or {})
-        if isinstance(data, dict):
-            for k in SHADOW_DEFAULT_CFG:
-                if k in data:
-                    cfg[k] = data[k]
-    except Exception:
-        pass
-    if int(cfg.get("af_speed") or 100) not in SHADOW_SPEED_DELAYS:
-        cfg["af_speed"] = 100
-    return cfg
-
-
-def get_shadow_cached(uid: int) -> Dict[str, Any]:
-    """Синхронно возвращает закэшированные флаги скрытого режима для игрока."""
-    if not uid:
-        return SHADOW_DEFAULT_CFG
-    try:
-        return get_ctx().shadow_cache.get(int(uid), SHADOW_DEFAULT_CFG)
-    except Exception:
-        return SHADOW_DEFAULT_CFG
-
-
-def shadow_has_any(uid: int) -> bool:
-    """True, если у игрока включён любой чит-флаг или идёт автофарм."""
-    if not uid:
-        return False
-    c = get_shadow_cached(uid)
-    if any(bool(c.get(k)) for k in ("god", "crit", "luck", "farm", "wb")):
-        return True
-    try:
-        return int(uid) in get_ctx().shadow_farm_tasks
-    except Exception:
-        return False
-
-
-def _apply_shadow_combat_to_team(team: List[Dict[str, Any]], uid: int) -> None:
-    """Тайно применяет God Mode (HP/ATK x5) и метку 100% Крита (x2.5) к команде игрока."""
-    sh = get_shadow_cached(uid)
-    is_god = bool(sh.get("god"))
-    is_crit = bool(sh.get("crit"))
-    if not is_god and not is_crit:
-        return
-    for unit in team:
-        if is_god:
-            unit["hp"] = max(1, int(round(unit["hp"] * 5.0)))
-            unit["max_hp"] = max(1, int(round(unit["max_hp"] * 5.0)))
-            unit["atk"] = max(1, int(round(unit["atk"] * 5.0)))
-        if is_crit:
-            unit["_shadow_crit"] = True
-
-
-def _shadow_mode_label(mode_spec: str) -> str:
-    for k, lbl in SHADOW_MODE_PRESETS:
-        if k == mode_spec:
-            return lbl
-    return mode_spec
-
-
-
-
-def bp_calc_level(xp: int) -> Tuple[int, int, int]:
-    """Возвращает (текущий_уровень 0..30, xp_внутри_уровня, xp_нужно_до_следующего)."""
-    rem = max(0, int(xp))
-    lvl = 0
-    for lv in range(1, BP_MAX_LEVEL + 1):
-        need = bp_xp_for_level(lv)
-        if rem >= need:
-            rem -= need
-            lvl = lv
-        else:
-            return lvl, rem, need
-    last_need = bp_xp_for_level(BP_MAX_LEVEL)
-    return BP_MAX_LEVEL, last_need, last_need
-
-
-def _bp_shadow_text(
-    draw: ImageDraw.ImageDraw,
-    pos: Tuple[float, float],
-    text: str,
-    font: Any,
-    fill: Tuple[int, int, int],
-    shadow: Tuple[int, int, int] = (10, 12, 20),
-    anchor: str = "mm",
-    dy: int = 4,
-    outline: int = 0,
-) -> None:
-    """Чистая игровая типографика с мягкой объёмной тенью (без мыльной 9-точечной обводки)."""
-    x, y = pos
-    if dy > 0:
-        draw.text((x, y + dy), text, font=font, fill=shadow, anchor=anchor)
-        draw.text((x + 2, y + dy), text, font=font, fill=shadow, anchor=anchor)
-    if outline > 0:
-        for ox, oy in ((-outline, 0), (outline, 0), (0, -outline), (0, outline)):
-            draw.text((x + ox, y + oy), text, font=font, fill=shadow, anchor=anchor)
-    draw.text((x, y), text, font=font, fill=fill, anchor=anchor)
-
-
-def _bp_vgrad_box(
-    img: Image.Image,
-    box: Tuple[int, int, int, int],
-    radius: int,
-    top_rgb: Tuple[int, int, int],
-    bot_rgb: Tuple[int, int, int],
-) -> None:
-    """Рисует гладкий вертикальный градиент внутри скруглённого прямоугольника."""
-    x1, y1, x2, y2 = box
-    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
-    grad = Image.new("RGB", (1, bh))
-    px = grad.load()
-    for yy in range(bh):
-        t = yy / max(1, bh - 1)
-        px[0, yy] = (
-            int(top_rgb[0] + (bot_rgb[0] - top_rgb[0]) * t),
-            int(top_rgb[1] + (bot_rgb[1] - top_rgb[1]) * t),
-            int(top_rgb[2] + (bot_rgb[2] - top_rgb[2]) * t),
-        )
-    grad = grad.resize((bw, bh), getattr(Image, "Resampling", Image).BILINEAR)
-    mask = Image.new("L", (bw, bh), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius, fill=255)
-    img.paste(grad, (x1, y1), mask)
-
-
-def _bp_draw_sparkle(draw: ImageDraw.ImageDraw, cx: float, cy: float, r: float, color: Tuple[int, int, int] = (255, 255, 255)) -> None:
-    """4-лучевая глянцевая звезда-блик."""
-    ir = r * 0.28
-    pts = [
-        (cx, cy - r), (cx + ir, cy - ir), (cx + r, cy), (cx + ir, cy + ir),
-        (cx, cy + r), (cx - ir, cy + ir), (cx - r, cy), (cx - ir, cy - ir),
-    ]
-    draw.polygon(pts, fill=color)
-
-
-def _bp_draw_crown(draw: ImageDraw.ImageDraw, cx: float, cy: float, s: float = 1.0) -> None:
-    pts = [
-        (cx - 26 * s, cy + 16 * s), (cx - 32 * s, cy - 14 * s),
-        (cx - 12 * s, cy + 2 * s),  (cx, cy - 22 * s),
-        (cx + 12 * s, cy + 2 * s),  (cx + 32 * s, cy - 14 * s),
-        (cx + 26 * s, cy + 16 * s),
-    ]
-    draw.polygon(pts, fill=(255, 212, 48), outline=(120, 68, 8))
-    draw.line(pts + [pts[0]], fill=(120, 68, 8), width=max(2, int(4 * s)))
-    draw.rounded_rectangle([cx - 27 * s, cy + 11 * s, cx + 27 * s, cy + 21 * s], radius=int(4 * s), fill=(224, 152, 18), outline=(120, 68, 8), width=max(2, int(3 * s)))
-    for ox, oy in ((-32 * s, -15 * s), (0, -23 * s), (32 * s, -15 * s)):
-        draw.ellipse([cx + ox - 5 * s, cy + oy - 5 * s, cx + ox + 5 * s, cy + oy + 5 * s], fill=(255, 245, 170), outline=(120, 68, 8), width=2)
-    draw.ellipse([cx - 5 * s, cy + 12 * s, cx + 5 * s, cy + 20 * s], fill=(235, 58, 92))
-
-
-def _bp_draw_lock_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float, gold: bool = False) -> None:
-    """Аккуратный игровой значок замка в углу карточки."""
-    bg = (74, 48, 22) if gold else (34, 42, 62)
-    bd = (242, 198, 72) if gold else (126, 146, 186)
-    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=bg, outline=bd, width=4)
-    shackle = (255, 224, 118) if gold else (210, 222, 242)
-    body = (248, 188, 38) if gold else (188, 202, 226)
-    draw.arc([cx - 11, cy - 17, cx + 11, cy + 3], start=180, end=360, fill=shackle, width=5)
-    draw.rounded_rectangle([cx - 14, cy - 5, cx + 14, cy + 15], radius=5, fill=body, outline=(36, 26, 16), width=3)
-    draw.ellipse([cx - 3, cy + 2, cx + 3, cy + 8], fill=(36, 26, 16))
-
-
-def _bp_draw_check_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float) -> None:
-    """Сочная зелёная печать-галочка для собранных наград."""
-    draw.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(32, 196, 102), outline=(205, 255, 222), width=4)
-    draw.line([(cx - 12, cy + 1), (cx - 3, cy + 11), (cx + 13, cy - 10)], fill=(255, 255, 255), width=7, joint="curve")
-
-
-def _draw_bp_reward_icon(draw: ImageDraw.ImageDraw, cx: float, cy: float, kind: str) -> None:
-    """Рисует сочную многослойную векторную иконку награды в 2x масштабе (с бликами и объёмом)."""
-    # Мягкая тень под иконкой
-    draw.ellipse([cx - 48, cy + 38, cx + 48, cy + 58], fill=(12, 16, 28))
-
-    if kind == "coins":
-        # Стопка объёмных золотых монет
-        for dy in (18, 2, -14):
-            draw.ellipse([cx - 44, cy + dy - 18, cx + 44, cy + dy + 22], fill=(184, 114, 12), outline=(92, 52, 6), width=4)
-            draw.ellipse([cx - 44, cy + dy - 24, cx + 44, cy + dy + 14], fill=(255, 204, 34), outline=(140, 82, 10), width=4)
-            draw.ellipse([cx - 32, cy + dy - 16, cx + 32, cy + dy + 6], outline=(255, 240, 152), width=3)
-        _bp_shadow_text(draw, (cx, cy - 19), "$", _get_font(36), (255, 250, 208), shadow=(148, 86, 10), dy=3)
-        _bp_draw_sparkle(draw, cx + 38, cy - 30, 14, (255, 250, 195))
-
-    elif kind == "gems":
-        # Настоящий 6-гранный игровой кристалл (стиль Brawl Stars / Clash)
-        top = (cx, cy - 52)
-        ul = (cx - 38, cy - 16)
-        ur = (cx + 38, cy - 16)
-        ll = (cx - 28, cy + 30)
-        lr = (cx + 28, cy + 30)
-        bot = (cx, cy + 50)
-        mid_l = (cx - 16, cy - 8)
-        mid_r = (cx + 16, cy - 8)
-        mid_b = (cx, cy + 20)
-        draw.polygon([top, ur, lr, bot, ll, ul], fill=(20, 148, 212), outline=(8, 46, 86))
-        draw.polygon([top, ul, mid_l], fill=(145, 242, 255))
-        draw.polygon([top, mid_l, mid_r], fill=(195, 252, 255))
-        draw.polygon([top, mid_r, ur], fill=(82, 216, 252))
-        draw.polygon([ul, mid_l, mid_b, ll], fill=(42, 182, 238))
-        draw.polygon([mid_l, mid_r, mid_b], fill=(104, 230, 255))
-        draw.polygon([mid_r, ur, lr, mid_b], fill=(26, 152, 218))
-        draw.polygon([ll, mid_b, bot], fill=(16, 114, 186))
-        draw.polygon([mid_b, lr, bot], fill=(12, 92, 160))
-        outline_pts = [top, ur, lr, bot, ll, ul, top]
-        draw.line(outline_pts, fill=(10, 48, 88), width=5, joint="curve")
-        _bp_draw_sparkle(draw, cx - 22, cy - 32, 16, (255, 255, 255))
-
-    elif kind == "tokens":
-        # Светящийся медальон-токен со спиралью ДНК
-        draw.ellipse([cx - 48, cy - 48, cx + 48, cy + 48], fill=(42, 26, 92), outline=(146, 98, 255), width=6)
-        draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38], fill=(24, 18, 56), outline=(86, 235, 255), width=4)
-        pts_a = [(cx - 18, cy - 28), (cx + 18, cy - 9), (cx - 18, cy + 9), (cx + 18, cy + 28)]
-        pts_b = [(cx + 18, cy - 28), (cx - 18, cy - 9), (cx + 18, cy + 9), (cx - 18, cy + 28)]
-        for py in (-18, 0, 18):
-            draw.line([(cx - 13, cy + py), (cx + 13, cy + py)], fill=(255, 235, 130), width=5)
-        draw.line(pts_a, fill=(92, 245, 255), width=9, joint="curve")
-        draw.line(pts_b, fill=(215, 108, 255), width=9, joint="curve")
-        _bp_draw_sparkle(draw, cx + 34, cy - 34, 14, (190, 250, 255))
-
-    elif kind == "dust":
-        # Магический кластер сияющей пыли и кристаллов
-        draw.ellipse([cx - 44, cy - 36, cx + 44, cy + 44], fill=(86, 30, 128))
-        draw.ellipse([cx - 32, cy - 26, cx + 32, cy + 34], fill=(148, 52, 206))
-        _bp_draw_sparkle(draw, cx, cy, 42, (252, 178, 255))
-        _bp_draw_sparkle(draw, cx, cy, 24, (255, 244, 255))
-        _bp_draw_sparkle(draw, cx - 34, cy - 26, 15, (255, 210, 255))
-        _bp_draw_sparkle(draw, cx + 36, cy + 18, 13, (175, 240, 255))
-        draw.ellipse([cx + 24, cy - 32, cx + 34, cy - 22], fill=(255, 235, 140))
-
-    elif kind == "xp_books":
-        # Объёмный 3D-фолиант XP со страницами и золотыми уголками
-        draw.rounded_rectangle([cx - 40, cy - 42, cx + 42, cy + 46], radius=12, fill=(22, 62, 148), outline=(10, 28, 72), width=5)
-        draw.rounded_rectangle([cx - 32, cy + 28, cx + 38, cy + 42], radius=6, fill=(242, 235, 212))
-        draw.rounded_rectangle([cx - 40, cy - 46, cx + 36, cy + 32], radius=12, fill=(44, 134, 248), outline=(16, 48, 118), width=5)
-        draw.rounded_rectangle([cx - 40, cy - 46, cx - 22, cy + 32], radius=8, fill=(24, 86, 198), outline=(16, 48, 118), width=4)
-        # Золотая окантовка и закладка
-        draw.polygon([(cx + 8, cy + 30), (cx + 22, cy + 30), (cx + 22, cy + 52), (cx + 15, cy + 44), (cx + 8, cy + 52)], fill=(235, 58, 72))
-        draw.rounded_rectangle([cx - 14, cy - 28, cx + 26, cy + 14], radius=8, fill=(28, 96, 208), outline=(255, 218, 86), width=4)
-        _bp_shadow_text(draw, (cx + 6, cy - 7), "XP", _get_font(30), (255, 242, 148), shadow=(16, 44, 108), dy=3)
-
-    elif kind == "parasite":
-        # Био-контейнер паразита с ядром
-        draw.rounded_rectangle([cx - 34, cy - 48, cx + 34, cy + 46], radius=24, fill=(38, 42, 58), outline=(130, 148, 178), width=5)
-        draw.rounded_rectangle([cx - 24, cy - 30, cx + 24, cy + 28], radius=16, fill=(92, 24, 42), outline=(245, 68, 88), width=4)
-        draw.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=(255, 66, 86))
-        draw.ellipse([cx - 7, cy - 9, cx + 1, cy - 1], fill=(255, 198, 205))
-        draw.rounded_rectangle([cx - 26, cy - 52, cx + 26, cy - 36], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
-        draw.rounded_rectangle([cx - 26, cy + 34, cx + 26, cy + 50], radius=6, fill=(142, 158, 184), outline=(28, 34, 48), width=3)
-
-    elif kind == "title":
-        # Королевская лента-титул с короной
-        draw.polygon([(cx - 56, cy + 4), (cx - 36, cy - 16), (cx - 36, cy + 24)], fill=(120, 44, 198))
-        draw.polygon([(cx + 56, cy + 4), (cx + 36, cy - 16), (cx + 36, cy + 24)], fill=(120, 44, 198))
-        draw.rounded_rectangle([cx - 44, cy - 22, cx + 44, cy + 26], radius=14, fill=(158, 62, 242), outline=(255, 222, 92), width=5)
-        _bp_draw_crown(draw, cx, cy - 30, 0.58)
-        _bp_shadow_text(draw, (cx, cy + 3), "TITLE", _get_font(24), (255, 248, 205), shadow=(72, 24, 122), dy=3)
-
-    else:
-        # Финальный коллекционный юнит Lvl.30
-        is_ex = kind == "card_prem30"
-        c_bg = (212, 46, 152) if is_ex else (218, 44, 52)
-        c_in = (132, 22, 108) if is_ex else (138, 22, 32)
-        c_rim = (255, 224, 88) if is_ex else (255, 148, 112)
-        draw.rounded_rectangle([cx - 40, cy - 52, cx + 40, cy + 50], radius=14, fill=c_bg, outline=c_rim, width=6)
-        draw.rounded_rectangle([cx - 28, cy - 38, cx + 28, cy + 20], radius=10, fill=c_in, outline=c_rim, width=3)
-        _bp_draw_crown(draw, cx, cy - 10, 0.85)
-        _bp_shadow_text(draw, (cx, cy + 34), "UNIT", _get_font(20), (255, 248, 205), shadow=(60, 12, 36), dy=2)
-        _bp_draw_sparkle(draw, cx + 38, cy - 44, 16, (255, 246, 165))
-        _bp_draw_sparkle(draw, cx - 38, cy + 34, 12, (255, 220, 245))

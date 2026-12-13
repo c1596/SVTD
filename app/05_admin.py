@@ -1133,7 +1133,7 @@ async def cb_wb_hit(cb: CallbackQuery, bot: Bot):
         prev = await db.get_wb_hit(wb["id"], uid)
         _wb_eq = await db.get_inventory(uid, only_equipped=True)
         _chr_m = max(0.55, 1.0 - sum(float((get_trait(c.get("trait")) or {}).get("boss_cd_red", 0)) for c in _wb_eq) / 100.0)
-        base_cd = max(5, int(round(((0 if get_shadow_cached(uid).get("wb") else cfg_int("wb_cooldown_sec")) / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m * (1.0 - tb["cd_red_pct"] / 100.0))))
+        base_cd = max(5, int(round(((0 if get_shadow_cached(uid).get("wb") else (5 if get_active_abuse_boosts()["wb_fast"] else cfg_int("wb_cooldown_sec"))) / max(1.0, tb["speed"])) * c_bon["boss_cd_mult"] * _chr_m * (1.0 - tb["cd_red_pct"] / 100.0))))
         now = int(time.time())
         if prev:
             ready_at = max(prev["last_hit"] + base_cd, int(prev.get("stun_until") or 0))
@@ -1410,7 +1410,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
     )
 
     txt = (
-        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v5.0)</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"⚙️ <b>АДМИН-ПАНЕЛЬ — {esc(brand)} (v5.2)</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"🟢 Playing (10м): <b>{get_playing_count()}</b> | 👁 Visits: <b>{cfg_int('bot_visits'):,}</b>\n"
         f"👥 Игроков: <b>{st['users']}</b> | 🏰 Кланов: <b>{st['clans']}</b> | 🃏 Карт: <b>{st['cards']}</b>\n"
         f"📦 Крейтов: <b>{st['crates']}</b> | 🏛 Стендов: <b>{st['booths']}</b> | 🎟 Промо: <b>{st['promos']}</b>\n"
@@ -1430,6 +1430,7 @@ async def render_admin_home(target: Message | CallbackQuery, uid: int):
             InlineKeyboardButton(text="🎟 Battle Pass", callback_data="adm:bp"),
             InlineKeyboardButton(text="🤝 Рефералы", callback_data="adm:ref"),
         ])
+        rows.append([InlineKeyboardButton(text="⚡ Admin Abuse (Бусты / Admin Crate / Раздача)", callback_data="adm:abuse")])
         rows.append([
             InlineKeyboardButton(text="🗺 Локации / HQ", callback_data="adm:hq"),
             InlineKeyboardButton(text=f"🪲 Event ({tg_on})", callback_data="adm:tg"),
@@ -3023,18 +3024,3 @@ async def fsm_ahq_st_save(m: Message, state: FSMContext):
         await m.answer("❌ Неверный формат данных.")
         return
     await render_adm_hq_stage(m, zone, diff)
-
-
-@router.callback_query(F.data.startswith("ahq:ens:"))
-async def cb_ahq_ens(cb: CallbackQuery):
-    await render_adm_hq_enemies_list(cb, cb.data.split(":")[2])
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("ahq:ennew:"))
-async def cb_ahq_ennew(cb: CallbackQuery, state: FSMContext):
-    zone = cb.data.split(":")[2]
-    await state.set_state(HqAdminFSM.en_create)
-    await state.update_data(zone=zone)
-    await cb.message.answer(f"➕ Новый враг локации ({esc((get_hq_zone(zone) or {}).get('title', zone))})\nФормат: <code>Имя | HP | ATK</code>", reply_markup=fsm_cancel_kb(f"ahq:ens:{zone}"))
-    await cb.answer()
