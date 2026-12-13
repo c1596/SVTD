@@ -1,4 +1,4 @@
-"""Точка входа SVTD для bothost.ru (загружает модули из app/)."""
+"""Точка входа SVTD v6.0 для bothost.ru (загружает модули из app/)."""
 
 from pathlib import Path
 import sys
@@ -18,7 +18,7 @@ _SVTD_MODULE_PARTS = [
     "06_admin_2.py",
     "07_crafts_plaza.py",
     "08_xmas_event.py",
-    "09_runtime.py",
+    "09_xmas_event_2.py",
 ]
 
 _svtd_g = globals()
