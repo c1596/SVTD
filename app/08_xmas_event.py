@@ -1513,15 +1513,6 @@ async def start_miniapp_web_server(bot: Bot) -> None:
 # 14.15 v5.2 ФИНАЛ: 🎄 НОВОГОДНИЙ ИВЕНТ (/xmas) И АВТОЗАВЕРШЕНИЕ BUG EVENT (24Ч)
 # ==============================================================================
 
-async def check_bug_event_auto_end(bot: Optional[Bot] = None) -> None:
-    """Автоматически завершает Bug Event, когда проходит 24 часа после выхода v5.2."""
-    if cfg_str("bug_event_ended") == "1":
-        return
-    ends_at = cfg_int("bug_event_ends_at")
-    if ends_at > 0 and int(time.time()) >= ends_at:
-        done = await db.finish_bug_event_auto()
-        if done:
-            await db.log_admin(0, "🪲 Bug Event автоматически завершён спустя 24ч после обновы v5.2")
 
 
 def _sim_xmas_battle(
@@ -1625,921 +1616,409 @@ def _sim_xmas_battle(
     return won, rnd, logs[-4:]
 
 
-async def render_xmas_hub(target: Message | CallbackQuery, uid: int, last_note: Optional[str] = None):
-    u = await db.get_user(uid)
-    st = await db.get_xmas_state(uid)
-    tb = get_user_tree_bonuses(u)
-    cr_unit = apply_tree_discount(XMAS_CRATE_COST, tb["cost_disc_pct"])
 
-    bug_ended = cfg_str("bug_event_ended") == "1"
-    bug_left = max(0, cfg_int("bug_event_ends_at") - int(time.time()))
-    bug_line = (
-        "🪲 Bug Event: <b>завершён</b>"
-        if bug_ended
-        else f"🪲 Bug Event уйдёт через: <b>{fmt_time_left(bug_left)}</b>"
+
+
+
+
+
+
+
+
+
+
+# ==============================================================================
+# 14.15 v6.0: 🎄 ОТДЕЛЬНЫЙ РЕЖИМ «НОВОГОДНИЙ ИВЕНТ» (КАК BUG EVENT / TURKEY EVENT)
+# ==============================================================================
+
+def xmas_event_kb() -> ReplyKeyboardMarkup:
+    """Выделенная нижняя клавиатура режима Новогоднего ивента (как в Bug Event / Turkey Event)."""
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=XMAS_BTN_BATTLES), KeyboardButton(text=XMAS_BTN_CRATE)],
+            [KeyboardButton(text=XMAS_BTN_STATUS),  KeyboardButton(text=XMAS_BTN_EXIT)],
+        ],
+        resize_keyboard=True,
+        input_field_placeholder="🎄 Новогодний ивент SVTD...",
     )
 
+
+async def _call_main_menu_kb_for_user(uid: int) -> ReplyKeyboardMarkup:
+    """Безопасно строит обычную главную клавиатуру игрока при выходе из Новогоднего ивента."""
+    fn = globals().get("_XMAS_MAIN_KB_FN")
+    if callable(fn):
+        import inspect as _insp
+        is_adm = await db.is_admin(uid)
+        try:
+            sig = _insp.signature(fn)
+            params = list(sig.parameters.values())
+            if not params:
+                return fn()
+            p0 = params[0].name.lower()
+            if "admin" in p0 or "owner" in p0:
+                return fn(is_adm)
+            if len(params) == 1:
+                return fn(uid)
+            return fn(is_adm, False)
+        except Exception:
+            try:
+                return fn(is_adm)
+            except Exception:
+                try:
+                    return fn()
+                except Exception:
+                    pass
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="/start")]],
+        resize_keyboard=True,
+    )
+
+
+async def check_bug_event_auto_end(bot: Optional[Bot] = None) -> None:
+    """Автоматически закрывает Bug Event, когда прошло 24 часа после запуска v6.0."""
+    if cfg_str("bug_event_ended") == "1":
+        return
+    ends_at = cfg_int("bug_event_ends_at")
+    if ends_at > 0 and int(time.time()) >= ends_at:
+        done = await db.finish_bug_event_auto()
+        if done:
+            await db.log_admin(0, "🪲 Bug Event автоматически завершён спустя 24ч после обновы v6.0")
+
+
+def _xmas_bug_timer_line() -> str:
+    if cfg_str("bug_event_ended") == "1":
+        return "🪲 Bug Event: <b>завершён</b>"
+    ends_at = cfg_int("bug_event_ends_at")
+    left = max(0, ends_at - int(time.time())) if ends_at > 0 else 0
+    if left > 0:
+        return f"🪲 Bug Event закроется через: <b>{fmt_time_left(left)}</b>"
+    return "🪲 Bug Event: <b>завершается...</b>"
+
+
+def _xmas_hp_bar(cur: int, mx: int, width: int = 8) -> str:
+    ratio = max(0.0, min(1.0, float(cur) / max(1.0, float(mx))))
+    filled = int(round(ratio * width))
+    ch = "🟩" if ratio > 0.5 else ("🟨" if ratio > 0.25 else "🟥")
+    return (ch * filled) + ("⬛" * (width - filled))
+
+
+def _xmas_build_player_units(deck: List[Dict[str, Any]], u: Dict[str, Any], idx_stat_mult: float) -> Tuple[List[Dict[str, Any]], bool]:
+    """Собирает реальный боевой отряд игрока из его экипированной колоды с баффами."""
+    tb = get_user_tree_bonuses(u)
+    dmg_m = float(tb.get("dmg_mult", 1.0)) * float(idx_stat_mult)
+    hp_m = float(tb.get("hp_mult", 1.0)) * float(idx_stat_mult)
+
+    # Суммируем ауру Бустеров из колоды
+    b_dmg = 1.0
+    b_hp = 1.0
+    has_farm = False
+    for c in deck:
+        cls_list = parse_card_classes(c.get("class_type", ""))
+        if "Farm" in cls_list:
+            has_farm = True
+        if "Booster" in cls_list:
+            b_dmg *= max(1.0, float(c.get("booster_dmg_mult") or 1.15))
+            b_hp *= max(1.0, float(c.get("booster_hp_mult") or 1.15))
+    b_dmg = min(2.2, b_dmg)
+    b_hp = min(2.0, b_hp)
+
+    traits_dict = globals().get("TRAITS") or {}
+    units: List[Dict[str, Any]] = []
+    for c in deck:
+        lvl = max(1, int(c.get("level") or 1))
+        lvl_m = 1.0 + (lvl - 1) * 0.08
+        sh_m = 1.25 if int(c.get("is_shiny") or 0) else 1.0
+        inf_m = 1.20 if int(c.get("is_infected") or 0) else 1.0
+
+        # Учёт трейта карты
+        t_atk_m = 1.0
+        t_hp_m = 1.0
+        tk = str(c.get("trait") or "")
+        tr = traits_dict.get(tk) if isinstance(traits_dict, dict) else None
+        if isinstance(tr, dict):
+            if "atk_mult" in tr:
+                t_atk_m = float(tr["atk_mult"])
+            elif "atk_pct" in tr:
+                t_atk_m = 1.0 + float(tr["atk_pct"]) / 100.0
+            elif "atk" in tr and float(tr["atk"]) > 0:
+                t_atk_m = 1.0 + float(tr["atk"]) / 100.0
+            if "hp_mult" in tr:
+                t_hp_m = float(tr["hp_mult"])
+            elif "hp_pct" in tr:
+                t_hp_m = 1.0 + float(tr["hp_pct"]) / 100.0
+            elif "hp" in tr and float(tr["hp"]) > 0:
+                t_hp_m = 1.0 + float(tr["hp"]) / 100.0
+
+        cls_list = parse_card_classes(c.get("class_type", ""))
+        pure_booster = (cls_list == ["Booster"]) or ("Booster" in cls_list and int(c.get("atk") or 0) <= 0)
+        hp = max(30, int(round(int(c["hp"]) * lvl_m * sh_m * inf_m * hp_m * b_hp * t_hp_m)))
+        atk = 0 if pure_booster else max(10, int(round(int(c["atk"]) * lvl_m * sh_m * inf_m * dmg_m * b_dmg * t_atk_m)))
+        units.append({
+            "name": str(c["name"]),
+            "hp": hp,
+            "max_hp": hp,
+            "atk": atk,
+            "classes": cls_list,
+            "pure_booster": pure_booster,
+            "burn": 0,
+            "stunned": False,
+        })
+    return units, has_farm
+
+
+def _xmas_do_side_turn(attackers: List[Dict[str, Any]], defenders: List[Dict[str, Any]], side_ico: str) -> str:
+    """Один реальный ход стороны с поддержкой AOE, Splash, Fire, Stun, Medic, Movable."""
+    alive_atk = [x for x in attackers if x["hp"] > 0 and not x.get("pure_booster")]
+    alive_def = [x for x in defenders if x["hp"] > 0]
+    if not alive_atk or not alive_def:
+        return ""
+
+    # Тик поджога у защищающихся
+    burn_logs: List[str] = []
+    for d in alive_def:
+        if d.get("burn", 0) > 0:
+            bdmg = max(5, int(d["max_hp"] * 0.05))
+            d["hp"] = max(0, d["hp"] - bdmg)
+            d["burn"] -= 1
+            burn_logs.append(f"🔥{d['name'][:10]} -{bdmg}")
+    alive_def = [x for x in defenders if x["hp"] > 0]
+    if not alive_def:
+        return " ".join(burn_logs)
+
+    actor = random.choice(alive_atk)
+    if actor.get("stunned"):
+        actor["stunned"] = False
+        return f"⚡ {actor['name']} оглушён и пропускает ход!"
+
+    cls = actor.get("classes") or []
+    # Лечение Медика
+    if "Medic" in cls and random.random() < 0.35:
+        hurt = [x for x in attackers if 0 < x["hp"] < x["max_hp"]]
+        if hurt:
+            tgt_h = min(hurt, key=lambda x: x["hp"] / max(1, x["max_hp"]))
+            heal = max(15, int(actor["atk"] * 0.85))
+            tgt_h["hp"] = min(tgt_h["max_hp"], tgt_h["hp"] + heal)
+            return f"{side_ico} 💚 {actor['name']} лечит {tgt_h['name']} (+{heal} HP)"
+
+    is_crit = random.random() < 0.14
+    base_dmg = max(5, int(round(actor["atk"] * (1.5 if is_crit else 1.0) * random.uniform(0.9, 1.1))))
+
+    if "AOE" in cls:
+        targets = alive_def
+        per_dmg = max(5, int(round(base_dmg * 0.62)))
+        tag = "🌀AOE"
+    elif "Splash" in cls:
+        targets = random.sample(alive_def, min(2, len(alive_def)))
+        per_dmg = max(5, int(round(base_dmg * 0.78)))
+        tag = "💥Splash"
+    else:
+        targets = [random.choice(alive_def)]
+        per_dmg = base_dmg
+        tag = "⚔️"
+
+    tot_dealt = 0
+    dodged = 0
+    stun_hit = False
+    for t in targets:
+        if "Movable" in (t.get("classes") or []) and random.random() < 0.16:
+            dodged += 1
+            continue
+        t["hp"] = max(0, t["hp"] - per_dmg)
+        tot_dealt += per_dmg
+        if "Fire" in cls and random.random() < 0.30:
+            t["burn"] = 2
+        if "Stun" in cls and random.random() < 0.20:
+            t["stunned"] = True
+            stun_hit = True
+
+    crit_s = " 💥КРИТ!" if is_crit else ""
+    st_s = " ⚡Оглушил!" if stun_hit else ""
+    dg_s = f" (💨Уклон x{dodged})" if dodged else ""
+    b_s = (" | " + ", ".join(burn_logs)) if burn_logs else ""
+    return f"{side_ico} {tag} <b>{esc(actor['name'][:16])}</b> нанёс <b>{tot_dealt:,}</b>{crit_s}{st_s}{dg_s}{b_s}"
+
+
+def _xmas_format_battle_frame(
+    stage_title: str,
+    rnd: int,
+    p_units: List[Dict[str, Any]],
+    e_units: List[Dict[str, Any]],
+    logs: List[str],
+) -> str:
     lines = [
-        "🎄 <b>НОВОГОДНИЙ ИВЕНТ SVTD (ФИНАЛЬНОЕ ОБНОВЛЕНИЕ v5.2)</b>",
-        f"🍬 Конфеты (Candy Canes): <b>{st['candy']:,}</b> | 💰 Монеты: <b>{u['coins']:,}</b>",
-        bug_line,
+        f"🎄⚔️ <b>{esc(stage_title)} — Раунд {rnd}</b>",
         "━━━━━━━━━━━━━━━━━━",
-        "⚔️ <b>Праздничные уровни (100% юнит за 1-ю победу + фарм):</b>",
+        "<b>🔵 Ваша колода:</b>",
     ]
-    for dk in ("easy", "med", "hard"):
-        sp = XMAS_STAGES[dk]
-        cl = "✅" if dk in st["cleared"] else "🎁"
-        lines.append(
-            f"• {cl} <b>{sp['title']}</b>: +{sp['coins']} 💰, +{sp['candy']} 🍬, "
-            f"<b>{esc(sp['reward_card'])}</b>"
-        )
-
-    lines.append("\n🎁 <b>Christmas Crate</b> " + f"(открыто: <b>{st['opens']}</b>):")
-    for cname, ch, rk in XMAS_CRATE_DROPS:
-        lines.append(f"• {get_rarity(rk)['emoji']} <b>{esc(cname)}</b> — <b>{ch:g}%</b>")
-
-    if last_note:
-        lines.append(f"\n📌 {last_note}")
-
-    lines.append(f"\n🐾 <b>Наш новый бот уже открыт:</b> {XMAS_NEW_BOT_TAG}!")
-
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="🎄 Easy (100💰/50🍬)", callback_data="xmas:play:easy"),
-            InlineKeyboardButton(text="🎄 Medium (400💰/150🍬)", callback_data="xmas:play:med"),
-        ],
-        [
-            InlineKeyboardButton(text="🎄 Hard (800💰/300🍬 + Snow TV)", callback_data="xmas:play:hard"),
-        ],
-        [
-            InlineKeyboardButton(text=f"🎁 1x ({cr_unit:,}🍬)", callback_data="xmas:crate:1"),
-            InlineKeyboardButton(text=f"🎁 3x ({cr_unit * 3:,}🍬)", callback_data="xmas:crate:3"),
-            InlineKeyboardButton(text=f"🎁 10x ({cr_unit * 10:,}🍬)", callback_data="xmas:crate:10"),
-        ],
-        [
-            InlineKeyboardButton(text=f"🐾 Новый бот {XMAS_NEW_BOT_TAG}", url=XMAS_NEW_BOT_URL),
-            InlineKeyboardButton(text="🔄 Обновить", callback_data="xmas:home"),
-        ],
-    ])
-    await render_view(target, "\n".join(lines), kb)
+    for u in p_units:
+        st = "💀" if u["hp"] <= 0 else ("⚡" if u.get("stunned") else "")
+        lines.append(f"• {st}{esc(u['name'][:18])}: {_xmas_hp_bar(u['hp'], u['max_hp'], 6)} {u['hp']}/{u['max_hp']}")
+    lines.append("\n<b>🔴 Новогодний Альянс:</b>")
+    for e in e_units:
+        st = "💀" if e["hp"] <= 0 else ("⚡" if e.get("stunned") else "")
+        lines.append(f"• {st}{esc(e['name'][:18])}: {_xmas_hp_bar(e['hp'], e['max_hp'], 6)} {e['hp']}/{e['max_hp']}")
+    if logs:
+        lines.append("\n📜 <b>Ход боя:</b>")
+        lines.extend(logs[-3:])
+    return "\n".join(lines)
 
 
-@router.message(Command("xmas", "christmas"))
-async def cmd_xmas(m: Message, state: FSMContext):
-    await state.clear()
-    await render_xmas_hub(m, m.from_user.id)
+async def run_xmas_battle_task(msg_or_cb: Message | CallbackQuery, uid: int, stage_key: str) -> None:
+    """Полноценная анимированная новогодняя катка (с КД, блокировкой и сбалансированной экономикой)."""
+    st_cfg = XMAS_STAGES.get(stage_key)
+    if not st_cfg:
+        return
 
+    if uid in _XMAS_ACTIVE_BATTLES:
+        if isinstance(msg_or_cb, CallbackQuery):
+            await msg_or_cb.answer("⚔️ У вас уже идёт катка!", show_alert=True)
+        return
 
-@router.callback_query(F.data == "xmas:home")
-async def cb_xmas_home(cb: CallbackQuery):
-    await render_xmas_hub(cb, cb.from_user.id)
-    await cb.answer()
+    ctx = get_ctx()
+    if hasattr(ctx, "active_battles") and uid in ctx.active_battles:
+        if isinstance(msg_or_cb, CallbackQuery):
+            await msg_or_cb.answer("⚔️ Сначала завершите текущий бой!", show_alert=True)
+        return
 
-
-@router.callback_query(F.data.startswith("xmas:play:"))
-async def cb_xmas_play(cb: CallbackQuery, bot: Bot):
-    uid = cb.from_user.id
-    diff = cb.data.split(":")[2]
-    sp = XMAS_STAGES.get(diff)
-    if not sp:
-        await cb.answer("Уровень не найден.", show_alert=True)
+    now_m = time.monotonic()
+    cd_left = XMAS_BATTLE_CD_SEC - (now_m - _XMAS_LAST_BATTLE_END.get(uid, 0.0))
+    if cd_left > 0.1:
+        if isinstance(msg_or_cb, CallbackQuery):
+            await msg_or_cb.answer(f"⏳ Перезарядка между катками: {cd_left:.1f}с", show_alert=False)
         return
 
     inv = await db.get_inventory(uid)
-    deck = sorted([c for c in inv if c["equip_slot"] > 0], key=lambda x: x["equip_slot"])
+    deck = sorted([c for c in inv if int(c.get("equip_slot") or 0) > 0], key=lambda x: int(x["equip_slot"]))
     if not deck:
-        await cb.answer("Сначала наденьте хотя бы 1 карту в Колоде!", show_alert=True)
+        if isinstance(msg_or_cb, CallbackQuery):
+            await msg_or_cb.answer("🛡 Ваша колода пуста! Экипируйте карты в Инвентаре.", show_alert=True)
         return
 
-    u = await db.get_user(uid)
-    tb = get_user_tree_bonuses(u)
-    c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
-    farm_b = get_deck_farm_bonuses(deck)
-
-    won, rnds, _ = _sim_xmas_battle(deck, sp["enemies"], tb, c_bon)
-    if not won:
-        await cb.answer(f"💀 Поражение на {sp['title']} (раунд {rnds})! Усильте колоду.", show_alert=True)
-        await render_xmas_hub(cb, uid, last_note=f"💀 <b>Поражение</b> на {sp['title']} ({rnds} раунд).")
-        return
-
-    coins_won = int(sp["coins"])
-    candy_won = int(sp["candy"])
-    await db.add_coins(uid, coins_won)
-    await db.add_candy_canes(uid, candy_won)
-    await db.add_bp_xp(uid, int(sp["bp_xp"]))
-    await db.add_quest_progress(uid, "win", 1)
-    await check_referral_activation(uid, bot)
-
-    # Материалы крафта тоже падают за новогодние победы
-    mats = roll_battle_materials("event", "hard" if diff == "hard" else "easy", tb["loot_mult"], farm_b["loot_bonus"])
-    if mats:
-        await db.add_user_materials_bulk(uid, mats)
-
-    # За 1-ю победу на уровне — 100% выдача праздничного заражённого, дальше — шанс repeat_chance
-    is_first = await db.mark_xmas_stage_cleared(uid, diff)
-    drop_note = ""
-    if is_first or (random.random() * 100.0) < float(sp["repeat_chance"]):
-        card, sh, sn = await db.give_xmas_card_by_name(uid, sp["reward_card"], is_infected=1)
-        if card:
-            r_ico = get_rarity(card["rarity"])["emoji"]
-            drop_note = f"\n🎉 Выпал: {r_ico}🦠 <b>{esc(card['name'])}</b>{' ✨SHINY!' if sh else ''}!"
-
-    mat_s = f" | 🔩 {esc(format_materials_inline(mats))}" if mats else ""
-    note = f"🏆 <b>Победа ({sp['title']}, {rnds} р.):</b> +{coins_won:,} 💰, +{candy_won:,} 🍬{mat_s}{drop_note}"
-    await cb.answer(f"🏆 +{coins_won}💰 +{candy_won}🍬" + (f" + {sp['reward_card']}!" if drop_note else ""), show_alert=bool(drop_note))
-    await render_xmas_hub(cb, uid, last_note=note)
-
-
-@router.callback_query(F.data.startswith("xmas:crate:"))
-async def cb_xmas_crate(cb: CallbackQuery):
-    qty = int(cb.data.split(":")[2])
-    ok, msg, drop_lines, sh_cnt = await db.open_christmas_crate(cb.from_user.id, qty)
-    if not ok:
-        await cb.answer(msg, show_alert=True)
-        return
-    sh_s = f"\n✨ <b>SHINY: {sh_cnt}!</b>" if sh_cnt else ""
-    note = f"<b>{esc(msg)}</b>\n" + "\n".join(drop_lines) + sh_s
-    await cb.answer(msg, show_alert=bool(sh_cnt or qty >= 3))
-    await render_xmas_hub(cb, cb.from_user.id, last_note=note)
-
-
-@router.callback_query(F.data == "noop")
-async def cb_noop(cb: CallbackQuery):
-    await cb.answer()
-
-# ==============================================================================
-# 14.8 v4.5 ЭТАП 4: 💬 МУЛЬТИПЛЕЕР В ГРУППОВЫХ ЧАТАХ (/duel, ДРОПЫ, /chatboss)
-# ==============================================================================
-
-async def _get_cached_chat_member_count(bot: Bot, chat_id: int) -> int:
-    cache = get_ctx().chat_member_count_cache
-    now_m = time.monotonic()
-    hit = cache.get(chat_id)
-    if hit and (now_m - hit[1]) < 600.0:
-        return hit[0]
-    try:
-        cnt = int(await bot.get_chat_member_count(chat_id))
-    except Exception:
-        cnt = 0
-    cache[chat_id] = (cnt, now_m)
-    return cnt
-
-
-def _build_fair_unit(item: Dict[str, Any]) -> Dict[str, Any]:
-    """Собирает карту для ⚖️ Fair Mode (уровень 1, без Shiny/Infected/Сигны/Трейта/Клана/Дерева)."""
-    clean = dict(item)
-    clean.update({
-        "level": 1, "xp": 0, "is_shiny": 0, "is_infected": 0,
-        "sign_type": "none", "signed_by": "", "trait": "",
-    })
-    return build_player_unit(clean, hp_mult=1.0, clan_stat_mult=1.0)
-
-
-def _render_duel_invite_text_kb(did: str, d: Dict[str, Any]) -> Tuple[str, InlineKeyboardMarkup]:
-    stake_amt = int(d["stake_amt"])
-    stake_cur = d["stake_cur"]
-    stake_s = f"<b>{stake_amt:,} {'💎' if stake_cur == 'gems' else '💰'}</b>" if stake_amt > 0 else "<i>Без ставки</i>"
-    txt = (
-        f"⚔️ <b>ВЫЗОВ НА ЧАТ-ДУЭЛЬ #{did}!</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🔵 Вызывающий: <b>{esc(d['n1'])}</b>\n"
-        f"🔴 Соперник: <b>{esc(d['n2'])}</b>\n"
-        f"💰 Ставка: {stake_s}\n\n"
-        f"• <b>⚔️ Обычная</b> — ваши колоды со всеми прокачками, трейтами и бонусами.\n"
-        f"• <b>⚖️ Fair Mode</b> — все карты временно <b>Lvl.1</b> без Дерева, Клана и Трейтов!\n\n"
-        f"👇 <b>{esc(d['n2'])}</b>, примите вызов!"
-    )
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="⚔️ Обычная дуэль", callback_data=f"cdl:go:{did}:normal"),
-            InlineKeyboardButton(text="⚖️ Fair Mode (Lvl.1)", callback_data=f"cdl:go:{did}:fair"),
-        ],
-        [
-            InlineKeyboardButton(text="0💰", callback_data=f"cdl:st:{did}:coins:0"),
-            InlineKeyboardButton(text="250💰", callback_data=f"cdl:st:{did}:coins:250"),
-            InlineKeyboardButton(text="500💰", callback_data=f"cdl:st:{did}:coins:500"),
-            InlineKeyboardButton(text="10💎", callback_data=f"cdl:st:{did}:gems:10"),
-            InlineKeyboardButton(text="15💎", callback_data=f"cdl:st:{did}:gems:15"),
-        ],
-        [InlineKeyboardButton(text="❌ Отклонить / Отменить", callback_data=f"cdl:can:{did}")],
-    ])
-    return txt, kb
-
-
-@router.message(Command("duel"))
-async def cmd_chat_duel(m: Message, state: FSMContext):
-    await state.clear()
-    if cfg_str("chat_mp_enabled") != "1":
-        await m.reply("🔒 Чат-мультиплеер временно отключён.")
-        return
-    if m.chat.type not in ("group", "supergroup"):
-        await m.answer(
-            "⚔️ <b>ЧАТ-ДУЭЛИ (/duel)</b>\n"
-            "Добавьте бота в групповой чат с друзьями и отправьте <code>/duel</code> <b>ответом на сообщение соперника</b>!\n"
-            "<i>Можно сразу указать ставку: <code>/duel 250</code> (монеты) или <code>/duel 10g</code> (гемы).</i>"
-        )
-        return
-
-    uid = m.from_user.id
-    await db.register_chat_player(m.chat.id, uid)
-    rep = m.reply_to_message
-    if not rep or not rep.from_user or rep.from_user.is_bot:
-        await m.reply("⚔️ Отправьте <code>/duel</code> <b>ответом на сообщение игрока</b>, которого хотите вызвать на дуэль!")
-        return
-
-    opp = rep.from_user
-    if opp.id == uid:
-        await m.reply("❌ Нельзя вызвать на дуэль самого себя!")
-        return
-
-    await db.ensure_user(opp.id, opp.username, opp.full_name)
-    await db.register_chat_player(m.chat.id, opp.id)
-
-    deck1 = await db.get_inventory(uid, only_equipped=True)
-    if not deck1:
-        await m.reply("❌ Сначала соберите боевую колоду в личных сообщениях бота!")
-        return
-    deck2 = await db.get_inventory(opp.id, only_equipped=True)
-    if not deck2:
-        await m.reply(f"❌ У игрока <b>{esc(opp.full_name)}</b> ещё не собрана колода в ЛС бота!")
-        return
-
-    # Парсинг опциональной ставки: /duel 250 или /duel 10g
-    stake_cur, stake_amt = "coins", 0
-    parts = (m.text or "").split()
-    if len(parts) > 1:
-        raw_s = parts[1].strip().lower()
-        try:
-            if raw_s.endswith(("g", "г", "💎")):
-                stake_cur = "gems"
-                stake_amt = max(0, min(CHAT_DUEL_MAX_GEMS_STAKE, int(re.sub(r"[^0-9]", "", raw_s) or "0")))
-            else:
-                stake_cur = "coins"
-                stake_amt = max(0, min(CHAT_DUEL_MAX_COINS_STAKE, int(re.sub(r"[^0-9]", "", raw_s) or "0")))
-        except ValueError:
-            stake_amt = 0
-
-    ctx = get_ctx()
-    # Чистим просроченные дуэли старше 3 минут
-    now = time.time()
-    for k, dv in list(ctx.chat_duels.items()):
-        if (now - dv["ts"]) > 180.0:
-            ctx.chat_duels.pop(k, None)
-
-    did = uuid.uuid4().hex[:7]
-    d_obj = {
-        "chat_id": m.chat.id, "u1": uid, "u2": opp.id,
-        "n1": m.from_user.full_name or "Игрок 1", "n2": opp.full_name or "Игрок 2",
-        "stake_cur": stake_cur, "stake_amt": stake_amt,
-        "ts": now, "running": False,
-    }
-    ctx.chat_duels[did] = d_obj
-    txt, kb = _render_duel_invite_text_kb(did, d_obj)
-    await m.reply(txt, reply_markup=kb)
-
-
-@router.callback_query(F.data.startswith("cdl:st:"))
-async def cb_chat_duel_stake(cb: CallbackQuery):
-    _, _, did, cur, amt_s = cb.data.split(":")
-    d = get_ctx().chat_duels.get(did)
-    if not d or d["running"]:
-        await cb.answer("Вызов устарел или бой уже идёт.", show_alert=False)
-        return
-    if cb.from_user.id != d["u1"]:
-        await cb.answer("Менять ставку может только автор вызова!", show_alert=True)
-        return
-    amt = int(amt_s)
-    if cur == "gems":
-        amt = max(0, min(CHAT_DUEL_MAX_GEMS_STAKE, amt))
+    if isinstance(msg_or_cb, CallbackQuery):
+        await msg_or_cb.answer(f"⚔️ Старт: {st_cfg['title']}!")
+        chat_msg = msg_or_cb.message
+        bot = msg_or_cb.bot
     else:
-        cur = "coins"
-        amt = max(0, min(CHAT_DUEL_MAX_COINS_STAKE, amt))
-    d["stake_cur"] = cur
-    d["stake_amt"] = amt
-    txt, kb = _render_duel_invite_text_kb(did, d)
-    await render_view(cb, txt, kb)
-    await cb.answer(f"Ставка: {amt} {'💎' if cur == 'gems' else '💰'}" if amt > 0 else "Без ставки")
+        chat_msg = msg_or_cb
+        bot = msg_or_cb.bot
 
-
-@router.callback_query(F.data.startswith("cdl:can:"))
-async def cb_chat_duel_cancel(cb: CallbackQuery):
-    did = cb.data.split(":")[2]
-    duels = get_ctx().chat_duels
-    d = duels.get(did)
-    if not d:
-        await cb.answer("Вызов уже закрыт.")
-        return
-    if cb.from_user.id not in (d["u1"], d["u2"]):
-        await cb.answer("Эта дуэль не для вас!", show_alert=True)
-        return
-    duels.pop(did, None)
-    who = d["n1"] if cb.from_user.id == d["u1"] else d["n2"]
-    await render_view(cb, f"❌ Дуэль <b>#{did}</b> ({esc(d['n1'])} vs {esc(d['n2'])}) отменена игроком <b>{esc(who)}</b>.")
-    await cb.answer("Отменено.")
-
-
-@router.callback_query(F.data.startswith("cdl:go:"))
-async def cb_chat_duel_go(cb: CallbackQuery):
-    _, _, did, mode = cb.data.split(":")
-    duels = get_ctx().chat_duels
-    d = duels.get(did)
-    if not d or d["running"]:
-        await cb.answer("Вызов уже недействителен.", show_alert=True)
-        return
-    if cb.from_user.id != d["u2"]:
-        await cb.answer(f"Принять вызов может только {d['n2']}!", show_alert=True)
-        return
-
-    u1_id, u2_id = d["u1"], d["u2"]
-    stake_cur, stake_amt = d["stake_cur"], int(d["stake_amt"])
-    u1 = await db.get_user(u1_id)
-    u2 = await db.get_user(u2_id)
-    deck1 = await db.get_inventory(u1_id, only_equipped=True)
-    deck2 = await db.get_inventory(u2_id, only_equipped=True)
-    if not u1 or not u2 or not deck1 or not deck2:
-        duels.pop(did, None)
-        await cb.answer("У одного из игроков пустая колода!", show_alert=True)
-        return
-
-    # Анти-абуз проверки для дуэли со ставкой
-    if stake_amt > 0:
-        col = "gems" if stake_cur == "gems" else "coins"
-        ico = "💎" if col == "gems" else "💰"
-        if int(u1[col]) < stake_amt or int(u2[col]) < stake_amt:
-            await cb.answer(f"У одного из игроков не хватает {stake_amt:,} {ico} для ставки!", show_alert=True)
-            return
-        if await db.get_chat_daily_count(u1_id, "duel_stake") >= CHAT_DUEL_MAX_STAKED_PER_DAY:
-            await cb.answer(f"У {d['n1']} исчерпан лимит ставок на сегодня ({CHAT_DUEL_MAX_STAKED_PER_DAY}/день)!", show_alert=True)
-            return
-        if await db.get_chat_daily_count(u2_id, "duel_stake") >= CHAT_DUEL_MAX_STAKED_PER_DAY:
-            await cb.answer(f"Вы уже сыграли максимум дуэлей со ставкой сегодня ({CHAT_DUEL_MAX_STAKED_PER_DAY}/день)!", show_alert=True)
-            return
-        if await db.has_staked_duel_pair_today(u1_id, u2_id):
-            await cb.answer("Вы уже играли на ставку с этим соперником сегодня (защита от перелива)! Сыграйте без ставки.", show_alert=True)
-            return
-
-    d["running"] = True
-    duels.pop(did, None)
-    await cb.answer("⚔️ Дуэль началась!")
-
-    is_fair = mode == "fair"
-    mode_lbl = "⚖️ Fair Mode (Lvl.1)" if is_fair else "⚔️ Обычная дуэль"
-    if is_fair:
-        t1 = [_build_fair_unit(c) for c in deck1]
-        t2 = [_build_fair_unit(c) for c in deck2]
-        s1_act, s2_act = 1, 1
-    else:
-        tb1, tb2 = get_user_tree_bonuses(u1), get_user_tree_bonuses(u2)
-        cb1 = calc_clan_bonuses(await db.get_user_clan(u1_id))
-        cb2 = calc_clan_bonuses(await db.get_user_clan(u2_id))
-        t1 = [build_player_unit(c, 1.0, clan_stat_mult=cb1["combat_stat_mult"] * tb1["squad_power"]) for c in deck1]
-        t2 = [build_player_unit(c, 1.0, clan_stat_mult=cb2["combat_stat_mult"] * tb2["squad_power"]) for c in deck2]
-        s1_act, s2_act = tb1["slot1_actions"], tb2["slot1_actions"]
-
-    logs: List[str] = []
-    apply_boosters_team(t1, d["n1"], logs)
-    apply_boosters_team(t2, d["n2"], logs)
-
-    # Компактное промежуточное сообщение (1 апдейт, чтобы не засорять чат)
+    _XMAS_ACTIVE_BATTLES.add(uid)
     try:
-        await cb.message.edit_text(
-            f"⚔️ <b>ДУЭЛЬ #{did} ({mode_lbl}) — ИДЁТ БОЙ...</b>\n"
-            f"🔵 <b>{esc(d['n1'])}</b> ({len(t1)} юн.)  VS  🔴 <b>{esc(d['n2'])}</b> ({len(t2)} юн.)"
-        )
-    except Exception:
-        pass
-
-    await asyncio.sleep(1.1)
-
-    dummy_dmg: Dict[int, float] = {}
-    dummy_drops: List[Dict[str, Any]] = []
-    first_is_p1 = random.random() < 0.5
-    winner, rounds_played = 0, 0
-
-    for rnd in range(1, 36):
-        rounds_played = rnd
-        if first_is_p1:
-            perform_combat_turn(t1, t2, True, logs, dummy_dmg, dummy_drops, 0.0, 1.0, 0.0, False, s1_act, 0.0)
-            if not any(x["hp"] > 0 for x in t2):
-                winner = 1
-                break
-            perform_combat_turn(t2, t1, True, logs, dummy_dmg, dummy_drops, 0.0, 1.0, 0.0, False, s2_act, 0.0)
-            if not any(x["hp"] > 0 for x in t1):
-                winner = 2
-                break
-        else:
-            perform_combat_turn(t2, t1, True, logs, dummy_dmg, dummy_drops, 0.0, 1.0, 0.0, False, s2_act, 0.0)
-            if not any(x["hp"] > 0 for x in t1):
-                winner = 2
-                break
-            perform_combat_turn(t1, t2, True, logs, dummy_dmg, dummy_drops, 0.0, 1.0, 0.0, False, s1_act, 0.0)
-            if not any(x["hp"] > 0 for x in t2):
-                winner = 1
-                break
-
-    if winner == 0:
-        r1 = sum(x["hp"] for x in t1) / max(1, sum(x["max_hp"] for x in t1))
-        r2 = sum(x["hp"] for x in t2) / max(1, sum(x["max_hp"] for x in t2))
-        winner = 1 if r1 >= r2 else 2
-
-    win_id, lose_id = (u1_id, u2_id) if winner == 1 else (u2_id, u1_id)
-    win_name, lose_name = (d["n1"], d["n2"]) if winner == 1 else (d["n2"], d["n1"])
-    alive1 = sum(1 for x in t1 if x["hp"] > 0)
-    alive2 = sum(1 for x in t2 if x["hp"] > 0)
-
-    stake_line = ""
-    if stake_amt > 0:
-        ok_st, st_msg = await db.transfer_duel_stake(win_id, lose_id, stake_cur, stake_amt)
-        if ok_st:
-            await db.inc_chat_daily_count(u1_id, "duel_stake", 1)
-            await db.inc_chat_daily_count(u2_id, "duel_stake", 1)
-            await db.mark_staked_duel_pair_today(u1_id, u2_id)
-        stake_line = f"\n{st_msg}"
-
-    bp_note = ""
-    if await db.get_chat_daily_count(win_id, "duel_bp") < CHAT_DUEL_MAX_BP_REWARDS_PER_DAY:
-        bp_g, _, _ = await db.add_bp_xp(win_id, 5)
-        await db.inc_chat_daily_count(win_id, "duel_bp", 1)
-        bp_note = f"\n🎟 Победитель получил <b>+{bp_g} BP XP</b>!"
-
-    last_evs = "\n".join(f"• {l}" for l in logs[-4:]) if logs else "• <i>Молниеносная схватка!</i>"
-    fin_txt = (
-        f"🏆 <b>ПОБЕДА В ДУЭЛИ #{did}: {esc(win_name)}!</b>\n"
-        f"Режим: <b>{mode_lbl}</b> | Раундов: <b>{rounds_played}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🔵 {esc(d['n1'])}: выжило <b>{alive1}/{len(t1)}</b>\n"
-        f"🔴 {esc(d['n2'])}: выжило <b>{alive2}/{len(t2)}</b>"
-        f"{stake_line}{bp_note}\n\n"
-        f"⚡ <b>Финальные удары:</b>\n{last_evs}"
-    )
-    try:
-        await cb.message.edit_text(fin_txt[:4096])
-    except Exception:
-        await cb.message.answer(fin_txt[:4096])
-
-
-# -------------------- 🐞 ВНЕЗАПНЫЙ «GLITCH-ДРОП» В ЧАТЕ --------------------
-
-async def _try_spawn_chat_drop(m: Message, bot: Bot) -> None:
-    if cfg_str("chat_mp_enabled") != "1":
-        return
-    chat_id = m.chat.id
-    ctx = get_ctx()
-    now = int(time.time())
-
-    # Уже есть активный дроп в этом чате?
-    cur_drop = ctx.chat_drops.get(chat_id)
-    if cur_drop:
-        if now < cur_drop["expires_at"]:
-            return
-        ctx.chat_drops.pop(chat_id, None)
-
-    st = ctx.chat_msg_counters.get(chat_id)
-    if st is None:
-        st = {"cnt": 0, "target": random.randint(40, 60)}
-        ctx.chat_msg_counters[chat_id] = st
-    st["cnt"] += 1
-    if st["cnt"] < st["target"]:
-        return
-
-    # Анти-абуз проверки: >=5 участников в чате, >=3 зарегистрированных игрока и КД >=20 мин
-    cd_sec = max(5, cfg_int("chat_drop_cd_min")) * 60
-    meta = await db.get_chat_meta(chat_id)
-    if (now - meta["last_drop_at"]) < cd_sec:
-        return
-    if await _get_cached_chat_member_count(bot, chat_id) < CHAT_MIN_MEMBERS:
-        return
-    if await db.count_chat_known_players(chat_id) < CHAT_MIN_REG_PLAYERS:
-        return
-
-    st["cnt"] = 0
-    st["target"] = random.randint(40, 60)
-
-    chosen = random.sample(CHAT_DROP_EMOJIS, 4)
-    tgt = random.choice(chosen)
-    random.shuffle(chosen)
-    tok = uuid.uuid4().hex[:7]
-
-    kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text=e[1], callback_data=f"chd:pick:{chat_id}:{tok}:{e[0]}")
-        for e in chosen
-    ]])
-    try:
-        sent = await m.answer(
-            f"🪲⚡ <b>В ЧАТЕ ЗАСПАВНИЛСЯ GLITCH-КОНТЕЙНЕР!</b>\n"
-            f"Первый, кто нажмёт на кнопку <b>{tgt[2]}</b>, заберёт лут!\n"
-            f"<i>⏳ Исчезнет через 2 минуты.</i>",
-            reply_markup=kb,
-        )
-        ctx.chat_drops[chat_id] = {
-            "tok": tok, "target_key": tgt[0], "target_lbl": tgt[2],
-            "expires_at": now + CHAT_DROP_TTL_SEC, "msg_id": sent.message_id,
-        }
-        await db.set_chat_meta(chat_id, last_drop_at=now)
-    except Exception:
-        pass
-
-
-@router.callback_query(F.data.startswith("chd:pick:"))
-async def cb_chat_drop_pick(cb: CallbackQuery):
-    _, _, cid_s, tok, picked = cb.data.split(":")
-    chat_id = int(cid_s)
-    uid = cb.from_user.id
-    ctx = get_ctx()
-    await db.register_chat_player(chat_id, uid)
-
-    async with ctx.chat_drop_lock:
-        drop = ctx.chat_drops.get(chat_id)
-        if not drop or drop["tok"] != tok or time.time() > drop["expires_at"]:
-            ctx.chat_drops.pop(chat_id, None)
-            await cb.answer("⏳ Контейнер уже забрали или он исчез!", show_alert=False)
-            return
-
-        if picked != drop["target_key"]:
-            await cb.answer(f"❌ Мимо! Нужно нажать на {drop['target_lbl']}!", show_alert=False)
-            return
-
-        if await db.get_chat_daily_count(uid, "chat_drop") >= CHAT_DROP_MAX_PER_DAY:
-            await cb.answer(f"🛡 Вы уже забрали максимум чат-дропов сегодня ({CHAT_DROP_MAX_PER_DAY}/день)!", show_alert=True)
-            return
-
-        ctx.chat_drops.pop(chat_id, None)
-        await db.inc_chat_daily_count(uid, "chat_drop", 1)
-
-    # Выдача скромной, но приятной награды
-    roll = random.random()
-    ev_cur_id = cfg_int("tg_currency_id")
-    if roll < 0.35:
-        amt = random.randint(80, 200)
-        await db.add_coins(uid, amt)
-        rew_s = f"<b>+{amt:,} 💰 Монет</b>"
-    elif roll < 0.60:
-        amt = random.randint(2, 5)
-        await db.add_gems(uid, amt)
-        rew_s = f"<b>+{amt} 💎 Gems</b>"
-    elif roll < 0.80 and cfg_str("tg_enabled") == "1" and ev_cur_id > 0:
-        amt = random.randint(5, 15)
-        cur_obj = await db.get_currency(ev_cur_id)
-        cname = cur_obj["name"] if cur_obj else "🪲 Bug Bytes"
-        await db.add_user_currency(uid, ev_cur_id, amt)
-        rew_s = f"<b>+{amt} {esc(cname)}</b>"
-    else:
-        bp_g, _, _ = await db.add_bp_xp(uid, 15)
-        rew_s = f"<b>+{bp_g} 🎟 BP XP</b>"
-
-    u = await db.get_user(uid)
-    await cb.answer(f"🎁 Вы забрали Glitch-Контейнер!", show_alert=False)
-    try:
-        await cb.message.edit_text(
-            f"🪲🎁 <b>GLITCH-КОНТЕЙНЕР ОТКРЫТ!</b>\n"
-            f"Самым быстрым оказался {fmt_user(u)} и забрал {rew_s}!"
-        )
-    except Exception:
-        pass
-
-
-# -------------------- 👹 МИНИ-РЕЙД ЧАТА (/chatboss — РАЗ В 3 ЧАСА) --------------------
-
-def _render_chat_boss_text_kb(chat_id: int, cboss: Dict[str, Any]) -> Tuple[str, InlineKeyboardMarkup]:
-    now = int(time.time())
-    left = max(0, int(cboss["expires_at"]) - now)
-    hp_pct = (cboss["hp"] / max(1, cboss["max_hp"])) * 100.0
-    hits = sorted(cboss["hits"].values(), key=lambda x: x["dmg"], reverse=True)
-    top_lines = [
-        f"{'🥇🥈🥉'[i] if i < 3 else f'{i + 1}.'} <b>{esc(h['name'][:16])}</b> — <b>{int(h['dmg']):,}</b>"
-        for i, h in enumerate(hits[:5])
-    ] or ["<i>Ударьте первым!</i>"]
-
-    txt = (
-        f"👹 <b>МИНИ-БОСС ЧАТА: {esc(cboss['name'])}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{make_bar(cboss['hp'], cboss['max_hp'], 10, '🟥', '⬛')} <b>{hp_pct:.1f}%</b>\n"
-        f"❤️ HP: <b>{cboss['hp']:,} / {cboss['max_hp']:,}</b> | ⏳ Осталось: <b>{fmt_time_left(left)}</b>\n"
-        f"👥 Участников: <b>{len(hits)}</b> | КД удара: <b>{CHAT_BOSS_HIT_CD_SEC}с</b>\n\n"
-        f"🏆 <b>Урон участников:</b>\n" + "\n".join(top_lines)
-    )
-    kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="⚔️ Ударить колодой!", callback_data=f"chb:hit:{chat_id}"),
-    ]])
-    return txt, kb
-
-
-async def _finish_chat_boss(bot: Bot, chat_id: int, cboss: Dict[str, Any], defeated: bool) -> None:
-    hits = sorted(cboss["hits"].values(), key=lambda x: x["dmg"], reverse=True)
-    if not defeated:
-        txt = (
-            f"⏳💨 <b>МИНИ-БОСС ЧАТА {esc(cboss['name'])} СБЕЖАЛ!</b>\n"
-            f"Время вышло (осталось <b>{cboss['hp']:,} HP</b>). Соберите больше друзей в следующий раз!"
-        )
-        try:
-            await bot.edit_message_text(txt, chat_id=chat_id, message_id=cboss["msg_id"])
-        except Exception:
-            pass
-        return
-
-    ev_on = cfg_str("tg_enabled") == "1" and cfg_int("tg_currency_id") > 0
-    ev_cur_id = cfg_int("tg_currency_id")
-    cur_obj = await db.get_currency(ev_cur_id) if ev_on else None
-    cur_name = cur_obj["name"] if cur_obj else "🪲"
-
-    rewarded_lines: List[str] = []
-    for idx, h in enumerate(hits, 1):
-        puid = int(h["uid"])
-        if await db.get_chat_daily_count(puid, "chat_boss") >= CHAT_BOSS_MAX_PER_DAY:
-            rewarded_lines.append(f"{idx}. <b>{esc(h['name'][:15])}</b> ({int(h['dmg']):,}) — <i>лимит 3/день</i>")
-            continue
-        await db.inc_chat_daily_count(puid, "chat_boss", 1)
-        c_rew = random.randint(150, 300) + (100 if idx == 1 else 0)
-        await db.add_coins(puid, c_rew)
-        bp_g, _, _ = await db.add_bp_xp(puid, 25)
-        if ev_on:
-            ev_amt = random.randint(15, 30) + (10 if idx == 1 else 0)
-            await db.add_user_currency(puid, ev_cur_id, ev_amt)
-            ex_s = f"+{ev_amt} {esc(cur_name)}"
-        else:
-            g_amt = 6 if idx == 1 else 4
-            await db.add_gems(puid, g_amt)
-            ex_s = f"+{g_amt}💎"
-        rewarded_lines.append(f"{'🥇🥈🥉'[idx - 1] if idx <= 3 else f'{idx}.'} <b>{esc(h['name'][:15])}</b> ({int(h['dmg']):,}) ➔ +{c_rew}💰 {ex_s} +{bp_g}🎟")
-
-    txt = (
-        f"👹🏆 <b>МИНИ-БОСС ЧАТА {esc(cboss['name'])} ПОВЕРЖЕН!</b>\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🎁 <b>Награды участников:</b>\n" + "\n".join(rewarded_lines[:10])
-    )
-    try:
-        await bot.edit_message_text(txt[:4096], chat_id=chat_id, message_id=cboss["msg_id"])
-    except Exception:
-        try:
-            await bot.send_message(chat_id, txt[:4096])
-        except Exception:
-            pass
-
-
-async def check_chat_bosses_expiration(bot: Bot) -> None:
-    ctx = get_ctx()
-    now = int(time.time())
-    for cid, cboss in list(ctx.chat_bosses.items()):
-        if now >= cboss["expires_at"] and cboss["hp"] > 0:
-            ctx.chat_bosses.pop(cid, None)
-            await _finish_chat_boss(bot, cid, cboss, defeated=False)
-    for cid, drop in list(ctx.chat_drops.items()):
-        if now >= drop["expires_at"]:
-            ctx.chat_drops.pop(cid, None)
-            try:
-                await bot.edit_message_text("⌛ <i>Glitch-Контейнер исчез в пустоте кода...</i>", chat_id=cid, message_id=drop["msg_id"])
-            except Exception:
-                pass
-
-
-@router.message(Command("chatboss"))
-async def cmd_chat_boss(m: Message, bot: Bot, state: FSMContext):
-    await state.clear()
-    if cfg_str("chat_mp_enabled") != "1":
-        await m.reply("🔒 Чат-мультиплеер временно отключён.")
-        return
-    if m.chat.type not in ("group", "supergroup"):
-        await m.answer("👹 Команда <code>/chatboss</code> запускает совместный мини-рейд в <b>групповых чатах</b> (от 5 участников)!")
-        return
-
-    chat_id = m.chat.id
-    uid = m.from_user.id
-    reg_cnt = await db.register_chat_player(chat_id, uid)
-    ctx = get_ctx()
-    now = int(time.time())
-
-    if chat_id in ctx.chat_bosses:
-        cur = ctx.chat_bosses[chat_id]
-        if now < cur["expires_at"] and cur["hp"] > 0:
-            await m.reply("👹 В этом чате уже идёт рейд на мини-босса — бейте его кнопкой выше!")
-            return
-        ctx.chat_bosses.pop(chat_id, None)
-
-    # Анти-абуз: минимум 5 участников в чате и 3 игрока, зарегистрированных в боте
-    mem_cnt = await _get_cached_chat_member_count(bot, chat_id)
-    if mem_cnt < CHAT_MIN_MEMBERS:
-        await m.reply(f"🛡 Для запуска /chatboss в группе должно быть минимум <b>{CHAT_MIN_MEMBERS} участников</b> (сейчас: {mem_cnt}).")
-        return
-    if reg_cnt < CHAT_MIN_REG_PLAYERS:
-        kb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text=f"🙋 Отметиться для рейда ({reg_cnt}/{CHAT_MIN_REG_PLAYERS})", callback_data=f"chb:reg:{chat_id}")
-        ]])
-        await m.reply(
-            f"🛡 Для запуска <code>/chatboss</code> в чате нужно минимум <b>{CHAT_MIN_REG_PLAYERS} игрока</b>, зарегистрированных в боте (сейчас: <b>{reg_cnt}/{CHAT_MIN_REG_PLAYERS}</b>).\n"
-            f"Пусть ещё {CHAT_MIN_REG_PLAYERS - reg_cnt} участника нажмут кнопку ниже!",
-            reply_markup=kb,
-        )
-        return
-
-    cd_sec = max(10, cfg_int("chat_boss_cd_min")) * 60
-    meta = await db.get_chat_meta(chat_id)
-    if (now - meta["last_boss_at"]) < cd_sec:
-        left = cd_sec - (now - meta["last_boss_at"])
-        await m.reply(f"⏳ Мини-босс этого чата отдыхает! Следующий рейд через: <b>{fmt_time_left(left)}</b>.")
-        return
-
-    cards = await db.list_cards()
-    if not cards:
-        await m.reply("❌ В базе нет карт для создания босса.")
-        return
-    top_cards = sorted(cards, key=lambda c: get_rarity(c["rarity"])["weight"], reverse=True)[:10]
-    chosen = random.choice(top_cards)
-    max_hp = 12000
-
-    cboss = {
-        "name": chosen["name"], "max_hp": max_hp, "hp": max_hp,
-        "expires_at": now + CHAT_BOSS_DURATION_SEC, "hits": {},
-        "last_edit": 0.0, "msg_id": 0,
-    }
-    txt, kb = _render_chat_boss_text_kb(chat_id, cboss)
-    sent = await m.reply(txt, reply_markup=kb)
-    cboss["msg_id"] = sent.message_id
-    ctx.chat_bosses[chat_id] = cboss
-    await db.set_chat_meta(chat_id, last_boss_at=now)
-
-
-@router.callback_query(F.data.startswith("chb:reg:"))
-async def cb_chat_boss_reg(cb: CallbackQuery):
-    chat_id = int(cb.data.split(":")[2])
-    cnt = await db.register_chat_player(chat_id, cb.from_user.id)
-    if cnt >= CHAT_MIN_REG_PLAYERS:
-        await cb.answer("✅ Отлично! Теперь в чате достаточно игроков — вводите /chatboss!", show_alert=True)
-        try:
-            await cb.message.edit_text(f"✅ В чате отметились <b>{cnt}/{CHAT_MIN_REG_PLAYERS}</b> игроков — можно запускать <code>/chatboss</code>!")
-        except Exception:
-            pass
-    else:
-        await cb.answer(f"✅ Вы отмечены ({cnt}/{CHAT_MIN_REG_PLAYERS})!", show_alert=False)
-        kb = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text=f"🙋 Отметиться для рейда ({cnt}/{CHAT_MIN_REG_PLAYERS})", callback_data=f"chb:reg:{chat_id}")
-        ]])
-        try:
-            await cb.message.edit_reply_markup(reply_markup=kb)
-        except Exception:
-            pass
-
-
-@router.callback_query(F.data.startswith("chb:hit:"))
-async def cb_chat_boss_hit(cb: CallbackQuery, bot: Bot):
-    chat_id = int(cb.data.split(":")[2])
-    uid = cb.from_user.id
-    ctx = get_ctx()
-    await db.register_chat_player(chat_id, uid)
-
-    async with ctx.chat_boss_lock:
-        cboss = ctx.chat_bosses.get(chat_id)
-        now = int(time.time())
-        if not cboss or cboss["hp"] <= 0:
-            await cb.answer("Босс уже повержен!", show_alert=False)
-            return
-        if now >= cboss["expires_at"]:
-            ctx.chat_bosses.pop(chat_id, None)
-            await _finish_chat_boss(bot, chat_id, cboss, defeated=False)
-            await cb.answer("⏳ Время вышло — босс сбежал!", show_alert=False)
-            return
-
-        rec = cboss["hits"].get(uid)
-        if rec and (now - rec["last_hit"]) < CHAT_BOSS_HIT_CD_SEC:
-            await cb.answer(f"⏳ КД удара: ещё {CHAT_BOSS_HIT_CD_SEC - (now - rec['last_hit'])}с!", show_alert=False)
-            return
-
-        deck = await db.get_inventory(uid, only_equipped=True)
-        if not deck:
-            await cb.answer("Сначала соберите колоду в личных сообщениях бота!", show_alert=True)
-            return
-
         u = await db.get_user(uid)
-        tb = get_user_tree_bonuses(u)
-        c_bon = calc_clan_bonuses(await db.get_user_clan(uid))
-        b_mult, b_cnt = 1.0, 0
-        for c in deck:
-            if has_class(c, "Booster") and b_cnt < MAX_BOOSTERS_IN_DECK:
-                b_cnt += 1
-                b_mult *= calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"])["b_dmg"]
-        tot_atk = sum(calc_card_stats(c, clan_stat_mult=c_bon["combat_stat_mult"] * tb["squad_power"])["atk"] for c in deck)
-        dmg = max(120, int(round(tot_atk * b_mult * random.uniform(1.1, 1.45))))
+        idx_b = (await db.get_user_index_bonuses(uid)) if hasattr(db, "get_user_index_bonuses") else {"coins_mult": 1.0, "stat_mult": 1.0, "loot_mult": 1.0}
+        p_units, has_farm = _xmas_build_player_units(deck, u, float(idx_b.get("stat_mult", 1.0)))
+        e_units = [
+            {
+                "name": e["name"],
+                "hp": int(e["hp"]),
+                "max_hp": int(e["hp"]),
+                "atk": int(e["atk"]),
+                "classes": parse_card_classes(e["cls"]),
+                "pure_booster": False,
+                "burn": 0,
+                "stunned": False,
+            }
+            for e in st_cfg["enemies"]
+        ]
 
-        cboss["hp"] = max(0, cboss["hp"] - dmg)
-        if rec is None:
-            cboss["hits"][uid] = {"uid": uid, "name": u["full_name"] or "Игрок", "dmg": float(dmg), "last_hit": now}
-        else:
-            rec["dmg"] += float(dmg)
-            rec["last_hit"] = now
+        # Скорость анимации боя из настроек игрока
+        bspd = int(u.get("battle_speed") or 1)
+        delay_sec = 0.45 if bspd >= 3 else (0.75 if bspd == 2 else 1.15)
 
-        if cboss["hp"] <= 0:
-            ctx.chat_bosses.pop(chat_id, None)
-            await cb.answer(f"💀💥 ФИНАЛЬНЫЙ УДАР -{dmg:,}! Босс повержен!", show_alert=True)
-            await _finish_chat_boss(bot, chat_id, cboss, defeated=True)
-            return
+        logs: List[str] = ["🎄 Бой начался!"]
+        battle_msg = await chat_msg.answer(_xmas_format_battle_frame(st_cfg["title"], 1, p_units, e_units, logs))
 
-        await cb.answer(f"⚔️ Вы нанесли -{dmg:,} урона! (КД {CHAT_BOSS_HIT_CD_SEC}с)", show_alert=False)
-        now_m = time.monotonic()
-        if (now_m - cboss["last_edit"]) >= 3.0:
-            cboss["last_edit"] = now_m
-            txt, kb = _render_chat_boss_text_kb(chat_id, cboss)
-            try:
-                await cb.message.edit_text(txt, reply_markup=kb)
-            except Exception:
-                pass
+        winner = 2
+        for rnd in range(1, 26):
+            l1 = _xmas_do_side_turn(p_units, e_units, "🔵")
+            if l1:
+                logs.append(l1)
+            if not any(e["hp"] > 0 for e in e_units):
+                winner = 1
+                break
 
+            l2 = _xmas_do_side_turn(e_units, p_units, "🔴")
+            if l2:
+                logs.append(l2)
+            if not any(p["hp"] > 0 and not p.get("pure_booster") for p in p_units):
+                winner = 2
+                break
 
-# Лёгкий слушатель обычных сообщений в групповых чатах для спавна Glitch-дропов (должен быть в конце router!)
-@router.message(F.chat.type.in_({"group", "supergroup"}), F.text)
-async def on_group_chatter_for_drops(m: Message, bot: Bot):
-    if not m.from_user or m.from_user.is_bot:
-        return
-    txt = (m.text or "").strip()
-    if not txt or txt.startswith("/"):
-        return
-    await db.register_chat_player(m.chat.id, m.from_user.id)
-    await _try_spawn_chat_drop(m, bot)
-
-
-
-# ==============================================================================
-# 15. ФОНОВЫЕ ПЛАНИРОВЩИКИ (ТОРГОВЕЦ 1 РАЗ/ДЕНЬ, КЛАН-ВОЙНЫ, БОСС, АВТОБЭКАП) И ЗАПУСК
-# ==============================================================================
-
-async def auto_backup_task(bot: Bot) -> None:
-    while True:
-        await asyncio.sleep(12 * 3600)
-        tok = CURRENT_CTX.set(MAIN_CTX)
-        tmp_bak = f"{MAIN_CTX.db_path}.auto_{int(time.time())}.db"
-        try:
-            await db.backup_to_file(tmp_bak)
-            await bot.send_document(OWNER_ID, FSInputFile(tmp_bak, filename="skibidi_cards_v40_auto_backup.db"), caption="🕒 Автобэкап БД v4.0 (12ч).")
-        except Exception as exc:
-            logger.warning("Backup error: %s", exc)
-        finally:
-            CURRENT_CTX.reset(tok)
-            if os.path.exists(tmp_bak):
+            if rnd % 2 == 1 or rnd <= 3:
                 try:
-                    os.remove(tmp_bak)
+                    await battle_msg.edit_text(_xmas_format_battle_frame(st_cfg["title"], rnd, p_units, e_units, logs))
                 except Exception:
                     pass
+                await asyncio.sleep(delay_sec)
 
+        # Итоги катки (сбалансированная экономика!)
+        if winner == 1:
+            tb = get_user_tree_bonuses(u)
+            ab_fn = globals().get("get_active_abuse_boosts")
+            ab_farm = float(ab_fn().get("farm", 1.0)) if callable(ab_fn) else 1.0
+            # Жёсткий кап на множитель монет в ивенте, чтобы не ломать экономику
+            coin_mult = min(2.0, float(idx_b.get("coins_mult", 1.0)) * (1.20 if has_farm else 1.0) * min(1.5, ab_farm))
+            coins_won = int(round(random.randint(int(st_cfg["coins_min"]), int(st_cfg["coins_max"])) * coin_mult))
+            candy_won = random.randint(int(st_cfg["candy_min"]), int(st_cfg["candy_max"]))
 
-async def _tick_bot_events(bot: Bot, ctx: BotRuntimeContext) -> None:
-    """Ежеминутный тик для одного бота: побег Босса, итоги Клановой Войны и ежедневный Торговец (10 мин)."""
-    tok = CURRENT_CTX.set(ctx)
-    try:
-        # 1. Таймер побега Мирового Босса и Чат-Боссов / Дропов
-        await check_wb_expiration(bot)
-        await check_chat_bosses_expiration(bot)
+            await db.add_coins(uid, coins_won)
+            new_candy = await db.add_xmas_candy(uid, candy_won, win_inc=1)
+            await db.mark_xmas_cleared(uid, stage_key)
+            await db.add_xmas_deck_xp(uid, int(st_cfg["card_xp"]))
+            bp_g, _, _ = await db.add_bp_xp(uid, int(st_cfg["bp_xp"]))
+            await db.add_quest_progress(uid, "wins", 1)
 
-        # 2. Автозавершение недели Клановой Войны (при смене ISO-недели)
-        await finish_clan_war_week(bot, force=False)
+            # Обновляем счётчик побед пользователя (для рефералки)
+            async with aiosqlite.connect(db.path) as conn:
+                await conn.execute("UPDATE users SET wins = wins + 1 WHERE user_id = ?", (uid,))
+                await conn.commit()
 
-        # 2.5 Автозавершение недели кубков (мягкий сброс Топ-15 + Престиж)
-        await finish_trophy_season_week(bot, force=False)
-        await check_bug_event_auto_end(bot)
+            ref_fn = globals().get("check_referral_activation")
+            if callable(ref_fn):
+                await ref_fn(uid, bot)
 
-        # 2.6 Уведомления о завершившихся крафтах (v5.2)
-        await notify_finished_crafts(bot)
+            # Честный шанс заражения (как в HQ / Bug Event — без 100% бесплатной раздачи!)
+            inf_mult = min(2.5, float(tb.get("infect", 1.0)))
+            eff_ch = min(25.0, float(st_cfg["drop_chance"]) * inf_mult)
+            drop_line = f"🦠 Заражение ({fmt_pct(eff_ch)}%): <i>не повезло в этот раз</i>"
+            if (random.random() * 100.0) < eff_ch:
+                got = await db.give_xmas_card_by_name(uid, str(st_cfg["reward_card"]))
+                if got:
+                    r_ico = get_rarity(got["rarity"])["emoji"]
+                    drop_line = f"🎉🦠 <b>ЗАРАЖЕНИЕ УДАЛОСЬ!</b> Получен: {r_ico} <b>{esc(got['name'])}</b>" + (" ✨" if got["is_shiny"] else "")
 
-        # 3. Странствующий Торговец: раз в день в случайное время (09:00–18:00 UTC = 12:00–21:00 МСК) на 10 минут
-        if cfg_str("merchant_enabled") == "1":
-            now = int(time.time())
-            today = current_daily_key()
-            active_m = await db.get_active_merchant()
-            if not active_m:
-                last_day = cfg_str("merchant_last_day")
-                nxt_ts = cfg_int("merchant_next_ts")
-                if last_day != today:
-                    if nxt_ts <= 0:
-                        # Планируем случайное время на сегодня (09:00..18:00 UTC) или в ближайшие 10–90 мин
-                        utc_now = datetime.now(timezone.utc)
-                        start_win = int(utc_now.replace(hour=9, minute=0, second=0, microsecond=0).timestamp())
-                        end_win = int(utc_now.replace(hour=18, minute=0, second=0, microsecond=0).timestamp())
-                        if now < start_win:
-                            planned = random.randint(start_win, end_win)
-                        elif now < end_win - 600:
-                            planned = random.randint(now + 120, end_win)
-                        else:
-                            planned = now + random.randint(60, 300)
-                        await db.set_setting("merchant_next_ts", str(planned))
-                    elif now >= nxt_ts:
-                        visit = await db.spawn_merchant_visit(MERCHANT_DURATION_SEC)
-                        await db.set_setting("merchant_last_day", today)
-                        await db.set_setting("merchant_next_ts", "0")
-                        asyncio.create_task(announce_merchant_arrival(bot, visit["expires_at"]))
-    except Exception as exc:
-        logger.warning("Scheduler tick error (child=%s): %s", ctx.is_child, exc)
-    finally:
-        CURRENT_CTX.reset(tok)
+            res_txt = (
+                f"🏆🎄 <b>ПОБЕДА — {esc(st_cfg['title'])}!</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"• 💰 Монеты: <b>+{coins_won:,}</b>\n"
+                f"• 🍬 Candy Canes: <b>+{candy_won:,}</b> (всего: <b>{new_candy:,} 🍬</b>)\n"
+                f"• 📘 Опыт колоде: <b>+{st_cfg['card_xp']} XP</b> | 🎟 BP: <b>+{bp_g} XP</b>\n"
+                f"• {drop_line}"
+            )
+        else:
+            cons_c = 15
+            cons_candy = 10
+            await db.add_coins(uid, cons_c)
+            new_candy = await db.add_xmas_candy(uid, cons_candy, win_inc=0)
+            await db.add_xmas_deck_xp(uid, 40)
+            res_txt = (
+                f"💀🎄 <b>ПОРАЖЕНИЕ — {esc(st_cfg['title'])}</b>\n"
+                f"━━━━━━━━━━━━━━━━━━\n"
+                f"Новогодний Альянс оказался сильнее! Прокачайте колоду или выберите сложность ниже.\n"
+                f"Утешительная награда: <b>+{cons_c} 💰</b>, <b>+{cons_candy} 🍬</b> (всего: <b>{new_candy:,} 🍬</b>)."
+            )
 
-
-async def global_scheduler_task() -> None:
-    """Раз в минуту обслуживает события главного бота и всех запущенных дочерних ботов."""
-    await asyncio.sleep(10)
-    while True:
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🔄 Сыграть ещё (КД 10с)", callback_data=f"xmas:play:{stage_key}"),
+                InlineKeyboardButton(text="🎁 Christmas Crate", callback_data="xmas:crate_menu"),
+            ],
+            [InlineKeyboardButton(text="⚔️ Все катки ивента", callback_data="xmas:battles")],
+        ])
         try:
-            if MAIN_BOT:
-                await _tick_bot_events(MAIN_BOT, MAIN_CTX)
-            for cb_id, c_bot in list(child_manager.bots.items()):
-                c_ctx = BOT_CONTEXTS.get(c_bot.id)
-                if c_ctx:
-                    await _tick_bot_events(c_bot, c_ctx)
-        except Exception as exc:
-            logger.warning("Global scheduler error: %s", exc)
-        await asyncio.sleep(60)
+            await battle_msg.edit_text(res_txt, reply_markup=kb)
+        except Exception:
+            await chat_msg.answer(res_txt, reply_markup=kb)
+    finally:
+        _XMAS_ACTIVE_BATTLES.discard(uid)
+        _XMAS_LAST_BATTLE_END[uid] = time.monotonic()

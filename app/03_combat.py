@@ -1214,6 +1214,41 @@ def main_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     )
 
 
+# === XMAS_MAIN_KB_WRAP_START ===
+_orig_main_reply_kb_xmas_v60 = main_reply_kb
+
+
+def main_reply_kb(*args, **kwargs):
+    kb = _orig_main_reply_kb_xmas_v60(*args, **kwargs)
+    if isinstance(kb, ReplyKeyboardMarkup) and getattr(kb, "keyboard", None) is not None:
+        has_btn = any(any(getattr(b, "text", "") == XMAS_MENU_BTN for b in row) for row in kb.keyboard)
+        if not has_btn:
+            new_rows = [list(row) for row in kb.keyboard]
+            placed = False
+            for r in new_rows:
+                if any(("🪲" in (b.text or "") or "Bug" in (b.text or "") or "Ивент" in (b.text or "")) for b in r) and len(r) < 2:
+                    r.append(KeyboardButton(text=XMAS_MENU_BTN))
+                    placed = True
+                    break
+            if not placed:
+                if new_rows and any("Админ" in (b.text or "") for b in new_rows[-1]):
+                    new_rows.insert(-1, [KeyboardButton(text=XMAS_MENU_BTN)])
+                else:
+                    new_rows.append([KeyboardButton(text=XMAS_MENU_BTN)])
+            kb = ReplyKeyboardMarkup(
+                keyboard=new_rows,
+                resize_keyboard=kb.resize_keyboard,
+                one_time_keyboard=kb.one_time_keyboard,
+                input_field_placeholder=kb.input_field_placeholder,
+            )
+    return kb
+
+
+_XMAS_MAIN_KB_FN = main_reply_kb
+# === XMAS_MAIN_KB_WRAP_END ===
+
+
+
 def event_reply_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
     """Отдельная клавиатура внутри ивента: Бои, Крейт, Батлпасс, Ивент-Магазин, Баг-репорт и базовые кнопки."""
     b = get_brand_buttons()
@@ -1536,7 +1571,6 @@ async def cmd_start(message: Message, state: FSMContext, is_admin: bool, bot: Bo
     vt_t = cfg_str("vt_title").strip()
     if vt_t:
         kb_rows.insert(0, [InlineKeyboardButton(text=f"📺 {vt_t[:30]}", callback_data="vt:view")])
-    kb_rows.insert(0, [InlineKeyboardButton(text="🎄 Новогодний Ивент (Финал!)", callback_data="xmas:home")])
     _wa_u = get_webapp_url_v51()
     if _wa_u:
         kb_rows.insert(0, [InlineKeyboardButton(text="📱 Открыть игру (Mini App)", web_app=WebAppInfo(url=_wa_u))])
@@ -3185,48 +3219,4 @@ async def cb_inv(cb: CallbackQuery):
 @router.callback_query(F.data.startswith("idx:"))
 async def cb_idx(cb: CallbackQuery):
     await render_index(cb, cb.from_user.id, int(cb.data.split(":")[1]))
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("c:v:"))
-async def cb_cv(cb: CallbackQuery):
-    _, _, iid, flt, p = cb.data.split(":")
-    await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("c:eq:"))
-async def cb_ceq(cb: CallbackQuery):
-    _, _, iid, sl, flt, p = cb.data.split(":")
-    ok, msg = await db.set_equip_slot(cb.from_user.id, int(iid), int(sl))
-    await cb.answer(msg, show_alert=not ok)
-    if ok:
-        await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
-
-
-@router.callback_query(F.data.startswith("c:un:"))
-async def cb_cun(cb: CallbackQuery):
-    _, _, iid, flt, p = cb.data.split(":")
-    await db.set_equip_slot(cb.from_user.id, int(iid), 0)
-    await cb.answer("➖ Снято!")
-    await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
-
-
-@router.callback_query(F.data.startswith("c:qs:"))
-async def cb_c_qsell(cb: CallbackQuery):
-    _, _, iid_s, flt, p_s = cb.data.split(":")
-    iid = int(iid_s)
-    it = await db.get_inv_item(iid)
-    if not it or it["user_id"] != cb.from_user.id:
-        await cb.answer("Карта не найдена.", show_alert=True)
-        return
-    if it.get("is_locked"):
-        await cb.answer("🔒 Карта защищена замком! Сначала снимите замок.", show_alert=True)
-        return
-    pr = get_unit_sell_price(it["rarity"])
-    kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text=f"✅ Да, продать за {pr} 💰", callback_data=f"c:qsok:{iid}:{flt}:{p_s}"),
-        InlineKeyboardButton(text="❌ Отмена", callback_data=f"c:v:{iid}:{flt}:{p_s}"),
-    ]])
-    await render_view(cb, f"💵 Вы точно хотите продать <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']}) за <b>+{pr} 💰</b>?", kb)
     await cb.answer()

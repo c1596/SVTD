@@ -1,4 +1,12 @@
 
+# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
+TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
+    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
+    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
+    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
+    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
+}
+
 
 def calc_win_streak_mult(streak: int) -> float:
     """+0.1% бонус к монетам, XP картам и BP XP за каждую победу подряд."""
@@ -5801,83 +5809,8 @@ class Database:
 
     # -------------------- 🎄 v5.2: НОВОГОДНИЙ ИВЕНТ И АВТОЗАВЕРШЕНИЕ BUG EVENT --------------------
 
-    async def ensure_v52_xmas_content(self) -> None:
-        """Автоматически добавляет 7 новогодних карт, запись v5.2 в /updatelog и таймер Bug Event (24ч)."""
-        now = int(time.time())
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
-            for sp in XMAS_CARDS_SPEC:
-                row = await (await conn.execute(
-                    "SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (sp["name"],)
-                )).fetchone()
-                if not row:
-                    await conn.execute(
-                        """
-                        INSERT INTO cards (
-                            name, faction, rarity, class_type, hp, atk,
-                            booster_dmg_mult, booster_hp_mult, hide_from_ai, hide_from_index, description, photo_id
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
-                        """,
-                        (
-                            sp["name"], sp["faction"], sp["rarity"], sp["class_type"],
-                            int(sp["hp"]), int(sp["atk"]),
-                            float(sp["booster_dmg_mult"]), float(sp["booster_hp_mult"]),
-                            int(sp["hide_from_ai"]), int(sp["hide_from_index"]),
-                            sp["description"],
-                        ),
-                    )
 
-            # Запись v5.2 в update_logs
-            v_ver, v_title, v_body = V52_UPDATE_LOG_ENTRY
-            ex_log = await (await conn.execute(
-                "SELECT 1 FROM update_logs WHERE LOWER(version) = LOWER(?) LIMIT 1", (v_ver,)
-            )).fetchone()
-            if not ex_log:
-                await conn.execute(
-                    "INSERT INTO update_logs (version, title, body, created_at) VALUES (?, ?, ?, ?)",
-                    (v_ver, v_title, v_body, now),
-                )
 
-            # Запускаем 24-часовой таймер автозавершения Bug Event при первом запуске v5.2
-            r_end = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ends_at'")).fetchone()
-            r_done = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ended'")).fetchone()
-            ended_flag = str(r_done["value"]) if r_done else "0"
-            ends_val = int(float(r_end["value"] or 0)) if r_end else 0
-            if ended_flag != "1" and ends_val <= 0:
-                await conn.execute(
-                    "INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ends_at', ?)",
-                    (str(now + 86400),),
-                )
-            await conn.commit()
-        await self.reload_settings()
-
-    async def finish_bug_event_auto(self) -> bool:
-        """Выключает Bug Event, скрывает Bug Crate и возвращает всех игроков из ивент-режима."""
-        if cfg_str("bug_event_ended") == "1":
-            return False
-        async with aiosqlite.connect(self.path) as conn:
-            await conn.execute("UPDATE crates SET active = 0 WHERE LOWER(name) LIKE '%bug crate%'")
-            await conn.execute("UPDATE users SET in_event_mode = 0 WHERE in_event_mode = 1")
-            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ended', '1')")
-            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_chance_pct', '0')")
-            await conn.commit()
-        await self.reload_settings()
-        return True
-
-    async def get_xmas_state(self, uid: int) -> Dict[str, Any]:
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
-            r = await (await conn.execute(
-                "SELECT candy_canes, cleared_json, crate_opens FROM xmas_progress WHERE user_id = ?", (uid,)
-            )).fetchone()
-            if not r:
-                return {"candy": 0, "cleared": set(), "opens": 0}
-            return {
-                "candy": int(r["candy_canes"] or 0),
-                "cleared": set(parse_json_str_list(r["cleared_json"])),
-                "opens": int(r["crate_opens"] or 0),
-            }
 
     async def add_candy_canes(self, uid: int, delta: int) -> int:
         async with aiosqlite.connect(self.path) as conn:
@@ -5906,33 +5839,6 @@ class Database:
                 await conn.commit()
             return is_first
 
-    async def give_xmas_card_by_name(self, uid: int, card_name: str, is_infected: int = 0) -> Tuple[Optional[Dict[str, Any]], int, int]:
-        """Выдаёт новогоднюю карту по имени (с серийником и шансом ✨ Shiny)."""
-        now = int(time.time())
-        async with aiosqlite.connect(self.path) as conn:
-            conn.row_factory = aiosqlite.Row
-            card = await (await conn.execute(
-                "SELECT id, name, rarity FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (card_name,)
-            )).fetchone()
-            if not card:
-                return None, 0, 0
-            sh = roll_shiny()
-            rar = get_rarity(card["rarity"])
-            serial = 0
-            if rar.get("has_serial"):
-                srow = await (await conn.execute(
-                    "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = ?",
-                    (card["id"], sh),
-                )).fetchone()
-                serial = (srow[0] or 0) + 1
-            await conn.execute(
-                "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, trait, equip_slot, acquired_at, is_locked) "
-                "VALUES (?, ?, 1, 0, ?, ?, ?, 'none', '', '', 0, ?, 0)",
-                (uid, card["id"], sh, int(is_infected), serial, now),
-            )
-            await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, card["id"]))
-            await conn.commit()
-            return dict(card), sh, serial
 
     async def open_christmas_crate(self, uid: int, qty: int = 1) -> Tuple[bool, str, List[str], int]:
         """Открывает 🎁 Christmas Crate (x1 / x3 / x10 за 1 000 🍬 Candy Canes за штуку)."""
@@ -5973,6 +5879,310 @@ class Database:
             sn_s = f" [#{sn:04d}]" if sn else ""
             lbl = f"{r_ico} <b>{esc(card['name'])}</b>{sn_s}{' ✨' if sh else ''}"
             counts[lbl] = counts.get(lbl, 0) + 1
+
+        lines = [f"• {lbl} ×{cnt}" for lbl, cnt in counts.items()]
+        return True, f"🎁 Открыто Christmas Crate ×{qty} (-{tot_cost:,} 🍬)!", lines, sh_cnt
+
+
+    # -------------------- 🎄 v6.0: МЕТОДЫ НОВОГОДНЕГО ИВЕНТА (РЕЖИМ + КРЕЙТ + АВТОФИНИШ BUG EVENT) --------------------
+
+    async def ensure_v52_xmas_content(self) -> None:
+        """Идемпотентно создаёт таблицу xmas_progress, 7 новогодних карт, запись v6.0 и таймер Bug Event."""
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS xmas_progress (
+                    user_id INTEGER PRIMARY KEY,
+                    candy_canes INTEGER DEFAULT 0,
+                    cleared_json TEXT DEFAULT '[]',
+                    crate_opens INTEGER DEFAULT 0,
+                    wins INTEGER DEFAULT 0
+                )
+                """
+            )
+            xp_cols = {r[1] for r in await (await conn.execute("PRAGMA table_info(xmas_progress)")).fetchall()}
+            if "wins" not in xp_cols:
+                await conn.execute("ALTER TABLE xmas_progress ADD COLUMN wins INTEGER DEFAULT 0")
+
+            for sp in XMAS_CARDS_SPEC:
+                row = await (await conn.execute(
+                    "SELECT id FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (sp["name"],)
+                )).fetchone()
+                if row:
+                    await conn.execute(
+                        """
+                        UPDATE cards
+                           SET faction = ?, rarity = ?, class_type = ?, hp = ?, atk = ?,
+                               booster_dmg_mult = ?, booster_hp_mult = ?,
+                               hide_from_ai = ?, hide_from_index = ?, description = ?
+                         WHERE id = ?
+                        """,
+                        (
+                            sp["faction"], sp["rarity"], sp["class_type"], int(sp["hp"]), int(sp["atk"]),
+                            float(sp["booster_dmg_mult"]), float(sp["booster_hp_mult"]),
+                            int(sp["hide_from_ai"]), int(sp["hide_from_index"]), sp["description"],
+                            int(row["id"]),
+                        ),
+                    )
+                else:
+                    await conn.execute(
+                        """
+                        INSERT INTO cards (
+                            name, faction, rarity, class_type, hp, atk,
+                            booster_dmg_mult, booster_hp_mult, hide_from_ai, hide_from_index, description, photo_id
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                        """,
+                        (
+                            sp["name"], sp["faction"], sp["rarity"], sp["class_type"], int(sp["hp"]), int(sp["atk"]),
+                            float(sp["booster_dmg_mult"]), float(sp["booster_hp_mult"]),
+                            int(sp["hide_from_ai"]), int(sp["hide_from_index"]), sp["description"],
+                        ),
+                    )
+
+            # Запись v6.0 в update_logs
+            await conn.execute("DELETE FROM update_logs WHERE LOWER(version) = 'v5.2'")
+            v_ver, v_title, v_body = V60_XMAS_LOG_ENTRY
+            ex_l = await (await conn.execute(
+                "SELECT id FROM update_logs WHERE LOWER(version) = LOWER(?) LIMIT 1", (v_ver,)
+            )).fetchone()
+            if ex_l:
+                await conn.execute(
+                    "UPDATE update_logs SET title = ?, body = ? WHERE id = ?",
+                    (v_title, v_body, int(ex_l["id"])),
+                )
+            else:
+                await conn.execute(
+                    "INSERT INTO update_logs (version, title, body, created_at) VALUES (?, ?, ?, ?)",
+                    (v_ver, v_title, v_body, now),
+                )
+
+            # Таймер 24ч для автозавершения Bug Event
+            be_done = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ended'")).fetchone()
+            be_end = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ends_at'")).fetchone()
+            if (not be_done or str(be_done["value"]) != "1") and (not be_end or int(float(be_end["value"] or 0)) <= 0):
+                ends_at = str(now + 86400)
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ends_at', ?)", (ends_at,))
+                await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ended', '0')")
+
+            await conn.commit()
+        if hasattr(self, "reload_settings"):
+            await self.reload_settings()
+
+    async def finish_bug_event_auto(self) -> bool:
+        """Закрывает только Bug Event (in_event_mode = 1), не трогая Новогодний ивент (in_event_mode = 2)."""
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute("SELECT value FROM settings WHERE key = 'bug_event_ended'")).fetchone()
+            if r and str(r[0]) == "1":
+                return False
+            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_event_ended', '1')")
+            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('tg_event_active', '0')")
+            await conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('bug_chance_pct', '0')")
+            await conn.execute("UPDATE crates SET active = 0 WHERE LOWER(name) LIKE '%bug crate%'")
+            await conn.execute("UPDATE users SET in_event_mode = 0 WHERE in_event_mode = 1")
+            await conn.commit()
+        if hasattr(self, "reload_settings"):
+            await self.reload_settings()
+        return True
+
+    async def get_xmas_state(self, uid: int) -> Dict[str, Any]:
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            r = await (await conn.execute(
+                "SELECT candy_canes, cleared_json, crate_opens, wins FROM xmas_progress WHERE user_id = ?", (uid,)
+            )).fetchone()
+            if not r:
+                return {"candy": 0, "cleared": set(), "opens": 0, "wins": 0}
+            return {
+                "candy": int(r["candy_canes"] or 0),
+                "cleared": set(parse_json_str_list(r["cleared_json"])),
+                "opens": int(r["crate_opens"] or 0),
+                "wins": int(r["wins"] or 0),
+            }
+
+    async def add_xmas_candy(self, uid: int, delta: int, win_inc: int = 0) -> int:
+        async with aiosqlite.connect(self.path) as conn:
+            await conn.execute(
+                "INSERT INTO xmas_progress (user_id, candy_canes, cleared_json, crate_opens, wins) "
+                "VALUES (?, MAX(0, ?), '[]', 0, MAX(0, ?)) "
+                "ON CONFLICT(user_id) DO UPDATE SET candy_canes = MAX(0, candy_canes + ?), wins = wins + MAX(0, ?)",
+                (uid, int(delta), int(win_inc), int(delta), int(win_inc)),
+            )
+            r = await (await conn.execute("SELECT candy_canes FROM xmas_progress WHERE user_id = ?", (uid,))).fetchone()
+            await conn.commit()
+            return int(r[0]) if r else 0
+
+    async def mark_xmas_cleared(self, uid: int, stage_key: str) -> None:
+        async with aiosqlite.connect(self.path) as conn:
+            r = await (await conn.execute("SELECT cleared_json FROM xmas_progress WHERE user_id = ?", (uid,))).fetchone()
+            cur = parse_json_str_list(r[0] if r else "[]")
+            if stage_key not in cur:
+                cur.append(stage_key)
+                await conn.execute(
+                    "INSERT INTO xmas_progress (user_id, candy_canes, cleared_json, crate_opens, wins) "
+                    "VALUES (?, 0, ?, 0, 0) "
+                    "ON CONFLICT(user_id) DO UPDATE SET cleared_json = excluded.cleared_json",
+                    (uid, json.dumps(cur)),
+                )
+                await conn.commit()
+
+    async def add_xmas_deck_xp(self, uid: int, xp_gain: int) -> None:
+        """Начисляет опыт экипированным картам игрока после новогодней катки (до MAX_CARD_LEVEL)."""
+        if xp_gain <= 0:
+            return
+        max_lvl = int(globals().get("MAX_CARD_LEVEL", 50) or 50)
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            rows = await (await conn.execute(
+                "SELECT id, level, xp FROM inventory WHERE user_id = ? AND equip_slot > 0", (uid,)
+            )).fetchall()
+            for r in rows:
+                lvl = int(r["level"] or 1)
+                xp = float(r["xp"] or 0.0) + float(xp_gain)
+                while lvl < max_lvl:
+                    need = float(100 + lvl * 80)
+                    if xp >= need:
+                        xp -= need
+                        lvl += 1
+                    else:
+                        break
+                if lvl >= max_lvl:
+                    xp = 0.0
+                await conn.execute("UPDATE inventory SET level = ?, xp = ? WHERE id = ?", (lvl, xp, int(r["id"])))
+            await conn.commit()
+
+    async def give_xmas_card_by_name(self, uid: int, card_name: str, shiny_mult: float = 1.0) -> Optional[Dict[str, Any]]:
+        """Выдаёт новогоднюю карту по имени (с серийником для Ethereal и записью в Индекс)."""
+        now = int(time.time())
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            c = await (await conn.execute(
+                "SELECT id, name, rarity FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (card_name,)
+            )).fetchone()
+            if not c:
+                return None
+            sh = 0
+            rs_fn = globals().get("roll_shiny")
+            if callable(rs_fn):
+                try:
+                    sh = 1 if rs_fn() else 0
+                except Exception:
+                    sh = 0
+            rar = get_rarity(c["rarity"])
+            serial = 0
+            if rar.get("has_serial"):
+                srow = await (await conn.execute(
+                    "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = ?",
+                    (c["id"], sh),
+                )).fetchone()
+                serial = (srow[0] or 0) + 1
+            await conn.execute(
+                "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, trait, equip_slot, acquired_at, is_locked) "
+                "VALUES (?, ?, 1, 0, ?, ?, ?, 'none', '', '', 0, ?, 0)",
+                (uid, int(c["id"]), sh, 1 if "infected" in str(c["name"]).lower() else 0, serial, now),
+            )
+            await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, int(c["id"])))
+            await conn.commit()
+            return {"id": int(c["id"]), "name": str(c["name"]), "rarity": str(c["rarity"]), "is_shiny": sh, "serial": serial}
+
+    async def open_xmas_crate(self, uid: int, qty: int = 1) -> Tuple[bool, str, List[str], int]:
+        """Атомарно открывает Christmas Crate (1x / 3x / 10x) за Candy Canes 🍬 с учётом удачи игрока."""
+        qty = 10 if int(qty) >= 10 else (3 if int(qty) >= 3 else 1)
+        tot_cost = XMAS_CRATE_UNIT_COST * qty
+        now = int(time.time())
+
+        u = await self.get_user(uid)
+        if not u:
+            return False, "Игрок не найден.", [], 0
+
+        # Учёт удачи игрока (дерево, индекс, геймпасс, Admin Abuse)
+        luck_mult = 1.0
+        try:
+            tb = get_user_tree_bonuses(u)
+            luck_mult *= float(tb.get("luck", 1.0))
+        except Exception:
+            pass
+        if hasattr(self, "get_user_index_bonuses"):
+            try:
+                luck_mult *= float((await self.get_user_index_bonuses(uid)).get("luck_mult", 1.0))
+            except Exception:
+                pass
+        ab_fn = globals().get("get_active_abuse_boosts")
+        if callable(ab_fn):
+            try:
+                luck_mult *= float(ab_fn().get("luck", 1.0))
+            except Exception:
+                pass
+
+        async with aiosqlite.connect(self.path) as conn:
+            conn.row_factory = aiosqlite.Row
+            # Проверка пасса double_lucky
+            dl = await (await conn.execute(
+                "SELECT 1 FROM user_active_passes WHERE user_id = ? AND pass_key = 'double_lucky'", (uid,)
+            )).fetchone()
+            if dl:
+                luck_mult *= 2.0
+
+            xp = await (await conn.execute(
+                "SELECT candy_canes FROM xmas_progress WHERE user_id = ?", (uid,)
+            )).fetchone()
+            have = int(xp["candy_canes"]) if xp else 0
+            if have < tot_cost:
+                return False, f"Недостаточно конфет! Нужно {tot_cost:,} 🍬 (у вас {have:,} 🍬).", [], 0
+
+            pool: List[Tuple[Dict[str, Any], float]] = []
+            for cname, base_w in XMAS_CRATE_DROPS:
+                cr = await (await conn.execute(
+                    "SELECT id, name, rarity FROM cards WHERE LOWER(name) = LOWER(?) LIMIT 1", (cname,)
+                )).fetchone()
+                if cr:
+                    eff_w = float(base_w) * (min(3.5, luck_mult) if str(cr["rarity"]).lower() in ("legendary", "mythic", "ethereal") else 1.0)
+                    pool.append((dict(cr), eff_w))
+            if not pool:
+                return False, "Christmas Crate пуст — перезапустите бота.", [], 0
+
+            await conn.execute(
+                "UPDATE xmas_progress SET candy_canes = candy_canes - ?, crate_opens = crate_opens + ? WHERE user_id = ?",
+                (tot_cost, qty, uid),
+            )
+
+            cards_only = [c for c, _ in pool]
+            weights = [w for _, w in pool]
+            rs_fn = globals().get("roll_shiny")
+            counts: Dict[str, int] = {}
+            sh_cnt = 0
+
+            for _ in range(qty):
+                card = random.choices(cards_only, weights=weights, k=1)[0]
+                sh = 0
+                if callable(rs_fn):
+                    try:
+                        sh = 1 if rs_fn() else 0
+                    except Exception:
+                        sh = 0
+                if sh:
+                    sh_cnt += 1
+                rar = get_rarity(card["rarity"])
+                serial = 0
+                if rar.get("has_serial"):
+                    srow = await (await conn.execute(
+                        "SELECT COALESCE(MAX(serial_number), 0) FROM inventory WHERE card_id = ? AND is_shiny = ?",
+                        (card["id"], sh),
+                    )).fetchone()
+                    serial = (srow[0] or 0) + 1
+                await conn.execute(
+                    "INSERT INTO inventory (user_id, card_id, level, xp, is_shiny, is_infected, serial_number, sign_type, signed_by, trait, equip_slot, acquired_at, is_locked) "
+                    "VALUES (?, ?, 1, 0, ?, 0, ?, 'none', '', '', 0, ?, 0)",
+                    (uid, int(card["id"]), sh, serial, now),
+                )
+                await conn.execute("INSERT OR IGNORE INTO user_discovered (user_id, card_id) VALUES (?, ?)", (uid, int(card["id"])))
+                sn_s = f" [#{serial:04d}]" if serial else ""
+                lbl = f"{rar['emoji']} <b>{esc(card['name'])}</b>{sn_s}" + (" ✨" if sh else "")
+                counts[lbl] = counts.get(lbl, 0) + 1
+
+            await conn.commit()
 
         lines = [f"• {lbl} ×{cnt}" for lbl, cnt in counts.items()]
         return True, f"🎁 Открыто Christmas Crate ×{qty} (-{tot_cost:,} 🍬)!", lines, sh_cnt

@@ -1771,16 +1771,18 @@ def fmt_unit_price_num(val: float) -> str:
 
 
 # ==============================================================================
-# v5.2 ФИНАЛ: 🎄 НОВОГОДНИЙ ИВЕНТ (3 УРОВНЯ + CHRISTMAS CRATE) И АВТОФИНИШ BUG EVENT
+# v6.0: 🎄 НОВОГОДНИЙ ИВЕНТ (ОТДЕЛЬНЫЙ РЕЖИМ КАК BUG EVENT / TURKEY EVENT)
 # ==============================================================================
 
-XMAS_NEW_BOT_TAG = "@petsimX_game"
-XMAS_NEW_BOT_URL = "https://t.me/petsimX_game"
-XMAS_CRATE_COST = 1000  # 1 000 🍬 Candy Canes за 1x (3 000 за 3x, 10 000 за 10x)
+XMAS_MENU_BTN = "🎄 Новогодний ивент"
+XMAS_BTN_BATTLES = "⚔️ Новогодние катки"
+XMAS_BTN_CRATE = "🎁 Christmas Crate"
+XMAS_BTN_STATUS = "🎄 Статус и Дроп"
+XMAS_BTN_EXIT = "🚪 Выйти из НГ ивента"
+XMAS_BATTLE_CD_SEC = 10.0
 
-# 7 новогодних карт (точно по скриншотам) — автодобавляются в `cards` при запуске
+# 7 новогодних юнитов v6.0 (3 заражённых с каток + 4 из Christmas Crate)
 XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
-    # 3 заражённых награды за уровни Easy / Medium / Hard Christmas
     {
         "name": "Infected Elf Cameraman",
         "faction": "infected",
@@ -1792,7 +1794,7 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎄🦠 Награда Easy Christmas: заражённый Эльф-Камерамен с карамельной тростью!",
+        "description": "🎄🦠 Дроп Easy Christmas (8%): заражённый Эльф-Камерамен!",
     },
     {
         "name": "Infected Reindeer Speakerman",
@@ -1805,7 +1807,7 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎄🦠 Награда Medium Christmas: заражённый Олень-Спикермен!",
+        "description": "🎄🦠 Дроп Medium Christmas (3.5%): заражённый Олень-Спикермен!",
     },
     {
         "name": "Infected Snow TV Man",
@@ -1818,9 +1820,8 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎄❄️🦠 Награда Hard Christmas: снежный ТВ Мен с морозным Cone AOE и оглушением!",
+        "description": "🎄❄️🦠 Дроп Hard Christmas (1.2%): снежный ТВ Мен с AOE и оглушением!",
     },
-    # 4 юнита из 🎁 Christmas Crate (80% / 19% / 0.95% / 0.05%)
     {
         "name": "Jolly Toilet",
         "faction": "skibidi",
@@ -1832,7 +1833,7 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎁 Christmas Crate (80%): праздничный туалет в шапке Санты и гирляндах!",
+        "description": "🎁 Christmas Crate (80%): праздничный туалет в шапке Санты!",
     },
     {
         "name": "Gingerbread Toilet",
@@ -1845,7 +1846,7 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎁 Christmas Crate (19%): имбирный пряничный туалет с быстрой атакой!",
+        "description": "🎁 Christmas Crate (19%): пряничный туалет с высоким уроном!",
     },
     {
         "name": "Santa Sleigh Toilet",
@@ -1858,7 +1859,7 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎁 Christmas Crate (0.95%): новогодние сани Санты с огромным одиночным уроном!",
+        "description": "🎁 Christmas Crate (0.95%): сани Санты с огромным одиночным уроном!",
     },
     {
         "name": "Present Thrower Toilet",
@@ -1871,73 +1872,103 @@ XMAS_CARDS_SPEC: List[Dict[str, Any]] = [
         "booster_hp_mult": 1.15,
         "hide_from_ai": 1,
         "hide_from_index": 0,
-        "description": "🎁 Christmas Crate (0.05%): Ethereal-метатель взрывных подарков со сплеш-уроном и оглушением!",
+        "description": "🎁 Christmas Crate (0.05%): Ethereal-метатель подарков со сплешем и оглушением!",
     },
 ]
 
-XMAS_CRATE_DROPS: List[Tuple[str, float, str]] = [
-    ("Jolly Toilet",           80.0,  "epic"),
-    ("Gingerbread Toilet",     19.0,  "legendary"),
-    ("Santa Sleigh Toilet",    0.95,  "mythic"),
-    ("Present Thrower Toilet", 0.05,  "ethereal"),
-]
-
-# 3 уровня Новогоднего Ивента (точные награды по ТЗ)
+# 3 уровня каток Новогоднего ивента (сбалансированы под реальную экономику SVTD)
 XMAS_STAGES: Dict[str, Dict[str, Any]] = {
     "easy": {
-        "title": "🎄 Easy Christmas",
-        "coins": 100,
-        "candy": 50,
-        "bp_xp": 20,
+        "title": "🟢 Easy Christmas",
+        "coins_min": 80,
+        "coins_max": 120,
+        "candy_min": 45,
+        "candy_max": 60,
         "reward_card": "Infected Elf Cameraman",
-        "repeat_chance": 25.0,
+        "drop_chance": 8.0,
+        "card_xp": 150,
+        "bp_xp": 15,
         "enemies": [
-            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 220,  "atk": 48},
-            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 240,  "atk": 52},
-            {"name": "Holiday Cameraman",     "rarity": "epic",      "class_type": "Splash",    "hp": 310,  "atk": 62},
+            {"name": "Elf Cameraman",  "hp": 200, "atk": 55, "cls": "Single"},
+            {"name": "Elf Cameraman",  "hp": 200, "atk": 55, "cls": "Single"},
+            {"name": "Snow Cameraman", "hp": 265, "atk": 68, "cls": "Splash"},
         ],
     },
     "med": {
-        "title": "🎄 Medium Christmas",
-        "coins": 400,
-        "candy": 150,
-        "bp_xp": 40,
+        "title": "🟣 Medium Christmas",
+        "coins_min": 180,
+        "coins_max": 260,
+        "candy_min": 110,
+        "candy_max": 145,
         "reward_card": "Infected Reindeer Speakerman",
-        "repeat_chance": 18.0,
+        "drop_chance": 3.5,
+        "card_xp": 300,
+        "bp_xp": 25,
         "enemies": [
-            {"name": "Elf Cameraman",         "rarity": "uncommon",  "class_type": "Single",    "hp": 420,  "atk": 95},
-            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Single",    "hp": 580,  "atk": 125},
-            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Splash",    "hp": 620,  "atk": 135},
-            {"name": "Festive Speakerman",    "rarity": "legendary", "class_type": "AOE",       "hp": 760,  "atk": 155},
+            {"name": "Elf Cameraman",       "hp": 360, "atk": 92,  "cls": "Single"},
+            {"name": "Reindeer Speakerman", "hp": 520, "atk": 128, "cls": "Single"},
+            {"name": "Reindeer Speakerman", "hp": 520, "atk": 128, "cls": "Single"},
+            {"name": "Frost Drone",         "hp": 460, "atk": 118, "cls": "Splash"},
         ],
     },
     "hard": {
-        "title": "🎄 Hard Christmas",
-        "coins": 800,
-        "candy": 300,
-        "bp_xp": 75,
+        "title": "🟡 Hard Christmas",
+        "coins_min": 320,
+        "coins_max": 450,
+        "candy_min": 200,
+        "candy_max": 260,
         "reward_card": "Infected Snow TV Man",
-        "repeat_chance": 12.0,
+        "drop_chance": 1.2,
+        "card_xp": 480,
+        "bp_xp": 40,
         "enemies": [
-            {"name": "Reindeer Speakerman",   "rarity": "epic",      "class_type": "Splash",    "hp": 1150, "atk": 220},
-            {"name": "Snow TV Man",           "rarity": "legendary", "class_type": "AOE, Stun", "hp": 1550, "atk": 270},
-            {"name": "Snow TV Man",           "rarity": "legendary", "class_type": "AOE, Stun", "hp": 1650, "atk": 285},
-            {"name": "Frost Titan TV Man",    "rarity": "mythic",    "class_type": "AOE, Stun", "hp": 2400, "atk": 350},
+            {"name": "Reindeer Speakerman", "hp": 920,  "atk": 195, "cls": "Single"},
+            {"name": "Reindeer Speakerman", "hp": 920,  "atk": 195, "cls": "Single"},
+            {"name": "Snow TV Man",         "hp": 1180, "atk": 230, "cls": "AOE, Stun"},
+            {"name": "Giant Santa Guard",   "hp": 1550, "atk": 265, "cls": "AOE, Fire"},
         ],
     },
 }
 
-V52_UPDATE_LOG_ENTRY = (
-    "v5.2",
+# Christmas Crate: (имя_карты, шанс_%)
+XMAS_CRATE_DROPS: List[Tuple[str, float]] = [
+    ("Jolly Toilet",           80.00),
+    ("Gingerbread Toilet",     19.00),
+    ("Santa Sleigh Toilet",     0.95),
+    ("Present Thrower Toilet",  0.05),
+]
+
+XMAS_CRATE_UNIT_COST = 1000
+
+V60_XMAS_LOG_ENTRY = (
+    "v6.0",
     "🎄 Финальное Новогоднее обновление SVTD + Новый бот @petsimX_game",
-    "• 🎄 Новогодний Ивент (/xmas) — финальное праздничное обновление Skibidi Verse!\n"
-    "  — Easy Christmas: 100 💰, 50 🍬 Candy Canes + 🟢🦠 Infected Elf Cameraman;\n"
-    "  — Medium Christmas: 400 💰, 150 🍬 Candy Canes + 🟣🦠 Infected Reindeer Speakerman;\n"
-    "  — Hard Christmas: 800 💰, 300 🍬 Candy Canes + 🟡🦠 Infected Snow TV Man.\n"
-    "• 🎁 Christmas Crate (1 000 / 3 000 / 10 000 🍬 Candy Canes): Jolly Toilet (80%), Gingerbread Toilet (19%), Santa Sleigh Toilet (0.95%) и 🌀 Present Thrower Toilet (0.05%)!\n"
-    "• 🪲 Bug Event автоматически завершится спустя 24 часа после выхода этого обновления.\n"
-    "• 🐾 Наш новый бот уже ждёт вас: @petsimX_game (Pet Simulator X в Telegram)!",
+    "• 🎄 Отдельный режим «Новогодний ивент» (кнопка в главном меню, как Bug/Turkey Event)!\n"
+    "• ⚔️ Новогодние катки (Easy / Medium / Hard Christmas): реальные пошаговые бои колодой, фарм 🍬 Candy Canes и шанс заразить Infected Elf Cameraman (8%), Infected Reindeer Speakerman (3.5%) и Infected Snow TV Man (1.2%).\n"
+    "• 🎁 Christmas Crate (1 000 / 3 000 / 10 000 🍬): Jolly Toilet (80%), Gingerbread Toilet (19%), Santa Sleigh Toilet (0.95%) и 🌀 Present Thrower Toilet (0.05%).\n"
+    "• 🪲 Bug Event автоматически завершится спустя 24 часа после выхода v6.0.\n"
+    "• 🐾 Наш новый бот уже открыт — Pet Simulator X в Telegram: @petsimX_game!",
 )
+
+# RAM-блокировка и КД для новогодних каток
+_XMAS_ACTIVE_BATTLES: Set[int] = set()
+_XMAS_LAST_BATTLE_END: Dict[int, float] = {}
+
+
+
+# ==============================================================================
+# v5.2 ФИНАЛ: 🎄 НОВОГОДНИЙ ИВЕНТ (3 УРОВНЯ + CHRISTMAS CRATE) И АВТОФИНИШ BUG EVENT
+# ==============================================================================
+
+XMAS_NEW_BOT_TAG = "@petsimX_game"
+XMAS_NEW_BOT_URL = "https://t.me/petsimX_game"
+XMAS_CRATE_COST = 1000  # 1 000 🍬 Candy Canes за 1x (3 000 за 3x, 10 000 за 10x)
+
+# 7 новогодних карт (точно по скриншотам) — автодобавляются в `cards` при запуске
+
+
+# 3 уровня Новогоднего Ивента (точные награды по ТЗ)
+
 
 
 
@@ -2707,11 +2738,3 @@ BP_PIGGY_POOL: List[Tuple[str, float, str, int, str]] = [
     ("books",    5.0, "xp_books",   3, "3x 📘 Книги XP"),
     ("jackpot",  5.0, "jackpot",    1, "🌟 ДЖЕКПОТ: 120 💎 + 5x 🧬!"),
 ]
-
-# Пассивки врагов Bug Event по сложности: (smart_focus%, crit_ch, crit_mult, regen_pct, vamp_pct)
-TG_HARDCORE_SPECS: Dict[str, Tuple[float, float, float, float, float]] = {
-    "easy":   (15.0, 0.00, 1.5, 0.00, 0.0),
-    "med":    (35.0, 0.10, 1.5, 0.00, 0.0),
-    "hard":   (45.0, 0.15, 1.5, 0.02, 0.0),
-    "insane": (65.0, 0.22, 1.6, 0.03, 8.0),
-}

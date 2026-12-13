@@ -1,5 +1,49 @@
 
 
+@router.callback_query(F.data.startswith("c:v:"))
+async def cb_cv(cb: CallbackQuery):
+    _, _, iid, flt, p = cb.data.split(":")
+    await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("c:eq:"))
+async def cb_ceq(cb: CallbackQuery):
+    _, _, iid, sl, flt, p = cb.data.split(":")
+    ok, msg = await db.set_equip_slot(cb.from_user.id, int(iid), int(sl))
+    await cb.answer(msg, show_alert=not ok)
+    if ok:
+        await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
+
+
+@router.callback_query(F.data.startswith("c:un:"))
+async def cb_cun(cb: CallbackQuery):
+    _, _, iid, flt, p = cb.data.split(":")
+    await db.set_equip_slot(cb.from_user.id, int(iid), 0)
+    await cb.answer("➖ Снято!")
+    await render_card_view(cb, cb.from_user.id, int(iid), flt, int(p))
+
+
+@router.callback_query(F.data.startswith("c:qs:"))
+async def cb_c_qsell(cb: CallbackQuery):
+    _, _, iid_s, flt, p_s = cb.data.split(":")
+    iid = int(iid_s)
+    it = await db.get_inv_item(iid)
+    if not it or it["user_id"] != cb.from_user.id:
+        await cb.answer("Карта не найдена.", show_alert=True)
+        return
+    if it.get("is_locked"):
+        await cb.answer("🔒 Карта защищена замком! Сначала снимите замок.", show_alert=True)
+        return
+    pr = get_unit_sell_price(it["rarity"])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=f"✅ Да, продать за {pr} 💰", callback_data=f"c:qsok:{iid}:{flt}:{p_s}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"c:v:{iid}:{flt}:{p_s}"),
+    ]])
+    await render_view(cb, f"💵 Вы точно хотите продать <b>{esc(it['name'])}</b>{card_badges(it)} (Lvl.{it['level']}) за <b>+{pr} 💰</b>?", kb)
+    await cb.answer()
+
+
 @router.callback_query(F.data.startswith("c:qsok:"))
 async def cb_c_qsell_ok(cb: CallbackQuery):
     _, _, iid_s, flt, p_s = cb.data.split(":")
@@ -2704,7 +2748,6 @@ async def render_lab(target: Message | CallbackQuery, uid: int):
         + ("\n🕵️‍♂️ <b>Странствующий Торговец на месте — крейты -50%!</b>" if merch else "")
     )
     rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text="🎄 Новогодний Ивент & Christmas Crate", callback_data="xmas:home")],
     ]
     _ab_lab = get_active_abuse_boosts()
     if _ab_lab["crate_open"]:
